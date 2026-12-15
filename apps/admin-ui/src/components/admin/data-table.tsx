@@ -16,6 +16,7 @@ import { DeleteSelectedButton } from '@/components/admin/delete-selected-button'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
 
 /** How long a list loads before it shows skeleton rows */
 const SKELETON_DELAY_MS = 250
@@ -86,6 +87,7 @@ export function DataTable<TData extends RowData>({
   pagination,
   countKey,
 }: DataTableProps<TData>) {
+  const { t } = useAdminLocale()
   const navigate = useNavigate()
   const router = useRouter()
   const table = useTable({ features, columns, data: data ?? [], getRowId: (row) => getRowId(row) })
@@ -128,11 +130,11 @@ export function DataTable<TData extends RowData>({
 
   // The count is known: an empty list shows its empty state at once, a list with rows shows skeleton rows to match
   if (loading && blank && known === 0)
-    return <div className="overflow-hidden rounded-xl bg-card shadow-card">{blank}</div>
+    return <div className="overflow-hidden rounded-xl bg-card shadow-card"><LocalizedContent>{blank}</LocalizedContent></div>
   if (loading && !showSkeleton && !known) return null
 
   if (blank && !isPending && !error && rows.length === 0) {
-    return <div className="overflow-hidden rounded-xl bg-card shadow-card">{blank}</div>
+    return <div className="overflow-hidden rounded-xl bg-card shadow-card"><LocalizedContent>{blank}</LocalizedContent></div>
   }
 
   return (
@@ -154,7 +156,7 @@ export function DataTable<TData extends RowData>({
                     >
                       <input
                         type="checkbox"
-                        aria-label="Select all rows on this page"
+                        aria-label={t('Select all rows on this page')}
                         checked={table.getIsAllPageRowsSelected()}
                         ref={(element) => {
                           if (element)
@@ -170,7 +172,7 @@ export function DataTable<TData extends RowData>({
                 {selectedIds.length > 0 ? (
                   <TableHead colSpan={columns.length} className="h-10">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span>{selectedIds.length} selected</span>
+                      <span>{t('Selected count', { count: selectedIds.length })}</span>
                       {selectionActions?.(selectedIds, () => table.resetRowSelection(true))}
                       {bulkDelete && (
                         <DeleteSelectedButton
@@ -188,7 +190,10 @@ export function DataTable<TData extends RowData>({
                 ) : (
                   group.headers.map((header) => (
                     <TableHead key={header.id} className={header.column.columnDef.meta?.className}>
-                      {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                      {!header.isPlaceholder &&
+                        (typeof header.column.columnDef.header === 'string'
+                          ? t(header.column.columnDef.header)
+                          : <table.FlexRender header={header} />)}
                     </TableHead>
                   ))
                 )}
@@ -229,7 +234,7 @@ export function DataTable<TData extends RowData>({
                   colSpan={columns.length + (selectable ? 1 : 0)}
                   className="py-8 text-center text-muted-foreground"
                 >
-                  {empty}
+                  <LocalizedContent>{empty}</LocalizedContent>
                 </TableCell>
               </TableRow>
             ) : (
@@ -250,7 +255,7 @@ export function DataTable<TData extends RowData>({
                       <div className="-m-2 flex min-h-10 min-w-10 cursor-pointer items-center justify-center">
                         <input
                           type="checkbox"
-                          aria-label={`Select row ${row.id}`}
+                          aria-label={t('Select row {id}', { id: row.id })}
                           checked={row.getIsSelected()}
                           onChange={row.getToggleSelectedHandler()}
                           className="size-4 cursor-pointer accent-primary"
@@ -289,6 +294,7 @@ export function DataTable<TData extends RowData>({
 }
 
 function Pagination({ page, pageSize, total, onPageChange }: PaginationProps) {
+  const { t } = useAdminLocale()
   if (!total) return null
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const from = (page - 1) * pageSize + 1
@@ -296,7 +302,7 @@ function Pagination({ page, pageSize, total, onPageChange }: PaginationProps) {
   return (
     <div className="flex items-center justify-between text-sm text-muted-foreground">
       <span className="tabular-nums">
-        {from}–{to} of {total}
+        {t('Pagination range', { first: from, last: to, total })}
       </span>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>

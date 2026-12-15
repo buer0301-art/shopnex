@@ -3,7 +3,7 @@
 // A checkout is reminded once: the outbox has a unique row per cart and notification, so a second pass, a second
 // app instance or a retry can't send it twice. A cart that was checked out meanwhile is never picked (its status
 // is no longer `active`), and the worker checks again right before sending.
-import { withStorefrontUrl } from '@shopnex/tenancy'
+import { isShopActive, withStorefrontUrl } from '@shopnex/tenancy'
 import { and, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { isSuppressed, unsubscribeToken } from './abandoned-settings'
@@ -17,7 +17,7 @@ import {
   type CheckoutLine,
 } from './notifications'
 import { log } from './log'
-import { shops } from '@shopnex/core/schema'
+import { shops, tenants } from '@shopnex/core/schema'
 import { productImages } from '@shopnex/catalog/schema'
 import {
   abandonedCartSettings as settings,
@@ -59,7 +59,7 @@ async function linesOf(conn: Conn, cartId: string): Promise<CheckoutLine[]> {
   }))
 }
 
-/** Carts that have waited out their shop's delay, in shops that send abandoned cart emails and haven't been reminded */
+/** Carts that have waited out their shop's delay, in active shops that send abandoned cart emails and haven't been reminded */
 async function dueCarts(conn: Conn) {
   const carts = cartsTable
   const cartLines = cartLinesTable
@@ -67,6 +67,8 @@ async function dueCarts(conn: Conn) {
   return conn
     .select({ id: carts.id })
     .from(carts)
+    .innerJoin(shops, and(eq(shops.id, carts.shopId), eq(shops.status, 'active')))
+    .innerJoin(tenants, and(eq(tenants.id, shops.tenantId), eq(tenants.status, 'active')))
     .innerJoin(settings, and(eq(settings.shopId, carts.shopId), eq(settings.enabled, true)))
     .innerJoin(emailSettings, and(eq(emailSettings.shopId, carts.shopId), eq(emailSettings.active, true)))
     .where(
@@ -97,7 +99,7 @@ async function queueOne(cartId: string, conn: Conn) {
       .for('update', { skipLocked: true })
     if (!cart?.email) return
     const [row] = await tx.select().from(shops).where(eq(shops.id, cart.shopId))
-    if (!row) return
+    if (!row || !(await isShopActive(row, tx))) return
     const base = { shopId: cart.shopId, notification: 'abandoned_cart' as const, cartId: cart.id, to: cart.email }
 
     // Not sent: recorded as such, so the cart isn't looked at again (and starves nothing behind it)
@@ -125,6 +127,7 @@ async function queueOne(cartId: string, conn: Conn) {
       ...checkoutScope(
         { token: cart.token, firstName: customer?.name?.split(' ')[0] ?? null, lines },
         `${appUrl()}/unsubscribe/${unsubscribeToken(cart.shopId, cart.email)}`,
+        shop.storefrontUrl,
       ),
     }
     const email = await renderEmail(
@@ -167,6 +170,8 @@ export async function reasonToSkip(delivery: { shopId: string; cartId: string | 
     .from(cartsTable)
     .where(eq(cartsTable.id, delivery.cartId))
   if (cart?.status !== 'active') return 'Checkout was completed'
+  const [shop] = await conn.select({ tenantId: shops.tenantId, status: shops.status }).from(shops).where(eq(shops.id, delivery.shopId))
+  if (!shop || !(await isShopActive(shop, conn))) return 'Shop is unavailable'
   if (await isSuppressed(conn, delivery.shopId, delivery.to)) return 'Unsubscribed'
   return null
 }

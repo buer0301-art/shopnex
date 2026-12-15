@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto'
 import { and, count as countFn, desc, eq } from 'drizzle-orm'
 import type { Conn } from '@shopnex/db'
+import { shops } from '@shopnex/core/schema'
+import { PLATFORM_PREFIX } from './platform-storage'
 import { FilesError } from './files.errors'
 import { IMAGE_TYPES, sniffImage } from './sniff'
 import { activeStorage, providersFor } from './backends'
@@ -54,7 +56,14 @@ export async function upload(shopId: string, file: File, opts: { alt?: string | 
   if (!mimeType) throw new FilesError('UNSUPPORTED_TYPE', 'Upload a JPEG, PNG, GIF, WebP or AVIF image')
 
   const storage = await activeStorage(shopId, conn)
-  const key = `${shopId}/${randomUUID()}.${IMAGE_TYPES[mimeType]}`
+  let prefix = shopId
+  if (storage.name.startsWith(PLATFORM_PREFIX)) {
+    const [shop] = await conn.select({ tenantId: shops.tenantId }).from(shops).where(eq(shops.id, shopId))
+    if (!shop || ![shop.tenantId, shopId].every((id) => /^[A-Za-z0-9_-]+$/.test(id)))
+      throw new FilesError('STORAGE_FAILED', 'Invalid storage namespace')
+    prefix = `${shop.tenantId}/${shopId}`
+  }
+  const key = `${prefix}/${randomUUID()}.${IMAGE_TYPES[mimeType]}`
   await storage.put(key, bytes, mimeType)
   try {
     const [row] = await conn
@@ -80,11 +89,11 @@ export async function upload(shopId: string, file: File, opts: { alt?: string | 
 // Removes the bytes too. Products still pointing at the URL show a broken image.
 export async function remove(shopId: string, id: string, conn: Conn) {
   const [row] = await conn
-    .delete(files)
+    .select().from(files)
     .where(and(eq(files.shopId, shopId), eq(files.id, id)))
-    .returning()
   if (!row) return null
   const provider = providerOf(await providersFor(shopId, [row.storage], conn), row)
   await provider.delete(row.key)
+  await conn.delete(files).where(and(eq(files.shopId, shopId), eq(files.id, id)))
   return { ...row, url: provider.url(row.key) }
 }

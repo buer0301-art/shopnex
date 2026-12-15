@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, appDir, ''))
   return {
     envDir: appDir,
-    server: { port: 3000 },
+    server: { port: 3000, allowedHosts: ['.lvh.me'] },
     ssr: { external: ['pg'] },
     resolve: {
       tsconfigPaths: true,

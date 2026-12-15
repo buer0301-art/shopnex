@@ -71,13 +71,16 @@ describe('the organization plugin cannot change staff', () => {
     await db.insert(shopMembers).values({ id: 'm-rival', organizationId: shopId, userId: rivalId, role: 'admin' })
     memberId = 'm-member'
     rivalMemberId = 'm-rival'
-    const invitation = await staff.invite(
-      shopId,
-      { userId: ownerId, role: 'owner', superAdmin: false },
-      { email: 'pending@example.com', role: 'member' },
-      7,
-    )
-    invitationId = invitation.id
+    invitationId = 'legacy-pending'
+    await db.insert(shopInvitations).values({
+      id: invitationId,
+      organizationId: shopId,
+      inviterId: ownerId,
+      email: 'pending@example.com',
+      role: 'member',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 60000),
+    })
     adminCookie = await cookieOf('admin@example.com')
     assert.ok(adminCookie, 'the admin has a session')
   })
@@ -124,7 +127,7 @@ describe('the organization plugin cannot change staff', () => {
     assert.ok(row, 'still pending')
   })
 
-  test('the rest of the plugin that changes staff or shops is closed too, and what the invitee needs is open', async () => {
+  test('the plugin blocks organization changes and invitation access while listing remains available', async () => {
     for (const path of [
       '/organization/create',
       '/organization/update',
@@ -133,7 +136,7 @@ describe('the organization plugin cannot change staff', () => {
       '/organization/set-active',
     ])
       assert.equal((await post(path, adminCookie, { organizationId: shopId, name: 'x', slug: 'x' })).status, 403, path)
-    assert.equal((await post('/organization/accept-invitation', adminCookie, { invitationId: 'nope' })).status, 400)
+    assert.equal((await post('/organization/accept-invitation', adminCookie, { invitationId })).status, 403)
     const list = await auth.handler(
       new Request(`${ORIGIN}/api/auth/organization/list`, { headers: { origin: ORIGIN, cookie: adminCookie } }),
     )

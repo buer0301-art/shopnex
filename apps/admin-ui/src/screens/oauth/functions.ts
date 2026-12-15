@@ -25,20 +25,20 @@ export const loadConsent = publicFn({ method: 'GET' })
       scope: data.scope,
       state: data.state,
     }
+    const access = await getAdminContext()
+    const { tenant, session } = access
+    if (!tenant || !session) return { error: 'Your account is not a member of a shop.' }
+    if (!tenant.superAdmin && tenant.role !== 'owner' && tenant.role !== 'admin')
+      return { error: 'Only shop owners and admins can install apps.' }
     let validated
     try {
-      validated = await appService.validateAuthorizeRequest(request)
+      validated = await appService.validateAuthorizeRequest({ ...request, shopId: tenant.shop.id })
     } catch (error) {
       if (!(error instanceof AppError)) throw error
       if (error.code === 'invalid_scope' && request.redirectUri)
         return { redirectTo: withParams(request.redirectUri, { error: 'invalid_scope', state: request.state }) }
       return { error: `${error.message}. Contact the app's developer.` }
     }
-    const access = await getAdminContext()
-    const { tenant, session } = access
-    if (!tenant || !session) return { error: 'Your account is not a member of a shop.' }
-    if (!tenant.superAdmin && tenant.role !== 'owner' && tenant.role !== 'admin')
-      return { error: 'Only shop owners and admins can install apps.' }
     // An app with redirect URLs runs its own OAuth flow: it has to send one
     if (!request.redirectUri && !validated.app.managed)
       return { error: "The install link is missing redirect_uri. Contact the app's developer." }
@@ -57,10 +57,11 @@ export const loadConsent = publicFn({ method: 'GET' })
 export const approveConsent = publicFn({ method: 'POST' })
   .validator((request: AuthorizeRequest) => request)
   .handler(async ({ data }) => {
-    const [access, validated] = await Promise.all([getAdminContext(), appService.validateAuthorizeRequest(data)])
+    const access = await getAdminContext()
     const { tenant, session } = access
     if (!tenant || !session || (!tenant.superAdmin && tenant.role !== 'owner' && tenant.role !== 'admin'))
       throw new Error('Only shop owners and admins can install apps')
+    const validated = await appService.validateAuthorizeRequest({ ...data, shopId: tenant.shop.id })
     if (!data.redirectUri) {
       const installation = await appService.installManaged({
         appId: validated.app.id,
@@ -84,7 +85,9 @@ export const approveConsent = publicFn({ method: 'POST' })
 export const denyConsent = publicFn({ method: 'POST' })
   .validator((request: AuthorizeRequest) => request)
   .handler(async ({ data }) => {
-    await appService.validateAuthorizeRequest({ clientId: data.clientId, redirectUri: data.redirectUri })
+    const { tenant } = await getAdminContext()
+    if (!tenant) throw new Error('Shop access required')
+    await appService.validateAuthorizeRequest({ shopId: tenant.shop.id, clientId: data.clientId, redirectUri: data.redirectUri })
     return data.redirectUri
       ? withParams(data.redirectUri, { error: 'access_denied', state: data.state })
       : '/admin/apps'

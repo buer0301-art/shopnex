@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from 'cn'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 import { Button } from '@/components/ui/button'
 import { XIcon } from 'lucide-react'
@@ -53,7 +54,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <LocalizedContent>{children}</LocalizedContent>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
@@ -95,17 +96,19 @@ function DialogFooter({
   )
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+function DialogTitle({ className, children, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn('font-heading text-base leading-none font-medium', className)}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </DialogPrimitive.Title>
   )
 }
 
-function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
+function DialogDescription({ className, children, ...props }: DialogPrimitive.Description.Props) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
@@ -114,7 +117,9 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
         className,
       )}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </DialogPrimitive.Description>
   )
 }
 

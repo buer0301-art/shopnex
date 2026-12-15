@@ -1,8 +1,17 @@
 import { publicFn } from './server-fn'
 import { getRequest } from '@tanstack/react-start/server'
 import { isSetupComplete } from '@shopnex/auth/setup'
-import { auth, enabledSocialProviders, googleClientId, isSuperAdmin, setActiveShop } from '@shopnex/auth'
-import { isOpenSignup, listSwitchableShops, resolveAdminShop } from '@shopnex/tenancy'
+import {
+  getAdminSession,
+  resolveAdminSessionShop,
+  enabledSocialProviders,
+  googleClientId,
+  isSuperAdmin,
+  impersonationToken,
+  setActiveShop,
+} from '@shopnex/auth'
+import { isMultiTenant, isOpenSignup, listSwitchableShops } from '@shopnex/tenancy'
+import { headerLanguages, resolveLocale } from '@shopnex/admin-i18n'
 
 export const getSocialProviders = publicFn({ method: 'GET' }).handler(() => enabledSocialProviders)
 
@@ -27,17 +36,25 @@ export const getAnalyticsConfig = publicFn({ method: 'GET' }).handler(() => {
 })
 
 export const getAdminContext = publicFn({ method: 'GET' }).handler(async () => {
+  const headers = getRequest().headers
   const setupComplete = await isSetupComplete()
   const openSignup = isOpenSignup
-  if (!setupComplete) return { setupComplete, openSignup, session: null, tenant: null }
-  const session = await auth.api.getSession({ headers: getRequest().headers })
-  if (!session) return { setupComplete, openSignup, session: null, tenant: null }
-  const tenant = await resolveAdminShop({
-    userId: session.user.id,
-    activeShopId: session.session.activeOrganizationId,
-    superAdmin: isSuperAdmin(session.user),
-  })
-  return { setupComplete, openSignup, session, tenant }
+  const current = setupComplete ? await getAdminSession(headers) : null
+  const locale = resolveLocale(current?.user.adminLocale, headerLanguages(headers.get('accept-language')))
+  const platformUrl = process.env.PLATFORM_URL || null
+  const invalidImpersonation = !current && impersonationToken(headers) !== null
+  const session = current ? {
+    user: {
+      id: current.user.id,
+      name: current.user.name,
+      email: current.user.email,
+      image: current.user.image,
+      mustChangePassword: current.user.mustChangePassword,
+    },
+    session: { platformImpersonation: current.session.platformImpersonation },
+  } : null
+  const tenant = current ? await resolveAdminSessionShop(current) : null
+  return { setupComplete, openSignup, multiTenant: isMultiTenant, session, tenant, locale, platformUrl, invalidImpersonation }
 })
 
 export const getSetupStatus = publicFn({ method: 'GET' }).handler(async () => isSetupComplete())
@@ -46,15 +63,17 @@ export const getSetupStatus = publicFn({ method: 'GET' }).handler(async () => is
 export const getSwitchableShops = publicFn({ method: 'GET' })
   .validator((search: string | undefined) => search?.slice(0, 200))
   .handler(async ({ data: search }) => {
-    const session = await auth.api.getSession({ headers: getRequest().headers })
-    return session ? listSwitchableShops(session.user.id, isSuperAdmin(session.user), search) : []
+    const session = await getAdminSession(getRequest().headers)
+    return session && !session.user.mustChangePassword && !session.session.platformImpersonation
+      ? listSwitchableShops(session.user.id, !isMultiTenant && isSuperAdmin(session.user), search)
+      : []
   })
 
 export const switchShop = publicFn({ method: 'POST' })
   .validator((shopId: string) => shopId)
   .handler(async ({ data: shopId }) => {
-    const session = await auth.api.getSession({ headers: getRequest().headers })
-    if (!session) return { ok: false }
+    const session = await getAdminSession(getRequest().headers)
+    if (!session || session.session.platformImpersonation || session.user.mustChangePassword) return { ok: false }
     const ok = await setActiveShop({
       sessionId: session.session.id,
       userId: session.user.id,

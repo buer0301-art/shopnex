@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, PlusIcon } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -29,14 +30,14 @@ type App = Outputs['admin']['appRegistry']['list'][number]
 type Credentials = { clientId: string; privateKey: string; redirectUri: string | undefined }
 
 export function AppRegistryCard() {
+  const { t } = useAdminLocale()
   const { data, error, isPending } = useQuery(orpc.admin.appRegistry.list.queryOptions())
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Custom apps</CardTitle>
+        <CardTitle>{t('Custom apps')}</CardTitle>
         <CardDescription>
-          Private apps for this ShopNex install, not listed in the marketplace (e.g. your own integrations). Only super
-          admins see this.
+          {t('Private integrations for this tenant. Only its administrators can manage them.')}
         </CardDescription>
         <CardAction>
           <AppDialog />
@@ -48,7 +49,7 @@ export function AppRegistryCard() {
         ) : error ? (
           <p className="text-destructive">{error.message}</p>
         ) : data.length === 0 ? (
-          <p className="py-6 text-center text-muted-foreground">No apps registered.</p>
+          <p className="py-6 text-center text-muted-foreground">{t('No apps registered.')}</p>
         ) : (
           <ul className="divide-y surface-inset">
             {data.map((app) => (
@@ -92,7 +93,10 @@ function AppDialog({ app }: { app?: App }) {
   const register = useMutation(orpc.admin.appRegistry.register.mutationOptions())
   const update = useMutation(orpc.admin.appRegistry.update.mutationOptions())
   const remove = useMutation(orpc.admin.appRegistry.delete.mutationOptions())
-  const refresh = () => queryClient.invalidateQueries({ queryKey: orpc.admin.appRegistry.key() })
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.admin.appRegistry.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.admin.apps.key() }),
+  ])
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {

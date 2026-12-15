@@ -1,0 +1,4 @@
+@platform host {$PLATFORM_HOST}
+handle @platform {
+	reverse_proxy 127.0.0.1:{$PLATFORM_PORT}
+}

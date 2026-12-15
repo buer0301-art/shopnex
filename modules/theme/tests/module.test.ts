@@ -20,7 +20,7 @@ describe('theme manifest', () => {
       const schema = (await import(`${srcDir}${file}`)) as Record<string, unknown>
       for (const value of Object.values(schema)) if (is(value, PgTable)) exported.add(value)
     }
-    assert.equal(exported.size, 2)
+    assert.equal(exported.size, 3)
     assert.deepEqual(new Set(Object.values(themeModule.tables)), exported)
   })
 
@@ -37,11 +37,14 @@ describe('theme manifest', () => {
       'ensure',
       'files',
       'get',
+      'importSettings',
       'list',
       'previewToken',
       'publish',
       'publishCode',
       'rename',
+      'restoreRevision',
+      'revisions',
       'saveDraft',
       'saveFile',
       'store',

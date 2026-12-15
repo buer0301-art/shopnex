@@ -6,11 +6,11 @@ import { clientIp } from '@shopnex/auth'
 import { abandonedCartService } from '@shopnex/email'
 import { OrderError, orderService } from '@shopnex/orders'
 import { PaymentError, paymentService } from '@shopnex/payments'
-import { db, type Conn } from '@shopnex/db'
+import { db } from '@shopnex/db'
 import { giftCardService } from '@shopnex/gift-cards'
 import { discountService } from '@shopnex/pricing'
 import { languageService } from '@shopnex/languages'
-import { getShopById } from '@shopnex/tenancy'
+import { getShopById, hostedCheckoutUrl, isShopActive } from '@shopnex/tenancy'
 import { countryOptionsIn } from '@/lib/countries'
 import { checkoutBranding } from './branding'
 import { buyerIn, checkoutFieldNames } from './buyer-schema'
@@ -29,6 +29,15 @@ const log = createLogger('checkout')
 
 const tokenValidator = (token: string) => token
 
+// The cart token alone is never enough. Re-read current shop and tenant state for every
+// request, including retries from an already open checkout and payment attempts on an order.
+async function activeCheckout(token: string) {
+  const cart = await cartService.findByToken(null, token, db)
+  if (!cart) return null
+  const shop = await getShopById(cart.shopId)
+  return shop && await isShopActive(shop) ? { cart, shop } : null
+}
+
 export const getCheckout = publicFn({ method: 'GET' })
   .validator(tokenValidator)
   .handler(async ({ data: token }) => {
@@ -36,6 +45,10 @@ export const getCheckout = publicFn({ method: 'GET' })
     if (!found) return null
     const shop = await getShopById(found.shopId)
     if (!shop) return null
+    if (!(await isShopActive(shop))) return {
+      kind: 'unavailable' as const, shopName: shop.name,
+      language: found.language || shop.language, texts: {} as Record<string, string>,
+    }
     const branding = await checkoutBranding(found.shopId, shop.storefrontUrl)
     const accept = getRequest().headers.get('accept-language') ?? ''
     const published = await languageService.list(found.shopId, db)
@@ -108,7 +121,7 @@ export type RatesAddress = {
 export const quoteRates = publicFn({ method: 'POST' })
   .validator((input: { token: string; address: RatesAddress }) => input)
   .handler(async ({ data }) => {
-    const found = await cartService.findByToken(null, data.token, db)
+    const found = (await activeCheckout(data.token))?.cart
     if (!found || found.status === 'completed') return null
     if (!/^[A-Z]{2}$/.test(data.address.countryCode)) return null
     const cart = await cartService.view(found, db)
@@ -123,7 +136,7 @@ export const quoteRates = publicFn({ method: 'POST' })
 export const findPickupPoints = publicFn({ method: 'POST' })
   .validator((input: { token: string; rateId: string; near: RatesAddress }) => input)
   .handler(async ({ data }) => {
-    const found = await cartService.findByToken(null, data.token, db)
+    const found = (await activeCheckout(data.token))?.cart
     if (!found || found.status === 'completed') return []
     if (!/^[A-Z]{2}$/.test(data.near.countryCode)) return []
     const text = (v: string | undefined, max: number) => v?.trim().slice(0, max) || null
@@ -149,7 +162,7 @@ export const saveReminderContact = publicFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const email = z.string().trim().email().max(254).safeParse(data.email)
     if (!email.success) return
-    const cart = await cartService.findByToken(null, data.token, db)
+    const cart = (await activeCheckout(data.token))?.cart
     if (!cart || cart.status !== 'active') return
     if (!(await abandonedCartService.offered(cart.shopId, db))) return
     await cartService.setReminderContact(data.token, email.data, db)
@@ -174,10 +187,12 @@ export const placeOrder = publicFn({ method: 'POST' })
   .validator((input: { token: string; values: CheckoutFields; giftCardCode?: string; language?: string }) => input)
   .handler(async ({ data }): Promise<PlaceOrderState> => {
     // The words of this answer are in the page's language (only the choice of text: nothing else follows from it)
-    const found = await cartService.findByToken(null, data.token, db)
-    const say = await sayFor(found?.shopId, data.language)
+    const active = await activeCheckout(data.token)
+    if (!active) return { error: (await sayFor(undefined, data.language))('gone') }
+    const { cart: found, shop } = active
+    const say = await sayFor(found.shopId, data.language)
     const values = Object.fromEntries(checkoutFieldNames.map((field) => [field, String(data.values[field] ?? '')]))
-    const fields = found ? await checkoutService.checkoutFields(found.shopId, db) : undefined
+    const fields = await checkoutService.checkoutFields(found.shopId, db)
     const parsed = buyerIn(say, fields).safeParse({
       ...values,
       shippingRateId: values.shippingRateId || undefined,
@@ -188,7 +203,6 @@ export const placeOrder = publicFn({ method: 'POST' })
       for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message
       return { error: say('form.checkFields'), fieldErrors, values }
     }
-    if (!found) return { error: say('form.expired'), values }
     const cart = found
     const { email, phone, shippingRateId, pickupPoint, paymentMethodId, note, ...address } = parsed.data
     let paymentUrl: string | null
@@ -208,7 +222,7 @@ export const placeOrder = publicFn({ method: 'POST' })
           note,
           giftCardCode: data.giftCardCode,
         },
-        { returnUrl: confirmationUrl(data.token), visitorIp: clientIp(getRequest().headers) },
+        { returnUrl: hostedCheckoutUrl(shop.storefrontUrl, data.token), visitorIp: clientIp(getRequest().headers) },
         db,
       ))
     } catch (error) {
@@ -235,22 +249,19 @@ const parseJson = (text: string): unknown => {
   }
 }
 
-// This page's public URL (APP_URL, as the Storefront API's checkoutUrl)
-const confirmationUrl = (token: string) =>
-  `${(process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/checkout/${token}`
-
 /** Confirmation page "Pay now": a new attempt for an unpaid payments app order */
 export const payNow = publicFn({ method: 'POST' })
   .validator(tokenValidator)
   .handler(async ({ data: token }): Promise<{ redirectTo?: string; error?: string }> => {
-    const cart = await cartService.findByToken(null, token, db)
-    if (!cart?.orderId) return { error: 'This order is no longer available.' }
+    const active = await activeCheckout(token)
+    const cart = active?.cart
+    if (!active || !cart?.orderId) return { error: 'This order is no longer available.' }
     try {
       const session = await paymentService.startPayment(
         cart.shopId,
         cart.orderId,
         {
-          returnUrl: confirmationUrl(token),
+          returnUrl: hostedCheckoutUrl(active.shop.storefrontUrl, token),
         },
         db,
       )
@@ -272,7 +283,7 @@ export type CodeState = { error?: string; giftCard?: { code: string; balanceCent
 export const applyCode = publicFn({ method: 'POST' })
   .validator((input: { token: string; code: string; language?: string }) => input)
   .handler(async ({ data }): Promise<CodeState> => {
-    const cart = await cartService.findByToken(null, data.token, db)
+    const cart = (await activeCheckout(data.token))?.cart
     const say = await sayFor(cart?.shopId, data.language)
     const code = data.code.trim()
     if (!code) return { error: say('code.empty') }
@@ -306,7 +317,7 @@ export const applyCode = publicFn({ method: 'POST' })
 export const removeDiscountCode = publicFn({ method: 'POST' })
   .validator(tokenValidator)
   .handler(async ({ data: token }) => {
-    const cart = await cartService.findByToken(null, token, db)
+    const cart = (await activeCheckout(token))?.cart
     if (!cart) return
     try {
       await cartService.setDiscountCode(cart.shopId, token, null, db)

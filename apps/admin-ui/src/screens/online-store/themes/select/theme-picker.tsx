@@ -1,3 +1,5 @@
+import { translate } from '@shopnex/admin-i18n'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Online store → Your themes (under the current theme, which isn't repeated here): the shop's other themes. Copies of the themes the storefront includes
 // can be customized and used (published); copies of others wait for a storefront with their theme. The
 // storefront's themes without a copy yet can be added. Marketplace themes will be listed here too.
@@ -23,6 +25,7 @@ type Props = {
 }
 
 export function ThemePicker({ storefront }: Props) {
+  const { t, locale } = useAdminLocale()
   const queryClient = useQueryClient()
   const { data, error, isPending } = useQuery(orpc.admin.themes.list.queryOptions())
   const { open, dialogs } = useThemeDialogs()
@@ -104,7 +107,7 @@ export function ThemePicker({ storefront }: Props) {
             <CardContent>
               {library.length === 0 && (
                 <p className="text-sm text-muted-foreground">
-                  No other themes yet. Copy the current theme to try changes without touching your store.
+                  {t('No other themes yet. Copy the current theme to try changes without touching your store.')}
                 </p>
               )}
               <ul className="divide-y">
@@ -125,7 +128,7 @@ export function ThemePicker({ storefront }: Props) {
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {themeOf(t) && themeOf(t)!.name !== t.name && `${themeOf(t)!.name} theme · `}
-                        Edited {formatDate(t.updatedAt)}
+                        {translate(locale, 'Edited {date}', { date: formatDate(t.updatedAt, locale) })}
                       </p>
                     </div>
                     <Button variant="outline" size="sm" disabled={!storefront} onClick={() => open('publish', t)}>
@@ -137,6 +140,7 @@ export function ThemePicker({ storefront }: Props) {
                       onRename={() => open('rename', t)}
                       onDuplicate={() => duplicate.mutate({ id: t.id })}
                       onCopySettings={() => copySettings(t)}
+                      onImportSettings={() => open('import', t)}
                       onDelete={() => open('delete', t)}
                     />
                   </li>
@@ -162,7 +166,7 @@ export function ThemePicker({ storefront }: Props) {
                         <p className="truncate font-medium">{d.name}</p>
                         {copiesOf(d.id) > 0 && (
                           <p className="text-sm text-muted-foreground">
-                            You have {copiesOf(d.id)} {copiesOf(d.id) === 1 ? 'copy' : 'copies'}
+                            {t('You have {count} copies', { count: copiesOf(d.id) })}
                           </p>
                         )}
                       </div>
@@ -250,7 +254,7 @@ export function ThemePicker({ storefront }: Props) {
                     <li key={t.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
                       <div className="mr-auto min-w-0">
                         <p className="truncate font-medium">{t.name}</p>
-                        <p className="text-sm text-muted-foreground">Edited {formatDate(t.updatedAt)}</p>
+                        <p className="text-sm text-muted-foreground">{translate(locale, 'Edited {date}', { date: formatDate(t.updatedAt, locale) })}</p>
                       </div>
                       <ThemeMenu theme={t} onRename={() => open('rename', t)} onDelete={() => open('delete', t)} />
                     </li>

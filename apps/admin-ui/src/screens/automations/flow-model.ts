@@ -1,5 +1,6 @@
 // What the flow editor does to an automation, as plain functions on its data: adding, removing and replacing steps, saying in a few
 // words what a step does, and what is still missing from one. No React here, so the rules can be tested without a screen.
+import { translate, type Locale } from '@shopnex/admin-i18n'
 import {
   allSteps,
   type ActionStep,
@@ -84,9 +85,13 @@ export const findStep = (steps: Step[], id: string) => allSteps(steps).find((s) 
 const WORD = /([a-z0-9])([A-Z])/g
 
 /** `customer.firstName` → "Customer › first name": what the editor shows for a field of the event */
-export function fieldLabel(path: string) {
+export function fieldLabel(path: string, locale: Locale = 'en') {
   const words = path.split('.').map((p) => p.replace(WORD, '$1 $2').toLowerCase())
-  const text = words.join(' › ')
+  const text = words.map((word) => {
+    const label = word.charAt(0).toUpperCase() + word.slice(1)
+    const translated = translate(locale, label)
+    return translated === label ? word : translated
+  }).join(' › ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
@@ -107,15 +112,17 @@ export const OPERATOR_SYMBOLS: Record<ConditionOperator, string> = {
   exists: 'has a value',
 }
 
-export const conditionText = (c: Condition) =>
-  c.path === ''
-    ? 'a condition'
-    : c.op === 'exists'
-      ? `${fieldLabel(c.path)} has a value`
-      : `${fieldLabel(c.path)} ${OPERATOR_SYMBOLS[c.op]} ${String(c.value ?? '')}`.trim()
+export function conditionText(c: Condition, locale: Locale = 'en') {
+  if (c.path === '') return translate(locale, 'a condition')
+  const field = fieldLabel(c.path, locale)
+  if (c.op === 'exists') return translate(locale, '{field} has a value', { field })
+  return `${field} ${translate(locale, OPERATOR_SYMBOLS[c.op])} ${String(c.value ?? '')}`.trim()
+}
 
-export const conditionsText = (list: Condition[]) =>
-  list.length ? list.map(conditionText).join(' and ') : 'a condition'
+export const conditionsText = (list: Condition[], locale: Locale = 'en') =>
+  list.length
+    ? list.map((condition) => conditionText(condition, locale)).join(translate(locale, ' and '))
+    : translate(locale, 'a condition')
 
 export const UNIT_MINUTES = { minutes: 1, hours: 60, days: 1440 } as const
 export type WaitUnit = keyof typeof UNIT_MINUTES
@@ -126,9 +133,10 @@ export function waitParts(minutes: number): { n: number; unit: WaitUnit } {
   return { n: minutes / UNIT_MINUTES[unit], unit }
 }
 
-export function waitText(minutes: number) {
+export function waitText(minutes: number, locale: Locale = 'en') {
   const { n, unit } = waitParts(minutes)
-  return `${n} ${n === 1 ? unit.slice(0, -1) : unit}`
+  const label = locale === 'en' && n === 1 ? unit.slice(0, -1) : unit
+  return `${n} ${translate(locale, label)}`
 }
 
 const host = (url: string) => {
@@ -140,18 +148,24 @@ const host = (url: string) => {
 }
 
 /** What a step does, in a few words (the sentence on top of the editor, and the cards) */
-export function stepText(step: Step, emailNames: ReadonlyMap<string, string>) {
+export function stepText(step: Step, emailNames: ReadonlyMap<string, string>, locale: Locale = 'en') {
   switch (step.type) {
     case 'wait':
-      return `wait ${waitText(step.minutes)}`
+      return translate(locale, 'wait {duration}', { duration: waitText(step.minutes, locale) })
     case 'send_email':
-      return `email “${emailNames.get(step.templateId) ?? '…'}” to ${step.to || '…'}`
+      return translate(locale, 'email “{name}” to {recipient}', {
+        name: emailNames.get(step.templateId) ?? '…', recipient: step.to || '…',
+      })
     case 'http_request':
-      return `call ${step.url ? host(step.url) : 'a URL'}`
+      return translate(locale, 'call {url}', { url: step.url ? host(step.url) : translate(locale, 'a URL') })
     case 'set_field':
-      return `set ${step.resource} ${step.key || 'field'} to ${String(step.value) || '…'}`
+      return translate(locale, 'set {resource} {field} to {value}', {
+        resource: translate(locale, step.resource),
+        field: step.key || translate(locale, 'field'),
+        value: String(step.value) || '…',
+      })
     case 'branch':
-      return `if ${conditionsText(step.conditions)}`
+      return translate(locale, 'if {condition}', { condition: conditionsText(step.conditions, locale) })
   }
 }
 

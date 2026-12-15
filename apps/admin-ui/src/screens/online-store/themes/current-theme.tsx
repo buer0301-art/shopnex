@@ -1,3 +1,4 @@
+import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { TriangleAlertIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
@@ -20,13 +21,14 @@ type Props = {
   storefrontError: React.ReactNode
 }
 
-function status(theme: Theme) {
-  if (!theme.publishedAt) return 'Not published yet: buyers see the theme’s defaults'
-  const published = `Published ${formatDate(theme.publishedAt)}`
-  return theme.unpublishedChanges ? `${published} · unpublished changes` : published
+function status(theme: Theme, t: (key: string, params?: Record<string, string | number>) => string) {
+  if (!theme.publishedAt) return t('Not published yet: buyers see the theme’s defaults')
+  const published = t('Published {date}', { date: formatDate(theme.publishedAt) })
+  return theme.unpublishedChanges ? t('{published} · unpublished changes', { published }) : published
 }
 
 export function CurrentTheme({ storefront, storefrontError }: Props) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const { data, error, isPending } = useQuery(orpc.admin.themes.list.queryOptions())
   const { open, dialogs } = useThemeDialogs()
@@ -52,7 +54,7 @@ export function CurrentTheme({ storefront, storefrontError }: Props) {
         <Card>
           <CardContent className="flex gap-3 text-sm text-muted-foreground">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            <p>{storefrontError}</p>
+            <p><LocalizedContent>{storefrontError}</LocalizedContent></p>
           </CardContent>
         </Card>
       )}
@@ -66,7 +68,7 @@ export function CurrentTheme({ storefront, storefrontError }: Props) {
       ) : !current ? (
         <Card>
           <CardContent className="text-sm text-muted-foreground">
-            No theme yet. It’s added when ShopNex can reach your storefront.
+            {t('No theme yet. It’s added when ShopNex can reach your storefront.')}
           </CardContent>
         </Card>
       ) : (
@@ -87,14 +89,14 @@ export function CurrentTheme({ storefront, storefrontError }: Props) {
             )}
             <div className="min-w-0 space-y-4">
               <div className="space-y-1">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Current theme</p>
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t('Current theme')}</p>
                 <p className="flex items-center gap-2 text-lg font-semibold">
                   <span className="truncate">{current.name}</span>
-                  <Badge variant="secondary">Live</Badge>
+                  <Badge variant="secondary">{t('Live')}</Badge>
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {theme && current.name !== theme.name && `${theme.name} theme · `}
-                  {status(current)}
+                  {theme && current.name !== theme.name && t('{name} theme · ', { name: theme.name })}
+                  {status(current, t)}
                 </p>
                 {missing && (
                   <p className="text-sm text-amber-700 dark:text-amber-400">
@@ -135,6 +137,7 @@ export function CurrentTheme({ storefront, storefrontError }: Props) {
                   onRename={() => open('rename', current)}
                   onDuplicate={() => duplicate.mutate({ id: current.id })}
                   onCopySettings={() => copySettings(current)}
+                  onImportSettings={() => open('import', current)}
                   onDelete={() => open('delete', current)}
                 />
               </div>

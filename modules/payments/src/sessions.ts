@@ -17,8 +17,8 @@ import { PaymentError } from './payments.errors'
 import { log } from './log'
 import { only } from './rows'
 import { paymentSessions, paymentMethods, type PaymentSession } from './payments.schema'
-import { appInstallations } from '@shopnex/apps/schema'
-import { shops } from '@shopnex/core/schema'
+import { appInstallations, availableInShop } from '@shopnex/apps/schema'
+import { apps, shops } from '@shopnex/core/schema'
 import { orders, orderTransactions } from '@shopnex/orders/schema'
 import { customers } from '@shopnex/customers/schema'
 
@@ -34,6 +34,7 @@ async function installed(conn: Conn, shopId: string, appId: string) {
   const [row] = await conn
     .select({ id: appInstallations.id })
     .from(appInstallations)
+    .innerJoin(apps, and(eq(apps.id, appInstallations.appId), availableInShop(shopId)))
     .where(
       and(
         eq(appInstallations.shopId, shopId),

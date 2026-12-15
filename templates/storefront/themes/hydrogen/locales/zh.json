@@ -1,0 +1,84 @@
+{
+  "cart": {
+    "checkout": "去结账",
+    "discount_code": "优惠码",
+    "subtotal": "小计",
+    "taxes_and_shipping_are_calculated_at": "税费和运费将在结账时计算。"
+  },
+  "collection": {
+    "all_products": "全部商品",
+    "apply": "应用",
+    "clear_all": "全部清除",
+    "filter_availability": "库存状态",
+    "filter_price": "价格",
+    "filter_product_type": "商品类型",
+    "filter_tag": "标签",
+    "filter_vendor": "品牌/供应商",
+    "filters": "筛选",
+    "first_page": "第一页",
+    "highest_price": "最高价",
+    "in_stock": "有货",
+    "lowest_price": "最低价",
+    "next_page": "下一页",
+    "no_products_found": "未找到商品",
+    "no_products_found_period": "未找到商品。",
+    "no_products_match_these_filters": "没有符合当前筛选条件的商品",
+    "price_from": "最低 {{ amount }}",
+    "price_up_to": "最高 {{ amount }}",
+    "search_for_something": "请输入搜索关键词",
+    "search_products": "搜索商品",
+    "sort": "排序",
+    "sort_alphabetical": "按名称 A–Z",
+    "sort_by": "排序方式",
+    "sort_featured": "精选推荐",
+    "sort_latest_arrivals": "最新上架",
+    "sort_price_high_low": "价格从高到低",
+    "sort_price_low_high": "价格从低到高"
+  },
+  "error": {
+    "continue_shopping": "继续购物",
+    "the_page_you_requested_does_not": "您访问的页面不存在。"
+  },
+  "general": {
+    "account": "账号",
+    "cart": "购物车",
+    "close": "关闭",
+    "main_navigation": "主导航",
+    "menu": "菜单",
+    "no": "否",
+    "pagination": "分页",
+    "search": "搜索",
+    "shop": "商店",
+    "skip_to_content": "跳至正文",
+    "yes": "是"
+  },
+  "js": {
+    "cart": {
+      "adding": "正在加入…",
+      "code_not_applicable": "优惠码“{{ code }}”不适用于当前购物车。",
+      "continue_shopping": "继续购物",
+      "discount": "折扣（{{ code }}）",
+      "empty": "购物车还是空的，去逛逛吧！",
+      "not_enough_stock": "库存不足",
+      "one_fewer": "减少一件",
+      "one_more": "增加一件",
+      "remove": "移除"
+    },
+    "product": {
+      "add_to_cart": "加入购物车",
+      "sold_out": "已售罄",
+      "unavailable": "暂不可售"
+    }
+  },
+  "product": {
+    "add_to_cart": "加入购物车",
+    "description": "商品描述",
+    "details": "商品详情",
+    "from": "起",
+    "regular_price": "原价",
+    "sale_price": "促销价",
+    "sold_out": "已售罄",
+    "view_file": "查看文件",
+    "you_may_also_like": "猜你喜欢"
+  }
+}

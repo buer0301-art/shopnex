@@ -3,7 +3,7 @@
 // every module points at (shops, user, apps, api_tokens).
 // Tables required by Better Auth (drizzle adapter), and the counters for rate limits
 import { index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
-import { user } from '@shopnex/core/schema'
+import { shops, tenants, user } from '@shopnex/core/schema'
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),
@@ -20,6 +20,31 @@ export const session = pgTable('session', {
   userId: text('user_id')
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
+})
+
+export const platformImpersonationGrants = pgTable('platform_impersonation_grants', {
+  id: text('id').primaryKey(),
+  tokenHash: text('token_hash').notNull().unique(),
+  actorUserId: text('actor_user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  sourceSessionId: text('source_session_id')
+    .notNull()
+    .references(() => session.id, { onDelete: 'cascade' }),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  shopId: text('shop_id')
+    .notNull()
+    .references(() => shops.id, { onDelete: 'cascade' }),
+  sourceApp: text('source_app').notNull().default('platform'),
+  sourceOrigin: text('source_origin').notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  consumedAt: timestamp('consumed_at'),
+  sessionTokenHash: text('session_token_hash').unique(),
+  sessionExpiresAt: timestamp('session_expires_at'),
+  revokedAt: timestamp('revoked_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
 export const account = pgTable('account', {

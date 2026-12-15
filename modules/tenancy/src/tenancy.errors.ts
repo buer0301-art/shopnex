@@ -17,3 +17,11 @@ export const StaffError = defineError('StaffError', {
 })
 export type StaffError = InstanceType<typeof StaffError>
 export type StaffErrorCode = ErrorCode<typeof StaffError>
+
+export const TenantError = defineError('TenantError', {
+  NOT_FOUND: 'NOT_FOUND',
+  FORBIDDEN: 'FORBIDDEN',
+  CONFLICT: 'CONFLICT',
+  INVALID_INPUT: 'BAD_REQUEST',
+})
+export type TenantError = InstanceType<typeof TenantError>

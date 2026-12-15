@@ -7,6 +7,7 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { OpenAPIReferencePlugin } from '@orpc/openapi/plugins'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
+import { domainService } from '@shopnex/tenancy'
 import { auth } from '@shopnex/auth'
 import { createLogger } from '@shopnex/log'
 import { readLocalFile, typeOfKey } from '@shopnex/files'
@@ -15,6 +16,7 @@ import { router } from './router'
 import { createContext } from './orpc'
 import { assertRpcConfigured } from '@shopnex/rpc'
 import { log } from './log'
+import { localizeOpenApiSpec, type OpenApiSpec } from './openapi-locales'
 
 const BASE = '/api'
 
@@ -30,6 +32,10 @@ const logError = (error: unknown) => {
 assertRpcConfigured()
 
 const rpcHandler = new RPCHandler(router, { interceptors: [onError(logError)] })
+const platformRpcHandler = new RPCHandler(
+  { platform: router.platform, admin: { me: router.admin.me } },
+  { interceptors: [onError(logError)] },
+)
 // API reference UI. Pinned + integrity-checked: the page runs on the admin's origin (session cookie),
 // so the script must be exactly the file we reviewed. To upgrade: bump the version, recompute the hash
 // (curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A).
@@ -92,7 +98,17 @@ const apiReference = new OpenAPIReferencePlugin({
   <body>
     <div id="app"></div>
     <script src="${SCALAR_SCRIPT}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
-    <script>Scalar.createApiReference('#app', ${JSON.stringify({ url: specPath(specUrl), ...scalarPrivacy })})</script>
+    <script>
+      const language = new URLSearchParams(location.search).get('lang') === 'zh-CN'
+        ? 'zh-CN'
+        : new URLSearchParams(location.search).get('lang') === 'en'
+          ? 'en'
+          : navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      const config = ${JSON.stringify({ url: specPath(specUrl), ...scalarPrivacy })}
+      const spec = new URL(config.url, location.href)
+      if (language === 'zh-CN') spec.searchParams.set('lang', language)
+      Scalar.createApiReference('#app', { ...config, url: spec.pathname + spec.search, localization: { locale: language } })
+    </script>
   </body>
 </html>`,
 })
@@ -131,6 +147,10 @@ app.get('/files/:shopId/:name', async (c) => {
 })
 
 app.use(secureHeaders())
+app.get('/v1/internal/tls-domain', async (c) => {
+  const allowed = await domainService.canIssueCertificate(c.req.query('domain') ?? '')
+  return allowed ? c.text('OK') : c.notFound()
+})
 // Public REST API is callable from other origins (storefront, 3rd parties)
 app.use('/v1/*', cors())
 
@@ -158,10 +178,47 @@ app.use('/v1/*', async (c, next) => {
     prefix: `${BASE}/v1`,
     context: createContext(c.req.raw.headers),
   })
+  if (matched) {
+    if (c.req.path === `${BASE}/v1/openapi.json` && c.req.query('lang') === 'zh-CN') {
+      const document = (await response.clone().json()) as OpenApiSpec
+      const spec = localizeOpenApiSpec(document, 'zh-CN')
+      const headers = new Headers(response.headers)
+      headers.delete('content-length')
+      headers.delete('content-encoding')
+      headers.delete('etag')
+      headers.set('content-type', 'application/json; charset=UTF-8')
+      return new Response(JSON.stringify(spec), { status: response.status, headers })
+    }
+    return c.newResponse(response.body, response)
+  }
+  await next()
+})
+
+app.use('/platform/*', async (c, next) => {
+  const { matched, response } = await openapiHandler.handle(c.req.raw, {
+    prefix: BASE,
+    context: createContext(c.req.raw.headers),
+  })
   if (matched) return c.newResponse(response.body, response)
   await next()
 })
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404))
+
+// The Platform origin exposes only its own operations and shared account preferences.
+export const platformApp = new Hono().basePath(BASE)
+platformApp.use(secureHeaders())
+platformApp.on(['GET', 'POST'], ['/auth/get-session', '/auth/sign-in/email', '/auth/sign-out'], (c) =>
+  auth.handler(c.req.raw),
+)
+platformApp.use('/rpc/*', async (c, next) => {
+  const { matched, response } = await platformRpcHandler.handle(c.req.raw, {
+    prefix: `${BASE}/rpc`,
+    context: createContext(c.req.raw.headers),
+  })
+  if (matched) return c.newResponse(response.body, response)
+  await next()
+})
+platformApp.use('/platform/*', async (c) => app.fetch(c.req.raw))
 
 export type App = typeof app

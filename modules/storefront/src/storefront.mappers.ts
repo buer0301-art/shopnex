@@ -1,5 +1,6 @@
 // Mapping: the module services' rows → the public contract's shapes (only what the contract exposes), the customer token check, and the
 // opaque cursor paging. Pure helpers of the storefront routes.
+import { hostedCheckoutUrl } from '@shopnex/tenancy'
 import { ORPCError } from '@orpc/server'
 import { type CartView } from '@shopnex/cart'
 import { publicationService } from '@shopnex/channels'
@@ -143,17 +144,13 @@ export const toMenuItems = (items: ResolvedMenuItem[]): MenuItem[] =>
     items: item.items.map((child) => ({ ...child, items: child.items.map((leaf) => ({ ...leaf, items: [] })) })),
   }))
 
-// Hosted checkout lives in the web app; APP_URL is its public origin
-export const appUrl = () =>
-  (process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '')
-
-export function toCart(c: CartView): Cart {
+export function toCart(storefrontUrl: string | null, c: CartView): Cart {
   const m = (cents: number) => money(cents, c.currency)
   const applied = c.discountCode?.applicable ? c.discountCode.code : null
   const allocations = (cents: number) => (applied && cents > 0 ? [{ code: applied, discountedAmount: m(cents) }] : [])
   return {
     id: c.token,
-    checkoutUrl: `${appUrl()}/checkout/${c.token}`,
+    checkoutUrl: hostedCheckoutUrl(storefrontUrl, c.token),
     status: c.status,
     totalQuantity: c.totalQuantity,
     lines: c.lines.map((l) => ({

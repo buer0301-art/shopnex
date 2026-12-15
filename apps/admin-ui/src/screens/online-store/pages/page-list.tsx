@@ -1,6 +1,7 @@
 // Online store → Pages: About, FAQ, Shipping policy… Storefronts show visible pages at /pages/{handle};
 // add them to a menu under Navigation.
 import { useQuery } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { PlusIcon, NotebookTextIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { DataTable, columnHelper } from '@/components/admin/data-table'
@@ -14,28 +15,29 @@ import { client, orpc, type Outputs } from '@/lib/orpc'
 type Page = Outputs['admin']['pages']['list'][number]
 
 export function PageList() {
+  const { locale, t } = useAdminLocale()
   const { data, error, isPending } = useQuery(orpc.admin.pages.list.queryOptions())
 
   const col = columnHelper<Page>()
   const columns = [
     col.accessor('title', {
-      header: 'Title',
+      header: t('Title'),
       cell: ({ row: { original: p } }) => (
         <span className="flex items-center gap-2">
           <Link to="/admin/online-store/pages/$id" params={{ id: p.id }} className="font-medium hover:underline">
             {p.title}
           </Link>
-          {!p.publishedAt && <Badge variant="outline">Hidden</Badge>}
+          {!p.publishedAt && <Badge variant="outline">{t('Hidden')}</Badge>}
         </span>
       ),
     }),
     col.accessor('handle', {
-      header: 'URL',
+      header: t('URL'),
       cell: ({ getValue }) => <span className="font-mono text-sm text-muted-foreground">/pages/{getValue()}</span>,
     }),
     col.accessor('updatedAt', {
-      header: 'Updated',
-      cell: ({ getValue }) => formatDate(getValue()),
+      header: t('Updated'),
+      cell: ({ getValue }) => formatDate(getValue(), locale),
       meta: { className: 'text-right' },
     }),
   ]
@@ -43,13 +45,13 @@ export function PageList() {
   const addButton = (
     <Button nativeButton={false} render={<Link to="/admin/online-store/pages/$id" params={{ id: 'new' }} />}>
       <PlusIcon />
-      Add page
+      {t('Add page')}
     </Button>
   )
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Pages" actions={addButton} />
+      <PageHeader title={t('Pages')} actions={addButton} />
       <DataTable
         countKey="pages"
         columns={columns}
@@ -58,8 +60,8 @@ export function PageList() {
         isPending={isPending}
         error={error}
         blank={
-          <EmptyState icon={NotebookTextIcon} title="Add your first page" action={addButton}>
-            Pages like About, FAQ or shipping and return policies. Link them from a menu under Navigation.
+          <EmptyState icon={NotebookTextIcon} title={t('Add your first page')} action={addButton}>
+            {t('Pages like About, FAQ or shipping and return policies. Link them from a menu under Navigation.')}
           </EmptyState>
         }
         bulkDelete={{

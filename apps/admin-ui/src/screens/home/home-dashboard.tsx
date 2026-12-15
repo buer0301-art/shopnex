@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowDownRightIcon, ArrowUpRightIcon, ChevronRightIcon, PackageIcon } from 'lucide-react'
@@ -36,20 +37,21 @@ const METRICS: Record<Metric, { label: string; current: (d: Day) => number; prev
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 export function HomeDashboard({ currency, shopId }: { currency: string; shopId: string }) {
+  const { t, locale, number } = useAdminLocale()
   const { filter, setFilter } = useListParams()
   const days = RANGES.find((r) => String(r.days) === filter('range'))?.days ?? 30
   const [metric, setMetric] = useState<Metric>('sales')
   const { data, error, isPending } = useQuery(orpc.admin.analytics.overview.queryOptions({ input: { days, timezone } }))
 
   const money = (cents: number) => formatMoney(Math.round(cents), currency)
-  const format = (m: Metric, v: number) => (m === 'orders' ? v.toLocaleString('en') : money(v))
+  const format = (m: Metric, v: number) => (m === 'orders' ? number(v) : money(v))
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Home"
         actions={
-          <div className="flex gap-1" role="group" aria-label="Date range">
+          <div className="flex gap-1" role="group" aria-label={t('Date range')}>
             {RANGES.map((r) => (
               <Button
                 key={r.days}
@@ -68,7 +70,7 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
       <GettingStarted shopId={shopId} />
 
       {error ? (
-        <p className="text-sm text-destructive">Couldn’t load analytics: {error.message}</p>
+        <p className="text-sm text-destructive">{t('Couldn’t load analytics: {error}', { error: error.message })}</p>
       ) : (
         <>
           {data && <Attention attention={data.attention} />}
@@ -77,7 +79,7 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
             {(['sales', 'orders', 'aov'] as const).map((m) => (
               <StatTile
                 key={m}
-                label={METRICS[m].label}
+                label={t(METRICS[m].label)}
                 value={data && format(m, totalOf(data, m, 'current'))}
                 change={data && change(totalOf(data, m, 'current'), totalOf(data, m, 'previous'))}
                 selected={metric === m}
@@ -85,15 +87,15 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
               />
             ))}
             <StatTile
-              label="Returning customers"
-              value={data && formatPercent(data.current.returningCustomerRate)}
+              label={t('Returning customers')}
+              value={data && formatPercent(data.current.returningCustomerRate, locale)}
               change={data && change(data.current.returningCustomerRate, data.previous.returningCustomerRate)}
             />
           </div>
 
           <Card>
             <CardHeader>
-              <CardTitle>{METRICS[metric].label} over time</CardTitle>
+              <CardTitle>{t('{metric} over time', { metric: t(METRICS[metric].label) })}</CardTitle>
               <Legend />
             </CardHeader>
             <CardContent>
@@ -113,7 +115,7 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
               {isPending ? (
                 <Skeleton className="h-40 w-full" />
               ) : data!.topProducts.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No sales in this period yet.</p>
+                <p className="text-sm text-muted-foreground">{t('No sales in this period yet.')}</p>
               ) : (
                 <TopProducts products={data!.topProducts} money={money} />
               )}
@@ -136,11 +138,12 @@ function change(current: number, previous: number) {
   return (current - previous) / previous
 }
 
-function formatPercent(v: number) {
-  return new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 }).format(v)
+function formatPercent(v: number, locale: string) {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(v)
 }
 
 function Attention({ attention }: { attention: Overview['attention'] }) {
+  const { t } = useAdminLocale()
   const items = [
     { count: attention.unfulfilled, label: 'to fulfill', view: 'unfulfilled' },
     { count: attention.unpaid, label: 'awaiting payment', view: 'unpaid' },
@@ -156,9 +159,9 @@ function Attention({ attention }: { attention: Overview['attention'] }) {
           className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-sm shadow-card hover:bg-muted"
         >
           <span className="font-medium tabular-nums">
-            {i.count} {i.count === 1 ? 'order' : 'orders'}
+            {t(i.count === 1 ? '{count} order' : '{count} orders', { count: i.count })}
           </span>
-          <span className="text-muted-foreground">{i.label}</span>
+          <span className="text-muted-foreground">{t(i.label)}</span>
           <ChevronRightIcon className="size-4 text-muted-foreground" />
         </Link>
       ))}
@@ -208,6 +211,7 @@ function StatTile({
 }
 
 function Change({ value }: { value: number | null }) {
+  const { t, locale } = useAdminLocale()
   if (value === null) return <span className="text-xs text-muted-foreground">—</span>
   if (Math.abs(value) < 0.0005) return <span className="text-xs text-muted-foreground">0%</span>
   const up = value > 0
@@ -220,29 +224,30 @@ function Change({ value }: { value: number | null }) {
       )}
     >
       <Icon className="size-3.5" aria-hidden />
-      <span className="sr-only">{up ? 'Up' : 'Down'}</span>
-      {formatPercent(Math.abs(value))}
+      <span className="sr-only">{t(up ? 'Up' : 'Down')}</span>
+      {formatPercent(Math.abs(value), locale)}
     </span>
   )
 }
 
 function Legend() {
+  const { t } = useAdminLocale()
   return (
     <div className="flex gap-4 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
         <span className="h-0.5 w-4 rounded-full bg-brand" />
-        This period
+        {t('This period')}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className="w-4 border-t-2 border-dashed border-muted-foreground/60" />
-        Previous period
+        {t('Previous period')}
       </span>
     </div>
   )
 }
 
-const dayLabel = (date: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) =>
-  new Intl.DateTimeFormat('en', { ...opts, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+const dayLabel = (date: string, locale: string) =>
+  new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 
 // Round axis maximum: 1, 2, 2.5 or 5 times a power of ten
 function niceMax(v: number) {
@@ -255,6 +260,7 @@ const W = 600
 const H = 220
 
 function TrendChart({ series, metric, format }: { series: Day[]; metric: Metric; format: (v: number) => string }) {
+  const { locale } = useAdminLocale()
   const ref = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<number | null>(null)
   const { current, previous } = METRICS[metric]
@@ -358,10 +364,10 @@ function TrendChart({ series, metric, format }: { series: Day[]; metric: Metric;
               )}
               style={{ left: `${(x(hover!) / W) * 100}%` }}
             >
-              <TooltipRow color="bg-brand" label={dayLabel(h.date)} value={format(cur[hover!]!)} />
+              <TooltipRow color="bg-brand" label={dayLabel(h.date, locale)} value={format(cur[hover!]!)} />
               <TooltipRow
                 color="bg-muted-foreground/60"
-                label={dayLabel(h.previousDate)}
+                label={dayLabel(h.previousDate, locale)}
                 value={format(prev[hover!]!)}
               />
             </div>
@@ -378,7 +384,7 @@ function TrendChart({ series, metric, format }: { series: Day[]; metric: Metric;
                 )}
                 style={{ left: `${(x(i) / W) * 100}%` }}
               >
-                {dayLabel(d.date)}
+                {dayLabel(d.date, locale)}
               </span>
             ) : null,
           )}

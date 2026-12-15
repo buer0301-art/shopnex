@@ -25,6 +25,7 @@
     "@orpc/client": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/tanstack-query": "^1.16.2",
+    "@shopnex/admin-i18n": "workspace:*",
     "@shopnex/ai": "workspace:*",
     "@shopnex/api": "workspace:*",
     "@shopnex/app-bridge": "workspace:*",

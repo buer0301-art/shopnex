@@ -1,7 +1,13 @@
 // The shapes of this module's API: what the admin routes answer. Plain Zod, no oRPC or server code.
 import { createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
-import { marketplaceThemes, shopThemes, type StoredThemeDocument, type ThemeRole } from './theme.schema'
+import {
+  marketplaceThemes,
+  shopThemeRevisions,
+  shopThemes,
+  type StoredThemeDocument,
+  type ThemeRole,
+} from './theme.schema'
 
 const themeRole = z.enum(['live', 'unpublished']) satisfies z.ZodType<ThemeRole>
 const themeDocument = z.custom<StoredThemeDocument>()
@@ -41,3 +47,14 @@ export const updatedAtOutput = z.object({ updatedAt: z.date() })
 export const publishedAtOutput = z.object({ publishedAt: z.date() })
 export const themeDraftOutput = z.object({ draft: themeDocument, updatedAt: z.date() })
 export const previewTokenOutput = z.object({ token: z.string(), expiresAt: z.date() })
+export const themeRevisionSummaryOutput = createSelectSchema(shopThemeRevisions).pick({
+  id: true,
+  publishedBy: true,
+  note: true,
+  createdAt: true,
+})
+export const themeRestoreOutput = z.object({
+  draft: themeDocument,
+  publishedAt: z.date().nullable(),
+  updatedAt: z.date(),
+})

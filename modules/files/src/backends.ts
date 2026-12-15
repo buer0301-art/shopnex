@@ -9,6 +9,7 @@ import { assertPublicHost } from '@shopnex/webhooks/network'
 import { FilesError } from './files.errors'
 import { storageBackends, type S3Config, type StorageBackend } from './files.schema'
 import { publicFileUrl, s3Provider } from './s3'
+import { PLATFORM_PREFIX, platformStorage } from './platform-storage'
 import { localDisk, type StorageProvider } from './storage'
 
 /** Omit secretAccessKey to keep the one already saved */
@@ -30,8 +31,10 @@ async function latest(shopId: string, conn: Conn) {
 // Never returns the secret, only whether one is saved
 export async function getSettings(shopId: string, conn: Conn) {
   const row = await latest(shopId, conn)
+  const platform = Boolean(process.env.PLATFORM_S3_ENDPOINT?.trim())
   return {
-    provider: row?.active ? ('s3' as const) : ('local' as const),
+    provider: row?.active ? ('s3' as const) : platform ? ('platform' as const) : ('local' as const),
+    ...(platform && { platformDefault: true }),
     s3: row ? { ...row.config, hasSecret: true } : null,
   }
 }
@@ -41,12 +44,15 @@ export async function activeStorage(shopId: string, conn: Conn): Promise<Storage
     .select()
     .from(storageBackends)
     .where(and(eq(storageBackends.shopId, shopId), eq(storageBackends.active, true)))
-  return row ? providerOf(row) : localDisk
+  return row ? providerOf(row) : platformStorage() ?? localDisk
 }
 
 /** Providers for the backends files point at, by file.storage */
 export async function providersFor(shopId: string, names: string[], conn: Conn) {
-  const ids = [...new Set(names)].filter((n) => n !== localDisk.name)
+  const platform = names.some((name) => name.startsWith(PLATFORM_PREFIX)) ? platformStorage() : null
+  if (names.some((name) => name.startsWith(PLATFORM_PREFIX) && name !== platform?.name))
+    throw new FilesError('STORAGE_FAILED', 'The original platform bucket is unavailable')
+  const ids = [...new Set(names)].filter((n) => n !== localDisk.name && n !== platform?.name)
   const rows = ids.length
     ? await conn
         .select()
@@ -55,6 +61,7 @@ export async function providersFor(shopId: string, names: string[], conn: Conn) 
     : []
   return new Map<string, StorageProvider>([
     [localDisk.name, localDisk],
+    ...(platform ? [[platform.name, platform] as const] : []),
     ...rows.map((r) => [r.id, providerOf(r)] as const),
   ])
 }
@@ -147,7 +154,7 @@ export async function useS3(shopId: string, input: S3Input, conn: Conn) {
   return getSettings(shopId, conn)
 }
 
-// Back to the server's disk for new uploads; files in the bucket stay there and keep working
+// Back to the deployment default for new uploads; files in the bucket stay there and keep working
 export async function useLocal(shopId: string, conn: Conn) {
   await conn
     .update(storageBackends)

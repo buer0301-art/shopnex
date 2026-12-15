@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { SearchIcon, Trash2Icon, XIcon } from 'lucide-react'
@@ -42,6 +43,7 @@ function useDebounced(value: string, ms = 250) {
 
 // A staff member's own order: pick who it is for and what they bought. Prices come from the catalog.
 export function NewOrder({ currency }: { currency: string }) {
+  const { t } = useAdminLocale()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [customer, setCustomer] = useState<CustomerChoice>(null)
@@ -206,19 +208,19 @@ export function NewOrder({ currency }: { currency: string }) {
                   className="mt-0.5 size-4 cursor-pointer accent-primary"
                 />
                 <span>
-                  Payment received
+                  {t('Payment received')}
                   <span className="block text-muted-foreground">
-                    The order is marked as paid. Leave it off to collect the payment later and mark it as paid then.
+                    {t('The order is marked as paid. Leave it off to collect the payment later and mark it as paid then.')}
                   </span>
                 </span>
               </label>
               <div className="space-y-1 border-t pt-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="text-muted-foreground">{t('Subtotal')}</span>
                   <span className="tabular-nums">{money(subtotal)}</span>
                 </div>
                 <p className="text-muted-foreground">
-                  Discounts are applied and the total is set when the order is created.
+                  {t('Discounts are applied and the total is set when the order is created.')}
                 </p>
               </div>
             </CardContent>

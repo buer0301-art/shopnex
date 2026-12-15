@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlusIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -29,6 +30,7 @@ const TYPE_NAMES = { online_store: 'Online Store', headless: 'Headless' } as con
 const isDefault = (c: Channel) => c.handle === 'online-store'
 
 export function ChannelsCard() {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const { data, error, isPending } = useQuery(orpc.admin.channels.list.queryOptions())
   const update = useMutation(orpc.admin.channels.update.mutationOptions())
@@ -66,7 +68,7 @@ export function ChannelsCard() {
               }
             }}
           />
-          Publish automatically
+          {t('Publish automatically')}
         </label>
       ),
     }),

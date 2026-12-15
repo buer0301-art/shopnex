@@ -1,290 +1,179 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { staffInviteInput } from '@shopnex/tenancy/contract'
-import { INVITATION_EXPIRES_IN_DAYS } from '@shopnex/auth/roles'
-import { DataTable, columnHelper } from '@/components/admin/data-table'
-import { FormError, SelectField, TextField, setServerError, useZodForm } from '@/components/admin/form'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import { Field, FieldGroup } from '@/components/ui/field'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { formatDate } from '@/lib/format'
-import { orpc, type Outputs } from '@/lib/orpc'
+import { orpc, type Inputs, type Outputs } from '@/lib/orpc'
 
 type Member = Outputs['admin']['staff']['list']['members'][number]
-type Invitation = Outputs['admin']['staff']['list']['invitations'][number]
+type Shops = Outputs['admin']['tenants']['shops']['list']['items']
+type Access = Inputs['admin']['tenants']['members']['add']['access']
+type Action = { kind: 'add' } | { kind: 'edit' | 'reset' | 'remove'; member: Member }
 
-const roleLabel: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Staff' }
+const actionText = {
+  add: 'Add staff', edit: 'Edit shop access', reset: 'Reset temporary password', remove: 'Remove from tenant',
+} as const
 
-const ADMIN_OPTION = { value: 'admin', label: 'Admin — everything, including settings and staff' }
-const STAFF_OPTION = { value: 'member', label: 'Staff — products, orders and customers' }
+const protectedAccount = 'Shared or platform accounts must change their own password or contact a platform administrator'
 
-const inviteLink = (id: string) => `${window.location.origin}/admin/invite/${id}`
+export function StaffManager({ tenantId, currentUserId }: { tenantId: string; currentUserId: string }) {
+  const { t } = useAdminLocale()
+  const [action, setAction] = useState<Action>()
+  const team = useQuery(orpc.admin.staff.list.queryOptions())
+  const shops = useQuery(orpc.admin.tenants.shops.list.queryOptions({ input: { tenantId } }))
+  const error = team.error ?? shops.error
+  if (error) return <p role="alert" className="text-destructive">{t(error.message)}</p>
+  if (!team.data || !shops.data) return <p>{t('Loading')}</p>
+  const names = new Map(shops.data.items.map((shop) => [shop.id, shop.name]))
 
-async function copy(text: string) {
-  await navigator.clipboard.writeText(text)
-  toast.success('Link copied')
+  return <Card>
+    <CardHeader>
+      <CardTitle>{t('Staff')} · {team.data.members.length}</CardTitle>
+      <CardDescription>{t('Administrators manage every shop. Give staff a role in each shop they need.')}</CardDescription>
+      <CardAction><Button size="sm" onClick={() => setAction({ kind: 'add' })}><PlusIcon />{t('Add staff')}</Button></CardAction>
+    </CardHeader>
+    <CardContent>
+      <ul className="divide-y">
+        {team.data.members.map((member) => {
+          const employee = member.role === 'member'
+          const role = employee ? 'Shop staff' : member.role === 'owner' ? 'Tenant owner' : 'Tenant administrator'
+          return <li key={member.userId} className="grid gap-2 py-4 first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="break-all text-sm">{member.name}</strong>
+              <span className="break-all text-xs text-muted-foreground">{member.email}</span>
+              <Badge variant={employee ? 'outline' : 'secondary'}>{t(role)}</Badge>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+              {employee ? member.access.length ? member.access.map((grant) =>
+                <Badge key={grant.shopId} variant="outline">{names.get(grant.shopId)} · {t(grant.role === 'member' ? 'Staff' : grant.role === 'owner' ? 'Owner' : 'Shop admin')}</Badge>
+              ) : t('No access') : t('All shops')}
+            </div>
+            {employee && member.userId !== currentUserId && <>
+              <div className="flex flex-wrap items-center gap-1">
+                <Button variant="outline" size="sm" onClick={() => setAction({ kind: 'edit', member })}>{t(actionText.edit)}</Button>
+                <Button variant="ghost" size="sm" disabled={!member.canResetPassword} onClick={() => setAction({ kind: 'reset', member })}>{t(actionText.reset)}</Button>
+                <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setAction({ kind: 'remove', member })}>{t(actionText.remove)}</Button>
+              </div>
+              {!member.canResetPassword && <p className="text-xs text-muted-foreground">{t(protectedAccount)}</p>}
+            </>}
+          </li>
+        })}
+      </ul>
+      {action && <StaffDialog action={action} tenantId={tenantId} shops={shops.data.items} onClose={() => setAction(undefined)} />}
+    </CardContent>
+  </Card>
 }
 
-/** canManageAdmins: owners and super admins; plain admins manage staff only */
-export function StaffManager({ currentUserId, canManageAdmins }: { currentUserId: string; canManageAdmins: boolean }) {
+function StaffDialog({ action, tenantId, shops, onClose }: {
+  action: Action; tenantId: string; shops: Shops; onClose: () => void
+}) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
-  const { data, error, isPending } = useQuery(orpc.admin.staff.list.queryOptions())
-  const updateRole = useMutation(orpc.admin.staff.updateRole.mutationOptions())
-  const remove = useMutation(orpc.admin.staff.remove.mutationOptions())
-  const cancel = useMutation(orpc.admin.staff.cancelInvitation.mutationOptions())
+  const [access, setAccess] = useState<Access>(() => action.kind === 'edit' ? action.member.access.map(({ shopId, role }) =>
+    ({ shopId, role: role === 'member' ? 'member' : 'admin' })) : [])
+  const [result, setResult] = useState<{ temporaryPassword: string | null }>()
+  const [error, setError] = useState('')
+  const members = orpc.admin.tenants.members
+  const add = useMutation(members.add.mutationOptions({ gcTime: 0 }))
+  const edit = useMutation(members.updateAccess.mutationOptions())
+  const reset = useMutation(members.resetPassword.mutationOptions({ gcTime: 0 }))
+  const remove = useMutation(members.remove.mutationOptions())
+  const pending = add.isPending || edit.isPending || reset.isPending || remove.isPending
+  const editing = action.kind === 'add' || action.kind === 'edit'
 
-  async function run(action: Promise<unknown>, success: string) {
+  function assign(shopId: string, role: 'member' | 'admin' | null) {
+    setAccess((current) => [
+      ...current.filter((grant) => grant.shopId !== shopId),
+      ...(role ? [{ shopId, role }] : []),
+    ])
+  }
+
+  async function submit(form: FormData) {
+    if (editing && !access.length) {
+      setError(t('Select at least one shop.'))
+      return
+    }
+    setError('')
     try {
-      await action
+      if (action.kind === 'add') {
+        const { temporaryPassword } = await add.mutateAsync({ tenantId, access, name: String(form.get('name')).trim(), email: String(form.get('email')).trim() })
+        setResult({ temporaryPassword })
+      } else {
+        const target = { tenantId, userId: action.member.userId }
+        if (action.kind === 'reset') setResult(await reset.mutateAsync(target))
+        else {
+          if (action.kind === 'edit') await edit.mutateAsync({ ...target, access })
+          else await remove.mutateAsync(target)
+          toast.success(t(action.kind === 'edit' ? 'Staff access updated' : 'Staff member removed'))
+          onClose()
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: orpc.admin.staff.key() })
-      toast.success(success)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Something went wrong')
+    } catch (err) {
+      setError(t(err instanceof Error ? err.message : 'Unknown error'))
     }
   }
 
-  // Mirrors the server rule (tenancy/staff.ts), which has the final say
-  const editable = (m: Member) =>
-    m.userId !== currentUserId && m.role !== 'owner' && (m.role !== 'admin' || canManageAdmins)
-
-  const memberCol = columnHelper<Member>()
-  const memberColumns = [
-    memberCol.accessor('name', {
-      header: 'Name',
-      cell: ({ row: { original: m } }) => (
-        <div>
-          <div className="font-medium">
-            {m.name || m.email}
-            {m.userId === currentUserId && <span className="text-muted-foreground"> (you)</span>}
-          </div>
-          {m.name && <div className="text-xs text-muted-foreground">{m.email}</div>}
-        </div>
-      ),
-    }),
-    memberCol.accessor('role', {
-      header: 'Role',
-      cell: ({ row: { original: m } }) =>
-        editable(m) && canManageAdmins ? (
-          <select
-            value={m.role}
-            aria-label={`Role of ${m.name || m.email}`}
-            className="h-7 rounded-md border bg-background px-2 text-sm"
-            onChange={(e) =>
-              run(updateRole.mutateAsync({ id: m.id, role: e.target.value as 'admin' | 'member' }), 'Role updated')
-            }
-          >
-            <option value="admin">Admin</option>
-            <option value="member">Staff</option>
-          </select>
-        ) : (
-          <Badge variant={m.role === 'owner' ? 'default' : 'secondary'}>{roleLabel[m.role] ?? m.role}</Badge>
-        ),
-    }),
-    memberCol.display({
-      id: 'actions',
-      cell: ({ row: { original: m } }) =>
-        editable(m) ? (
-          <RemoveMemberButton
-            name={m.name || m.email}
-            onConfirm={() => run(remove.mutateAsync({ id: m.id }), 'Removed from shop')}
-          />
-        ) : null,
-      meta: { className: 'text-right' },
-    }),
-  ]
-
-  const inviteCol = columnHelper<Invitation>()
-  const invitationColumns = [
-    inviteCol.accessor('email', { header: 'Email' }),
-    inviteCol.accessor('role', { header: 'Role', cell: (c) => roleLabel[c.getValue() ?? 'member'] ?? c.getValue() }),
-    inviteCol.accessor('expiresAt', { header: 'Expires', cell: (c) => formatDate(c.getValue()) }),
-    inviteCol.display({
-      id: 'actions',
-      cell: ({ row: { original: i } }) => (
-        <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={() => copy(inviteLink(i.id))}>
-            <CopyIcon />
-            Copy link
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => run(cancel.mutateAsync({ id: i.id }), 'Invitation cancelled')}
-          >
-            Cancel
-          </Button>
-        </div>
-      ),
-      meta: { className: 'text-right' },
-    }),
-  ]
-
-  return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Members</CardTitle>
-          <CardAction>
-            <InviteButton canInviteAdmins={canManageAdmins} />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            columns={memberColumns}
-            data={data?.members}
-            getRowId={(m) => m.id}
-            isPending={isPending}
-            error={error}
-            empty="No members yet. Invite someone to get started."
-          />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Pending invitations</CardTitle>
-          <CardDescription>
-            Send the invite link to the person you invited. Links expire after {INVITATION_EXPIRES_IN_DAYS} days.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            columns={invitationColumns}
-            data={data?.invitations}
-            getRowId={(i) => i.id}
-            isPending={isPending}
-            error={error}
-            empty="No pending invitations."
-          />
-        </CardContent>
-      </Card>
-    </>
-  )
-}
-
-function InviteButton({ canInviteAdmins }: { canInviteAdmins: boolean }) {
-  const queryClient = useQueryClient()
-  const [open, setOpen] = useState(false)
-  const [link, setLink] = useState<string | null>(null)
-  const form = useZodForm(staffInviteInput, { defaultValues: { email: '', role: 'member' } })
-  const invite = useMutation(orpc.admin.staff.invite.mutationOptions())
-
-  const onSubmit = form.handleSubmit(async (values) => {
-    try {
-      const invitation = await invite.mutateAsync(values)
-      await queryClient.invalidateQueries({ queryKey: orpc.admin.staff.key() })
-      setLink(inviteLink(invitation.id))
-    } catch (error) {
-      setServerError(form, error, { CONFLICT: 'email' })
-    }
-  })
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (!next) {
-          setLink(null)
-          form.reset()
-        }
-      }}
-    >
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <PlusIcon />
-        Invite
-      </DialogTrigger>
-      <DialogContent>
-        {link ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Invitation created</DialogTitle>
-              <DialogDescription>
-                Send this link to {form.getValues('email')}. They&apos;ll create their account (or sign in) and join the
-                shop.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex gap-2">
-              <Input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Invite link" />
-              <Button onClick={() => copy(link)}>
-                <CopyIcon />
-                Copy
-              </Button>
+  return <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
+    <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{t(actionText[action.kind])}</DialogTitle>
+        <DialogDescription>
+          {result ? t(result.temporaryPassword
+            ? 'This password is shown once. Save it now. The user must change it at first sign-in.'
+            : 'Existing account linked. The password is unchanged.')
+            : action.kind === 'reset' ? t('Reset the password for {name}? This signs them out on all devices.', { name: action.member.name })
+            : action.kind === 'remove' ? t('Remove {name} from this tenant? Their other accounts and shops will stay unchanged.', { name: action.member.name })
+            : action.kind === 'edit' ? action.member.email : t('Select at least one shop.')}
+        </DialogDescription>
+      </DialogHeader>
+      {result ? <>
+        {result.temporaryPassword && <div className="flex items-center gap-2">
+          <Input readOnly value={result.temporaryPassword} aria-label={t('Temporary password')} className="font-mono" />
+          <Button variant="outline" onClick={async () => {
+            try { await navigator.clipboard.writeText(result.temporaryPassword!); toast.success(t('Copied')) }
+            catch { toast.error(t('Copy failed')) }
+          }}><CopyIcon />{t('Copy password')}</Button>
+        </div>}
+        <DialogFooter><Button onClick={onClose}>{t('Done')}</Button></DialogFooter>
+      </> : <form onSubmit={(event) => { event.preventDefault(); void submit(new FormData(event.currentTarget)) }}>
+        <fieldset className="grid gap-4" disabled={pending}>
+          {action.kind === 'add' && <>
+            <label className="grid gap-1.5">{t('Full name')}<Input name="name" maxLength={100} required autoFocus /></label>
+            <label className="grid gap-1.5">{t('Email')}<Input name="email" type="email" required /></label>
+          </>}
+          {editing && <fieldset className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium">{t('Shop access')}</legend>
+            <div className="max-h-64 divide-y overflow-auto rounded-lg border">
+              {shops.map((shop) => {
+                const grant = access.find((item) => item.shopId === shop.id)
+                return <div key={shop.id} className="flex items-center justify-between gap-2 p-3">
+                  <label className="flex min-w-0 items-center gap-2">
+                    <input type="checkbox" checked={!!grant} onChange={(event) => assign(shop.id, event.target.checked ? 'member' : null)} />
+                    <span className="grid truncate"><span className="truncate">{shop.name}</span><small className="text-muted-foreground">{shop.subdomain}</small></span>
+                  </label>
+                  <select className="h-8 rounded-lg bg-card px-2 shadow-field" aria-label={shop.name + ' ' + t('Role')} value={grant?.role ?? ''}
+                    onChange={(event) => assign(shop.id, event.target.value === 'admin' ? 'admin' : event.target.value === 'member' ? 'member' : null)}>
+                    <option value="">{t('No access')}</option>
+                    <option value="member">{t('Staff')}</option>
+                    <option value="admin">{t('Shop admin')}</option>
+                  </select>
+                </div>
+              })}
             </div>
-            <DialogFooter>
-              <DialogClose render={<Button variant="ghost" />}>Done</DialogClose>
-            </DialogFooter>
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle>Invite staff</DialogTitle>
-              <DialogDescription>You&apos;ll get a link to send them.</DialogDescription>
-            </DialogHeader>
-            <form onSubmit={onSubmit} noValidate>
-              <FieldGroup>
-                <TextField control={form.control} name="email" label="Email" type="email" autoComplete="off" />
-                <SelectField
-                  control={form.control}
-                  name="role"
-                  label="Role"
-                  options={canInviteAdmins ? [ADMIN_OPTION, STAFF_OPTION] : [STAFF_OPTION]}
-                />
-                <FormError form={form} />
-                <Field orientation="horizontal" className="justify-end">
-                  <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting ? 'Inviting…' : 'Create invitation'}
-                  </Button>
-                </Field>
-              </FieldGroup>
-            </form>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function RemoveMemberButton({ name, onConfirm }: { name: string; onConfirm: () => Promise<void> }) {
-  const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="ghost" size="sm" />}>Remove</DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Remove {name}?</DialogTitle>
-          <DialogDescription>They lose access to this shop&apos;s admin. Their account is kept.</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-          <Button
-            variant="destructive"
-            disabled={pending}
-            onClick={async () => {
-              setPending(true)
-              await onConfirm()
-              setPending(false)
-              setOpen(false)
-            }}
-          >
-            Remove
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+          </fieldset>}
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>{t('Cancel')}</DialogClose>
+            <Button type="submit" variant={action.kind === 'remove' ? 'destructive' : 'default'}>{t(pending ? 'Loading' : action.kind === 'edit' ? 'Save' : actionText[action.kind])}</Button>
+          </DialogFooter>
+        </fieldset>
+      </form>}
+    </DialogContent>
+  </Dialog>
 }

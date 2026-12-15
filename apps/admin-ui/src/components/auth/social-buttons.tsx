@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { authClient } from '@shopnex/auth/client'
@@ -36,16 +37,14 @@ export function SocialButtons({
   providers,
   intent,
   callbackURL = '/admin',
-  invitation,
 }: {
   providers: SocialProvider[]
-  /** login signs in an existing account only; signup and invite may create one (the server enforces what each may do) */
+  /** login signs in an existing account only; signup may create one (the server enforces what each may do) */
   intent: SignInIntent
   /** Where the provider sends them back after signing in */
   callbackURL?: string
-  /** The invitation page: the one address the account may be created for */
-  invitation?: { id: string; email: string }
 }) {
+  const { t } = useAdminLocale()
   const [pending, setPending] = useState<SocialProvider | null>(null)
 
   // Success redirects away and never clears `pending`. If they cancel at the provider and press Back, the browser
@@ -69,22 +68,20 @@ export function SocialButtons({
       errorCallbackURL: '/admin/login',
       // Without this a first-time visitor is refused (the providers set disableImplicitSignUp): login must not create accounts
       requestSignUp: intent !== 'login',
-      // Google then offers the invited address first
-      loginHint: invitation?.email,
-      additionalData: { intent, invitationId: invitation?.id },
+      additionalData: { intent },
     })
     if (error) {
       setPending(null)
-      toast.error(error.message ?? 'Could not start sign in')
+      toast.error(error.message ?? t('Could not start sign in'))
     }
   }
 
   return (
     <>
       {providers.includes('google') && (
-        <GoogleOneTap intent={intent} callbackURL={callbackURL} invitation={invitation} />
+        <GoogleOneTap intent={intent} callbackURL={callbackURL} />
       )}
-      <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">Or continue with</FieldSeparator>
+      <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">{t('Or continue with')}</FieldSeparator>
       <Field>
         {providers.map((provider) => (
           <Button
@@ -95,7 +92,7 @@ export function SocialButtons({
             onClick={() => signIn(provider)}
           >
             {PROVIDERS[provider].icon}
-            {intent === 'login' ? 'Login' : 'Sign up'} with {PROVIDERS[provider].label}
+            {t(intent === 'login' ? 'Login with {provider}' : 'Sign up with {provider}', { provider: PROVIDERS[provider].label })}
           </Button>
         ))}
       </Field>

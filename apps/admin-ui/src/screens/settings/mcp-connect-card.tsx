@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // "Connect an AI assistant": makes a token with the permissions for what the assistant may do, and shows the lines that
 // Claude Code, Claude Desktop, Cursor and others need, with this shop's address and the token already in them. The
 // token is shown once, as everywhere else; it is an ordinary API token and is revoked from Settings → API tokens.
@@ -20,6 +21,7 @@ const ACCESS = [
 type Created = { token: string; access: McpAccess; url: string }
 
 export function McpConnectCard() {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const [access, setAccess] = useState<McpAccess>('read')
   // Held only until it is closed: the token cannot be shown again
@@ -52,7 +54,7 @@ export function McpConnectCard() {
           <>
             <Field>
               <FieldLabel>What may it do?</FieldLabel>
-              <Select items={ACCESS} value={access} onValueChange={(value) => setAccess(value as McpAccess)}>
+              <Select items={ACCESS.map((option) => ({ ...option, label: t(option.label) }))} value={access} onValueChange={(value) => setAccess(value as McpAccess)}>
                 <SelectTrigger aria-label="What the assistant may do">
                   <SelectValue />
                 </SelectTrigger>

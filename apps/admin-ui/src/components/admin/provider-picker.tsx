@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Every provider a setting can use, side by side (instead of a dropdown): a card each, the chosen one outlined.
 // Used by Settings → Storage and Email. `icon` is a brand logo from simple-icons or a lucide icon.
 import { CheckIcon, type LucideIcon } from 'lucide-react'
@@ -15,6 +16,7 @@ export function ProviderPicker<T extends string>({
   value: T
   onChange: (value: T) => void
 }) {
+  const { t } = useAdminLocale()
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {options.map((option) => {
@@ -43,7 +45,7 @@ export function ProviderPicker<T extends string>({
             ) : (
               <Icon className="size-4 shrink-0 text-muted-foreground" />
             )}
-            {option.label}
+            {t(option.label)}
             {active && (
               <CheckIcon className="absolute top-1.5 right-1.5 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" />
             )}

@@ -1,6 +1,7 @@
 // The tables of this module. `pnpm db:generate` finds them through modules/*/src/*.schema.ts; the migrations stay one
 // history in modules/db/migrations. The `apps` table (the registry) is @shopnex/core's, with the other foundation
 // tables (shops, user, apps, api_tokens): payments, ai and cart point at it, and so does api_tokens.
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { index, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { type ApiScope, apiTokens, apps, shops, user } from '@shopnex/core/schema'
 
@@ -112,3 +113,10 @@ export const marketplaceConnection = pgTable('marketplace_connection', {
 })
 
 export type MarketplaceConnection = typeof marketplaceConnection.$inferSelect
+
+// For queries rooted at the apps table, including payment and shipping pickers.
+// Tenant ownership comes from the shop row and cannot be supplied by an OAuth client.
+export const availableInShop = (shopId: string) => and(
+  isNull(apps.delistedAt),
+  or(isNull(apps.tenantId), eq(apps.tenantId, sql`(select tenant_id from shops where id = ${shopId})`)),
+)

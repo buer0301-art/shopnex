@@ -26,6 +26,12 @@ export function CheckoutPage({ data }: { data: CheckoutView }) {
 
 function Page({ data }: { data: CheckoutView }) {
   const { say, language } = useSay()
+  if (data.kind === 'unavailable') return (
+    <main className="mx-auto flex min-h-[65svh] max-w-lg flex-col items-center justify-center gap-3 p-8 text-center">
+      <h1 className="text-xl font-semibold">{data.shopName}</h1>
+      <p className="text-muted-foreground">{language.toLowerCase().startsWith('zh') ? '该店铺当前暂停营业，请稍后再试。' : say('unavailable')}</p>
+    </main>
+  )
   if (data.kind === 'confirmation')
     return (
       <Confirmation

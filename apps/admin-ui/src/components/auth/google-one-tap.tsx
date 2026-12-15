@@ -2,7 +2,7 @@ import { useRouter, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { createOneTapClient } from '@shopnex/auth/client'
-import { INTENT_HEADER, INVITATION_HEADER, type SignInIntent } from '@shopnex/auth/intent'
+import { INTENT_HEADER, type SignInIntent } from '@shopnex/auth/intent'
 import { getGoogleClientId } from '@/lib/session.functions'
 import { clearAdminContext } from '@/lib/admin-context'
 
@@ -14,18 +14,12 @@ import { clearAdminContext } from '@/lib/admin-context'
 export function GoogleOneTap({
   intent,
   callbackURL,
-  invitation,
 }: {
   intent: SignInIntent
   callbackURL: string
-  invitation?: { id: string; email: string }
 }) {
   const navigate = useNavigate()
   const router = useRouter()
-
-  // Primitives, so a new `invitation` object on each render doesn't start the prompt over
-  const invitationId = invitation?.id
-  const invitedEmail = invitation?.email
 
   useEffect(() => {
     let cancelled = false
@@ -38,13 +32,8 @@ export function GoogleOneTap({
       await client.oneTap({
         // Stay open when they click elsewhere on the page; the X still closes it
         cancelOnTapOutside: false,
-        // Google offers the invited address first
-        additionalOptions: invitedEmail ? { login_hint: invitedEmail } : undefined,
         fetchOptions: {
-          // The server turns these into what this page may do: login never creates an account, an invitation only
-          // creates the one it was sent to
-          headers: { [INTENT_HEADER]: intent, ...(invitationId && { [INVITATION_HEADER]: invitationId }) },
-          // E.g. "Sign-up is by invitation only" for a Google account with no account or invitation here
+          headers: { [INTENT_HEADER]: intent },
           onError: (ctx) => {
             toast.error(ctx.error.message || 'Could not sign in with Google')
           },
@@ -63,7 +52,7 @@ export function GoogleOneTap({
       // It no longer closes on outside clicks, so close it when this page goes away
       ;(window as { google?: { accounts?: { id?: { cancel?: () => void } } } }).google?.accounts?.id?.cancel?.()
     }
-  }, [intent, callbackURL, invitationId, invitedEmail, navigate, router])
+  }, [intent, callbackURL, navigate, router])
 
   return null
 }

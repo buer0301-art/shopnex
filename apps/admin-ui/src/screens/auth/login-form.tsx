@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -27,6 +28,7 @@ export function LoginForm({
   defaults?: { email: string; password: string } | null
   openSignup?: boolean
 }) {
+  const { t } = useAdminLocale()
   const destination = safeNext(next)
   const navigate = useNavigate()
   const router = useRouter()
@@ -51,7 +53,7 @@ export function LoginForm({
     })
     if (error) {
       setPending(false)
-      toast.error(error.message ?? 'Could not sign in')
+      toast.error(error.code === 'INVALID_EMAIL_OR_PASSWORD' ? t('Sign-in failed') : error.message ?? t('Could not sign in'))
       return
     }
     // Stay on "Logging in…" until the admin is on screen, so the form can't be submitted twice or look like it failed
@@ -63,14 +65,14 @@ export function LoginForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Login to your account</CardTitle>
-        <CardDescription>Enter your email below to login to your account</CardDescription>
+        <CardTitle>{t('Login to your account')}</CardTitle>
+        <CardDescription>{t('Enter your email below to login to your account')}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit}>
+        <form method="post" onSubmit={onSubmit}>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <FieldLabel htmlFor="email">{t('Email')}</FieldLabel>
               <Input
                 id="email"
                 name="email"
@@ -82,7 +84,7 @@ export function LoginForm({
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <FieldLabel htmlFor="password">{t('Password')}</FieldLabel>
               <Input
                 id="password"
                 name="password"
@@ -94,7 +96,7 @@ export function LoginForm({
             </Field>
             <Field>
               <Button data-ph-capture="login" type="submit" disabled={pending || !ready}>
-                {pending ? 'Logging in…' : 'Login'}
+                {t(pending ? 'Logging in…' : 'Login')}
               </Button>
             </Field>
             <SocialButtons providers={providers} intent="login" callbackURL={destination} />
@@ -102,10 +104,10 @@ export function LoginForm({
               <FieldDescription className="text-center">
                 {openSignup ? (
                   <>
-                    New here? <Link to="/admin/signup">Start your store</Link>
+                    {t('New here?')} <Link to="/admin/signup">{t('Start your store')}</Link>
                   </>
                 ) : (
-                  'New here? Ask a shop owner to invite you.'
+                  t('Need an account? Contact your administrator.')
                 )}
               </FieldDescription>
             </Field>

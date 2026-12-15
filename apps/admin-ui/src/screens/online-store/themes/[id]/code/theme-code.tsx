@@ -2,9 +2,18 @@
 // the right. The originals come from the storefront; ShopNex keeps the copy's edited files. Edits autosave to
 // a draft (the preview shows it) and Publish writes the draft to the copy: on the live theme buyers see it then.
 // Unsaved edits are kept per file while switching between them.
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { ORPCError } from '@orpc/client'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { EyeIcon, EyeOffIcon, FilePlusIcon, RotateCcwIcon, Trash2Icon } from 'lucide-react'
+import {
+  DiffIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FilePlusIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { THEME_CODE_FOLDERS, ThemeFilePath } from '@shopnex/storefront-sdk/theme'
@@ -50,7 +59,12 @@ const FOLDER_NAMES: Record<(typeof THEME_CODE_FOLDERS)[number], string> = {
   templates: 'Templates',
   sections: 'Sections',
   snippets: 'Snippets',
+  locales: 'Locales',
+  assets: 'Assets',
 }
+
+type CodeFolder = (typeof THEME_CODE_FOLDERS)[number]
+const CREATABLE_FOLDERS: ReadonlySet<CodeFolder> = new Set(['templates', 'sections', 'snippets', 'locales', 'assets'])
 
 const fileName = (path: string) => path.slice(path.indexOf('/') + 1).replace(/\.liquid$/, '')
 
@@ -63,6 +77,7 @@ function problemOf(error: unknown): Problem {
 }
 
 export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCatalog, definition }: Props) {
+  const { t } = useAdminLocale()
   const id = theme.id
   const files = useQuery({ ...orpc.admin.themes.files.queryOptions({ input: { id } }), retry: false })
   const original = files.data?.original
@@ -92,7 +107,9 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
   const [previewPage, setPreviewPage] = useState('home')
   const [reloadKey, setReloadKey] = useState(0)
   const [confirm, setConfirm] = useState<'reset' | 'delete' | 'publish' | 'discard' | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [addingFolder, setAddingFolder] = useState<CodeFolder | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showDiff, setShowDiff] = useState(false)
 
   const saved = (path: string) => edited?.[path] ?? original?.[path]
   const content = (path: string) => buffers[path] ?? saved(path) ?? ''
@@ -116,6 +133,25 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
     () => [...new Set([...Object.keys(original ?? {}), ...Object.keys(edited ?? {})])].sort(),
     [original, edited],
   )
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return null
+    const matches: { path: string; line: number | null; snippet: string }[] = []
+    for (const path of paths) {
+      const text = buffers[path] ?? edited?.[path] ?? original?.[path] ?? ''
+      if (path.toLowerCase().includes(q)) {
+        matches.push({ path, line: null, snippet: '' })
+        continue
+      }
+      const lines = text.split('\n')
+      const idx = lines.findIndex((line) => line.toLowerCase().includes(q))
+      if (idx !== -1) {
+        matches.push({ path, line: idx + 1, snippet: lines[idx]!.trim().slice(0, 80) })
+      }
+    }
+    return matches
+  }, [searchQuery, paths, buffers, edited, original])
 
   // Leaving with unsaved edits asks first
   useEffect(() => {
@@ -197,18 +233,23 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
       setConfirm(null)
       setGeneration((g) => g + 1)
       if (added) setSelected('layout/theme.liquid')
-      toast.success(added ? `Deleted ${fileName(path)}` : `${fileName(path)} is back to the theme’s version`)
+      toast.success(
+        added ? t('Deleted {name}', { name: fileName(path) }) : t('{name} is back to the theme’s version', { name: fileName(path) }),
+      )
     },
     onError: (error) => toast.error(error.message),
   })
 
   const create = useMutation({
-    mutationFn: (path: string) =>
-      client.admin.themes.saveFile({ id, path, source: '' }).then(({ rev }) => ({ path, rev })),
-    onSuccess: ({ path, rev }) => {
-      afterChange(path, { source: '', rev })
+    mutationFn: (path: string) => {
+      const initial = path.endsWith('.json') ? '{\n}\n' : ''
+      return client.admin.themes.saveFile({ id, path, source: initial }).then(({ rev }) => ({ path, source: initial, rev }))
+    },
+    onSuccess: ({ path, source, rev }) => {
+      afterChange(path, { source, rev })
       setSelected(path)
-      setAdding(false)
+      setShowDiff(false)
+      setAddingFolder(null)
     },
     onError: (error) => toast.error(error.message),
   })
@@ -224,7 +265,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
       // Whatever is still typed goes to the draft first; a refused file stops the publish
       await saveAll()
       if (Object.keys(buffersRef.current).some((path) => buffersRef.current[path] !== savedRef.current(path))) {
-        throw new Error('Fix the Liquid error first')
+        throw new Error(t('Fix the Liquid error first'))
       }
       return client.admin.themes.publishCode({ id, rev: rev.current })
     },
@@ -232,7 +273,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
       rev.current = result.rev
       setChanged(new Set())
       setConfirm(null)
-      toast.success(result.published ? 'Published: your code changes are in the theme' : 'Nothing to publish')
+      toast.success(result.published ? t('Published: your code changes are in the theme') : t('Nothing to publish'))
     },
     onError: (error) => {
       setConfirm(null)
@@ -251,7 +292,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
       await files.refetch()
       setGeneration((g) => g + 1)
       setReloadKey((k) => k + 1)
-      toast.success('Unpublished code changes discarded')
+      toast.success(t('Unpublished code changes discarded'))
     },
     onError: (error) => toast.error(error.message),
   })
@@ -264,7 +305,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
     <ThemeHeader
       id={id}
       mode="code"
-      name={`${theme.name} · Edit code`}
+      name={`${theme.name} · ${t('Edit code')}`}
       live={theme.live}
       actions={
         <>
@@ -279,8 +320,8 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setShowPreview((s) => !s)}
-                aria-label={showPreview ? 'Hide preview' : 'Show preview'}
-                title={showPreview ? 'Hide preview' : 'Show preview'}
+                aria-label={showPreview ? t('Hide preview') : t('Show preview')}
+                title={showPreview ? t('Hide preview') : t('Show preview')}
               >
                 {showPreview ? <EyeOffIcon /> : <EyeIcon />}
               </Button>
@@ -288,7 +329,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
           )}
           {changed.size > 0 && (
             <Button variant="ghost" size="sm" disabled={publish.isPending} onClick={() => setConfirm('discard')}>
-              Discard
+              {t('Discard')}
             </Button>
           )}
           <Button
@@ -296,7 +337,7 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
             disabled={publish.isPending || (!dirtyPaths.length && changed.size === 0)}
             onClick={() => (theme.live ? setConfirm('publish') : publish.mutate())}
           >
-            {publish.isPending ? 'Publishing…' : 'Publish'}
+            {publish.isPending ? t('Publishing…') : t('Publish')}
           </Button>
         </>
       }
@@ -325,9 +366,9 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
 
       <WorkspaceTabs
         tabs={[
-          { id: 'files', label: 'Files' },
-          { id: 'code', label: 'Code' },
-          ...(storefrontUrl ? [{ id: 'preview' as const, label: 'Preview' }] : []),
+          { id: 'files', label: t('Files') },
+          { id: 'code', label: t('Code') },
+          ...(storefrontUrl ? [{ id: 'preview' as const, label: t('Preview') }] : []),
         ]}
         value={pane}
         onChange={setPane}
@@ -340,62 +381,112 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
             pane !== 'files' && 'max-md:hidden',
           )}
         >
-          {THEME_CODE_FOLDERS.map((folder) => (
-            <div key={folder}>
-              <div className="mb-1 flex items-center justify-between px-1">
-                <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {FOLDER_NAMES[folder]}
-                </h2>
-                {folder === 'snippets' && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => setAdding(true)}
-                    aria-label="Add a snippet"
-                    title="Add a snippet"
-                  >
-                    <FilePlusIcon />
-                  </Button>
-                )}
-              </div>
-              <ul>
-                {paths
-                  .filter((p) => p.startsWith(`${folder}/`))
-                  .map((path) => (
-                    <li key={path}>
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('Search files or code…')}
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+          {searchMatches ? (
+            <div className="space-y-1">
+              <p className="px-1 text-xs text-muted-foreground">
+                {t('{count} matches', { count: searchMatches.length })}
+              </p>
+              {searchMatches.length === 0 ? (
+                <p className="px-1 py-4 text-center text-xs text-muted-foreground">{t('No matching files.')}</p>
+              ) : (
+                <ul>
+                  {searchMatches.map((match) => (
+                    <li key={match.path}>
                       <button
                         type="button"
                         onClick={() => {
-                          setSelected(path)
+                          setSelected(match.path)
+                          setShowDiff(false)
                           setPane('code')
                         }}
                         className={cn(
-                          'flex w-full items-center gap-2 rounded-md px-2 py-2 text-left md:py-1 font-mono text-xs hover:bg-muted',
-                          selected === path && 'bg-muted font-medium',
+                          'w-full rounded-md px-2 py-1.5 text-left font-mono text-xs hover:bg-muted',
+                          selected === match.path && 'bg-muted font-medium',
                         )}
                       >
-                        <span className="truncate">{fileName(path)}</span>
-                        {isDirty(path) ? (
-                          <span className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500" title="Saving…" />
-                        ) : !(path in original) ? (
-                          <span className="ml-auto text-[10px] text-muted-foreground">new</span>
-                        ) : (
-                          path in edited && (
-                            <span
-                              className={cn(
-                                'ml-auto size-1.5 shrink-0 rounded-full',
-                                changed.has(path) ? 'bg-sky-500' : 'bg-primary',
-                              )}
-                              title={changed.has(path) ? 'Draft, not published' : 'Edited'}
-                            />
-                          )
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate">{match.path}</span>
+                          {match.line !== null && (
+                            <span className="shrink-0 text-[10px] text-muted-foreground">L{match.line}</span>
+                          )}
+                        </div>
+                        {match.snippet && (
+                          <div className="truncate text-[10px] text-muted-foreground">{match.snippet}</div>
                         )}
                       </button>
                     </li>
                   ))}
-              </ul>
+                </ul>
+              )}
             </div>
-          ))}
+          ) : (
+            THEME_CODE_FOLDERS.map((folder) => (
+              <div key={folder}>
+                <div className="mb-1 flex items-center justify-between px-1">
+                  <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    {t(FOLDER_NAMES[folder])}
+                  </h2>
+                  {CREATABLE_FOLDERS.has(folder) && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setAddingFolder(folder)}
+                      aria-label={t('Add file')}
+                      title={t('Add file')}
+                    >
+                      <FilePlusIcon />
+                    </Button>
+                  )}
+                </div>
+                <ul>
+                  {paths
+                    .filter((p) => p.startsWith(`${folder}/`))
+                    .map((path) => (
+                      <li key={path}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelected(path)
+                            setShowDiff(false)
+                            setPane('code')
+                          }}
+                          className={cn(
+                            'flex w-full items-center gap-2 rounded-md px-2 py-2 text-left md:py-1 font-mono text-xs hover:bg-muted',
+                            selected === path && 'bg-muted font-medium',
+                          )}
+                        >
+                          <span className="truncate">{fileName(path)}</span>
+                          {isDirty(path) ? (
+                            <span className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500" title="Saving…" />
+                          ) : !(path in original) ? (
+                            <span className="ml-auto text-[10px] text-muted-foreground">new</span>
+                          ) : (
+                            path in edited && (
+                              <span
+                                className={cn(
+                                  'ml-auto size-1.5 shrink-0 rounded-full',
+                                  changed.has(path) ? 'bg-sky-500' : 'bg-primary',
+                                )}
+                                title={changed.has(path) ? 'Draft, not published' : 'Edited'}
+                              />
+                            )
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ))
+          )}
         </aside>
 
         <main className={cn('flex min-w-0 flex-1 flex-col', pane !== 'code' && 'max-md:hidden')}>
@@ -404,31 +495,45 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
               {selected.replace(/\.liquid$/, '')}
               {isDirty(selected) && ' •'}
             </span>
+            {!isAdded && (isEdited || isDirty(selected)) && (
+              <Button
+                variant={showDiff ? 'secondary' : 'ghost'}
+                size="xs"
+                onClick={() => setShowDiff((d) => !d)}
+              >
+                <DiffIcon />
+                {showDiff ? t('Back to editor') : t('Compare diff')}
+              </Button>
+            )}
             {isEdited && !isAdded && (
               <Button variant="ghost" size="xs" onClick={() => setConfirm('reset')}>
                 <RotateCcwIcon />
-                Reset to original
+                {t('Reset to original')}
               </Button>
             )}
             {isAdded && (
               <Button variant="ghost" size="xs" onClick={() => setConfirm('delete')}>
                 <Trash2Icon />
-                Delete
+                {t('Delete')}
               </Button>
             )}
           </div>
           <div className="min-h-0 flex-1">
-            <LiquidEditor
-              key={`${selected}:${generation}`}
-              value={content(selected)}
-              onChange={(value) => {
-                setBuffers((b) => ({ ...b, [selected]: value }))
-                setProblem((current) => (current?.path === selected ? null : current))
-              }}
-              onSave={onSave}
-              readOnly={publish.isPending}
-              line={problem?.path === selected ? problem.line : null}
-            />
+            {showDiff && !isAdded ? (
+              <CodeDiffView original={original[selected] ?? ''} current={content(selected)} />
+            ) : (
+              <LiquidEditor
+                key={`${selected}:${generation}`}
+                value={content(selected)}
+                onChange={(value) => {
+                  setBuffers((b) => ({ ...b, [selected]: value }))
+                  setProblem((current) => (current?.path === selected ? null : current))
+                }}
+                onSave={onSave}
+                readOnly={publish.isPending}
+                line={problem?.path === selected ? problem.line : null}
+              />
+            )}
           </div>
           {problem?.path === selected && (
             <p className="border-t bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive">{problem.message}</p>
@@ -461,48 +566,48 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
           <DialogHeader>
             <DialogTitle>
               {confirm === 'publish'
-                ? 'Publish code changes?'
+                ? t('Publish code changes?')
                 : confirm === 'discard'
-                  ? 'Discard unpublished code changes?'
+                  ? t('Discard unpublished code changes?')
                   : confirm === 'delete'
-                    ? `Delete ${fileName(selected)}?`
-                    : `Reset ${fileName(selected)}?`}
+                    ? t('Delete {name}?', { name: fileName(selected) })
+                    : t('Reset {name}?', { name: fileName(selected) })}
             </DialogTitle>
             <DialogDescription>
               {confirm === 'publish'
-                ? 'Buyers see your code changes right away. Your unpublished design changes stay as they are.'
+                ? t('Buyers see your code changes right away. Your unpublished design changes stay as they are.')
                 : confirm === 'discard'
-                  ? 'Every file goes back to its published version. Design changes are not affected.'
+                  ? t('Every file goes back to its published version. Design changes are not affected.')
                   : confirm === 'delete'
-                    ? 'Templates that render it will fail until you remove those {% render %} tags.'
-                    : 'Your changes to this file are deleted and it goes back to the theme’s version.'}
-              {(confirm === 'delete' || confirm === 'reset') && ' This is a draft until you publish.'}
+                    ? t('Templates that render it will fail until you remove those {% render %} tags.')
+                    : t('Your changes to this file are deleted and it goes back to the theme’s version.')}
+              {(confirm === 'delete' || confirm === 'reset') && ` ${t('This is a draft until you publish.')}`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="outline" />}>{t('Cancel')}</DialogClose>
             {confirm === 'publish' ? (
               <Button disabled={publish.isPending} onClick={() => publish.mutate()}>
-                Publish
+                {t('Publish')}
               </Button>
             ) : confirm === 'discard' ? (
               <Button variant="destructive" disabled={discard.isPending} onClick={() => discard.mutate()}>
-                Discard changes
+                {t('Discard changes')}
               </Button>
             ) : (
               <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(selected)}>
-                {confirm === 'delete' ? 'Delete file' : 'Reset file'}
+                {confirm === 'delete' ? t('Delete file') : t('Reset file')}
               </Button>
             )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <AddSnippetDialog
-        open={adding}
+      <AddFileDialog
+        folder={addingFolder}
         existing={paths}
         pending={create.isPending}
-        onClose={() => setAdding(false)}
+        onClose={() => setAddingFolder(null)}
         onAdd={(path) => create.mutate(path)}
       />
     </Workspace>
@@ -510,59 +615,166 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
 }
 
 type AddProps = {
-  open: boolean
+  folder: CodeFolder | null
   existing: string[]
   pending: boolean
   onClose: () => void
   onAdd: (path: string) => void
 }
 
-function AddSnippetDialog({ open, existing, pending, onClose, onAdd }: AddProps) {
+function AddFileDialog({ folder, existing, pending, onClose, onAdd }: AddProps) {
+  const { t } = useAdminLocale()
   const [name, setName] = useState('')
+  const open = folder !== null
   useEffect(() => {
     if (open) setName('')
-  }, [open])
-  const path = `snippets/${name.trim().replace(/\.liquid$/, '')}.liquid`
-  const error = !name.trim()
+  }, [open, folder])
+
+  const trimmed = name.trim()
+  const path = !folder
+    ? ''
+    : folder === 'locales'
+      ? `locales/${trimmed.replace(/\.json$/i, '')}.json`
+      : folder === 'assets'
+        ? `assets/${/\.(css|js)$/i.test(trimmed) ? trimmed : `${trimmed}.css`}`
+        : `${folder}/${trimmed.replace(/\.liquid$/i, '')}.liquid`
+
+  const error = !trimmed
     ? null
     : !ThemeFilePath.safeParse(path).success
-      ? 'Lowercase letters, digits, - and _'
+      ? folder === 'locales'
+        ? t('Use a language tag such as zh or pt-BR')
+        : folder === 'assets'
+          ? t('Use lowercase letters, digits, - or _ ending with .css or .js')
+          : t('Lowercase letters, digits, - and _')
       : existing.includes(path)
-        ? 'There’s already a snippet with this name'
+        ? t('There’s already a file with this name')
         : null
+
+  const placeholder =
+    folder === 'locales'
+      ? 'zh'
+      : folder === 'assets'
+        ? 'custom.css'
+        : folder === 'sections'
+          ? 'promo-grid'
+          : folder === 'templates'
+            ? 'landing'
+            : 'promo-banner'
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add a snippet</DialogTitle>
+          <DialogTitle>{folder ? t('Add file in {folder}', { folder: t(FOLDER_NAMES[folder]) }) : t('Add file')}</DialogTitle>
           <DialogDescription>
-            Render it from any template with {`{% render '${name.trim().replace(/\.liquid$/, '') || 'name'}' %}`}.
+            {folder === 'snippets'
+              ? t("Render it from any template with {% render '{name}' %}.", {
+                  name: trimmed.replace(/\.liquid$/i, '') || 'name',
+                })
+              : folder === 'locales'
+                ? t('Add a JSON locale file such as locales/zh.json.')
+                : folder === 'assets'
+                  ? t('Add a CSS or JS file such as assets/custom.css.')
+                  : t('Create a new Liquid file in this theme folder.')}
           </DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (name.trim() && !error) onAdd(path)
+            if (trimmed && !error && path) onAdd(path)
           }}
           className="space-y-2"
         >
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="promo-banner"
-            aria-label="Snippet name"
+            placeholder={placeholder}
+            aria-label={t('File name')}
             autoFocus
           />
           {error && <p className="text-xs text-destructive">{error}</p>}
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" />}>Cancel</DialogClose>
-            <Button type="submit" disabled={!name.trim() || !!error || pending}>
-              Add snippet
+            <DialogClose render={<Button variant="outline" type="button" />}>{t('Cancel')}</DialogClose>
+            <Button type="submit" disabled={!trimmed || !!error || pending}>
+              {t('Add file')}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+type DiffRow = { type: 'same' | 'add' | 'del'; text: string }
+
+function computeLineDiff(before: string, after: string): DiffRow[] {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  // Keep diff O(n*m) fast for typical theme files; fall back cleanly for very large files
+  if (a.length * b.length > 400_000) {
+    return [
+      ...a.map((text): DiffRow => ({ type: 'del', text })),
+      ...b.map((text): DiffRow => ({ type: 'add', text })),
+    ]
+  }
+  const m = a.length
+  const n = b.length
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0))
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!)
+    }
+  }
+  const rows: DiffRow[] = []
+  let i = 0
+  let j = 0
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      rows.push({ type: 'same', text: a[i]! })
+      i++
+      j++
+    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
+      rows.push({ type: 'del', text: a[i]! })
+      i++
+    } else {
+      rows.push({ type: 'add', text: b[j]! })
+      j++
+    }
+  }
+  while (i < m) rows.push({ type: 'del', text: a[i++]! })
+  while (j < n) rows.push({ type: 'add', text: b[j++]! })
+  return rows
+}
+
+function CodeDiffView({ original, current }: { original: string; current: string }) {
+  const { t } = useAdminLocale()
+  const rows = useMemo(() => computeLineDiff(original, current), [original, current])
+  const hasChanges = rows.some((row) => row.type !== 'same')
+  if (!hasChanges) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+        {t('No differences from the original theme file.')}
+      </div>
+    )
+  }
+  return (
+    <div className="h-full overflow-auto bg-background font-mono text-xs leading-5">
+      {rows.map((row, idx) => (
+        <div
+          key={idx}
+          className={cn(
+            'flex whitespace-pre-wrap px-3 py-0.5',
+            row.type === 'add' && 'bg-emerald-500/15 text-emerald-950 dark:text-emerald-200',
+            row.type === 'del' && 'bg-destructive/15 text-destructive',
+          )}
+        >
+          <span className="w-5 shrink-0 select-none opacity-60">
+            {row.type === 'add' ? '+' : row.type === 'del' ? '-' : ' '}
+          </span>
+          <span className="min-w-0 flex-1 break-all">{row.text || ' '}</span>
+        </div>
+      ))}
+    </div>
   )
 }

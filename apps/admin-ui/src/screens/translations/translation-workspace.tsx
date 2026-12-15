@@ -5,7 +5,14 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Navigate } from '@tanstack/react-router'
 import { CheckIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { sourceDigest } from '@shopnex/languages/contract'
+import {
+  sourceDigest,
+  themeBlockField,
+  themeSectionField,
+  themeSettingField,
+} from '@shopnex/languages/contract'
+import type { ThemeDocument } from '@shopnex/storefront-sdk/theme'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { PageHeader } from '@/components/admin/page-header'
 import { RichTextEditor } from '@/components/admin/rich-text-editor'
 import {
@@ -52,6 +59,7 @@ const RESOURCES: { value: Kind; label: string; noun: string }[] = [
   { value: 'product', label: 'Products', noun: 'products' },
   { value: 'collection', label: 'Collections', noun: 'collections' },
   { value: 'page', label: 'Pages', noun: 'pages' },
+  { value: 'theme', label: 'Themes', noun: 'themes' },
   { value: 'checkout', label: 'Checkout', noun: 'groups of texts' },
 ]
 const FILTERS: { value: Filter; label: string }[] = [
@@ -60,6 +68,67 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'outdated', label: 'Outdated' },
 ]
 const PAGE_SIZE = 100
+
+const NON_TRANSLATABLE_SETTING_KEY =
+  /(?:^|_)(?:url|href|link|image|img|logo|favicon|color|bg|font|css|html|code|handle|slug|collection|product|menu|icon|width|height|size|radius|layout|align|style|variant|theme)$/i
+const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/
+const URL_OR_PATH = /^(?:https?:\/\/|\/|mailto:|tel:)/i
+const SIMPLE_HANDLE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
+
+function isTranslatableThemeText(key: string, value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  if (NON_TRANSLATABLE_SETTING_KEY.test(key)) return false
+  if (HEX_COLOR.test(trimmed) || URL_OR_PATH.test(trimmed)) return false
+  // Skip bare machine handles/enum values (e.g. "center", "system", "main-menu") while keeping normal prose
+  if (SIMPLE_HANDLE.test(trimmed) && !/\s/.test(trimmed) && /^[a-z0-9_-]+$/.test(trimmed)) return false
+  return true
+}
+
+const humanizeKey = (key: string) => key.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+
+function translatableThemeFields(document: ThemeDocument): TranslatableField[] {
+  const fields: TranslatableField[] = []
+  for (const [id, value] of Object.entries(document.settings)) {
+    if (!isTranslatableThemeText(id, value)) continue
+    fields.push({
+      key: themeSettingField(id),
+      label: humanizeKey(id),
+      group: 'Theme settings',
+      kind: value.includes('<') && value.includes('>') ? 'html' : 'text',
+      source: value,
+    })
+  }
+  for (const [pageId, page] of Object.entries(document.pages)) {
+    for (const section of page.sections) {
+      const group = `${humanizeKey(pageId)} · ${humanizeKey(section.type)}`
+      for (const [id, value] of Object.entries(section.settings)) {
+        if (!isTranslatableThemeText(id, value)) continue
+        fields.push({
+          key: themeSectionField(pageId, section.id, id),
+          label: humanizeKey(id),
+          group,
+          kind: value.includes('<') && value.includes('>') ? 'html' : 'text',
+          source: value,
+        })
+      }
+      for (const [index, block] of (section.blocks ?? []).entries()) {
+        for (const [id, value] of Object.entries(block.settings)) {
+          if (!isTranslatableThemeText(id, value)) continue
+          fields.push({
+            key: themeBlockField(pageId, section.id, block.id, id),
+            label: `${humanizeKey(block.type)} #${index + 1} · ${humanizeKey(id)}`,
+            group,
+            kind: value.includes('<') && value.includes('>') ? 'html' : 'text',
+            source: value,
+          })
+        }
+      }
+    }
+  }
+  return fields
+}
 
 const withText = (row: { title: string; description: string | null; descriptionHtml: string | null }) => [
   { key: 'title', label: 'Title', kind: 'text' as const, source: row.title },
@@ -73,6 +142,7 @@ const withText = (row: { title: string; description: string | null; descriptionH
 
 /** Products and collections come page by page, pages all at once */
 function useRecords(resource: Kind, search: string, language: string) {
+  const { locale, t } = useAdminLocale()
   const products = useInfiniteQuery({
     queryKey: ['translation-records', 'product', search],
     enabled: resource === 'product',
@@ -93,6 +163,14 @@ function useRecords(resource: Kind, search: string, language: string) {
     getNextPageParam: (last, all) => (last.length === PAGE_SIZE ? all.reduce((n, p) => n + p.length, 0) : undefined),
   })
   const pages = useQuery({ ...orpc.admin.pages.list.queryOptions(), enabled: resource === 'page' })
+  const themes = useQuery({
+    queryKey: ['translation-records', 'theme'],
+    enabled: resource === 'theme',
+    queryFn: async () => {
+      const list = await client.admin.themes.list()
+      return Promise.all(list.map((item) => client.admin.themes.get({ id: item.id })))
+    },
+  })
 
   return useMemo(() => {
     if (resource === 'checkout') {
@@ -107,7 +185,13 @@ function useRecords(resource: Kind, search: string, language: string) {
         records: rows.map((r): TranslatableRecord => ({
           id: r.id,
           title: r.title,
-          fields: translatableProductFields(r),
+          fields: translatableProductFields(r).map((field) => ({
+            ...field,
+            label: field.label.endsWith(' value')
+              ? `${field.label.slice(0, -' value'.length)} ${t('value')}`
+              : t(field.label),
+            group: field.group ? t(field.group) : undefined,
+          })),
         })),
         total: products.data?.pages[0]?.total ?? 0,
         loading: products.isPending,
@@ -128,6 +212,25 @@ function useRecords(resource: Kind, search: string, language: string) {
         more: collections.hasNextPage ? () => void collections.fetchNextPage() : undefined,
       }
     }
+    if (resource === 'theme') {
+      const records = (themes.data ?? [])
+        .map((theme): TranslatableRecord => ({
+          id: theme.id,
+          title: theme.role === 'live' ? `${theme.name} (${t('Live')})` : theme.name,
+          fields: translatableThemeFields(theme.published ?? theme.draft).map((field) => ({
+            ...field,
+            group: field.group === 'Theme settings' ? t('Theme settings') : field.group,
+          })),
+        }))
+        .filter(match)
+      return {
+        records,
+        total: themes.data?.length ?? 0,
+        loading: themes.isPending,
+        error: themes.error,
+        more: undefined,
+      }
+    }
     const records = (pages.data ?? [])
       .map((r): TranslatableRecord => ({
         id: r.id,
@@ -139,7 +242,7 @@ function useRecords(resource: Kind, search: string, language: string) {
       }))
       .filter(match)
     return { records, total: pages.data?.length ?? 0, loading: pages.isPending, error: pages.error, more: undefined }
-  }, [resource, search, language, products, collections, pages])
+  }, [resource, search, language, locale, products, collections, pages, themes, t])
 }
 
 /** Translated when every field that has text has a translation of that text; outdated when one was made from older text */
@@ -187,6 +290,7 @@ export function TranslationWorkspace({
   search: WorkspaceSearch
   onChange: (patch: Partial<WorkspaceSearch>) => void
 }) {
+  const { t } = useAdminLocale()
   const languages = useQuery(orpc.admin.languages.list.queryOptions())
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -232,7 +336,7 @@ export function TranslationWorkspace({
 
   return (
     <Workspace>
-      <PageHeader title="Translations" />
+      <PageHeader title={t('Translations')} />
 
       {languages.isPending ? (
         <Skeleton className="m-4 h-24" />
@@ -261,7 +365,7 @@ export function TranslationWorkspace({
               </SelectContent>
             </Select>
             <Select
-              items={RESOURCES}
+              items={RESOURCES.map((item) => ({ ...item, label: t(item.label) }))}
               value={resource}
               onValueChange={(value) => onChange({ resource: (value as Kind | null) ?? 'product', id: undefined })}
             >
@@ -271,14 +375,14 @@ export function TranslationWorkspace({
               <SelectContent>
                 {RESOURCES.map((r) => (
                   <SelectItem key={r.value} value={r.value}>
-                    {r.label}
+                    {t(r.label)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {resource !== 'checkout' && (
               <Select
-                items={FILTERS}
+                items={FILTERS.map((item) => ({ ...item, label: t(item.label) }))}
                 value={filter}
                 onValueChange={(value) => setFilter((value as Filter | null) ?? 'all')}
               >
@@ -288,7 +392,7 @@ export function TranslationWorkspace({
                 <SelectContent>
                   {FILTERS.map((f) => (
                     <SelectItem key={f.value} value={f.value}>
-                      {f.label}
+                      {t(f.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -298,8 +402,8 @@ export function TranslationWorkspace({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title"
-              aria-label="Search by title"
+              placeholder={t('Search by title')}
+              aria-label={t('Search by title')}
               className="col-span-2 w-full sm:ml-auto sm:w-56"
             />
           </div>
@@ -308,7 +412,7 @@ export function TranslationWorkspace({
             {/* On a phone the list sits above the record instead of beside it */}
             <aside className="flex h-52 w-full shrink-0 flex-col border-b md:h-auto md:w-80 md:border-r md:border-b-0">
               <p className="px-4 py-3 text-sm text-muted-foreground">
-                {records.loading ? 'Loading…' : `${String(shown.length)} of ${String(records.total)} ${noun}`}
+                {records.loading ? t('Loading…') : t('{shown} of {total} {noun}', { shown: shown.length, total: records.total, noun: t(noun) })}
               </p>
               <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
                 {records.error && <li className="p-2 text-sm text-destructive">{records.error.message}</li>}
@@ -323,18 +427,18 @@ export function TranslationWorkspace({
                         open?.record.id === record.id && 'bg-muted',
                       )}
                     >
-                      <span className="line-clamp-2 font-medium">{record.title || 'Untitled'}</span>
+                      <span className="line-clamp-2 font-medium">{record.title || t('Untitled')}</span>
                       <StatusBadge status={status} checkout={resource === 'checkout'} />
                     </button>
                   </li>
                 ))}
                 {!records.loading && shown.length === 0 && (
-                  <li className="p-2 text-sm text-muted-foreground">Nothing matches.</li>
+                  <li className="p-2 text-sm text-muted-foreground">{t('Nothing matches.')}</li>
                 )}
                 {records.more && (
                   <li className="pt-2">
                     <Button type="button" variant="outline" size="sm" className="w-full" onClick={records.more}>
-                      Load more
+                      {t('Load more')}
                     </Button>
                   </li>
                 )}
@@ -358,7 +462,7 @@ export function TranslationWorkspace({
                 />
               ) : (
                 !records.loading && (
-                  <p className="p-6 text-sm text-muted-foreground">Choose something on the left to translate.</p>
+                  <p className="p-6 text-sm text-muted-foreground">{t('Choose something on the left to translate.')}</p>
                 )
               )}
             </section>
@@ -408,6 +512,7 @@ function RecordFields({
   saved: Record<string, TranslationRow>
   onSaved: () => Promise<unknown>
 }) {
+  const { t: tr } = useAdminLocale()
   const t = useTranslationDrafts({ resource, resourceId: record.id, language, fields: record.fields, saved, onSaved })
   // Fields of one group (a product's options) get a card of their own
   const groups = [...new Set(record.fields.map((f) => f.group ?? ''))]
@@ -415,10 +520,10 @@ function RecordFields({
   return (
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex items-center gap-3">
-        <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{record.title || 'Untitled'}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{record.title || tr('Untitled')}</h2>
         {t.anyOutdated && (
           <Button type="button" variant="outline" size="sm" disabled={t.saving} onClick={() => t.save(true)}>
-            Mark as up to date
+            {tr('Mark as up to date')}
           </Button>
         )}
       </div>
@@ -430,12 +535,12 @@ function RecordFields({
           {group && (
             <CardHeader>
               <CardTitle>{group}</CardTitle>
-              <CardDescription>Names and values shoppers pick from. Variants are made of them.</CardDescription>
+              <CardDescription>{tr('Names and values shoppers pick from. Variants are made of them.')}</CardDescription>
             </CardHeader>
           )}
           <CardContent>
             <div className="mb-3 hidden gap-4 text-xs font-medium text-muted-foreground lg:grid lg:grid-cols-2">
-              <span>Original</span>
+              <span>{tr('Original')}</span>
               <span>{nameOf(language)}</span>
             </div>
             <FieldGroup>
@@ -447,7 +552,7 @@ function RecordFields({
                     <Field key={field.key}>
                       <div className="flex items-center gap-2">
                         <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-                        {t.isOutdated(field) && <Badge variant="outline">Outdated</Badge>}
+                        {t.isOutdated(field) && <Badge variant="outline">{tr('Outdated')}</Badge>}
                         {/* The original's headings, paragraphs and bullets to overwrite one by one, in the same order */}
                         {field.kind === 'html' && field.source.trim() && !(t.drafts[field.key] ?? '').trim() && (
                           <Button
@@ -475,7 +580,7 @@ function RecordFields({
                         {field.kind === 'html' && field.source.trim() ? (
                           <RichTextEditor value={field.source} onChange={() => undefined} readOnly grow />
                         ) : (
-                          <OriginalBox value={field.source} empty="Nothing to translate yet" />
+                            <OriginalBox value={field.source} empty={tr('Nothing to translate yet')} />
                         )}
                         {field.kind === 'html' ? (
                           <RichTextEditor

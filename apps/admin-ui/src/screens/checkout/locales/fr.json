@@ -1,5 +1,6 @@
 {
   "title": "Paiement",
+  "unavailable": "Cette boutique est temporairement fermée. Veuillez réessayer plus tard.",
   "gone": "Cette commande n'est plus disponible.",
   "backTo": "Retour à {{ shop }}",
   "cartEmpty": "Votre panier est vide.",
@@ -83,7 +84,8 @@
     "apply": "Appliquer",
     "applying": "Application du code…",
     "remove": "Retirer",
-    "gone": "Ce code ne s'applique plus à votre commande. Retirez-le pour continuer.",
+    "unavailable": "Cette boutique est temporairement fermée. Veuillez réessayer plus tard.",
+  "gone": "Ce code ne s'applique plus à votre commande. Retirez-le pour continuer.",
     "balance": "Solde : {{ amount }}",
     "unusable": "non applicable aux articles du panier",
     "empty": "Saisissez un code promo ou de carte cadeau",

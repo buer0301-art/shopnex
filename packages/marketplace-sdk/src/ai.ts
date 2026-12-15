@@ -114,6 +114,36 @@ export const aiCapabilities = {
       bodyHtml: z.string().trim().min(1).max(200_000),
     }),
   },
+  'theme.copy': {
+    version: 1,
+    subject: 'theme',
+    input: z.object({
+      fieldLabel: z.string().trim().min(1).max(120),
+      sectionName: z.string().trim().max(120).optional(),
+      currentText: z.string().trim().max(2000).optional(),
+      richText: z.boolean().optional(),
+      tone: z.enum(AI_TONES).optional(),
+      instructions: instructions.optional(),
+    }),
+    output: z.object({
+      text: z.string().trim().min(1).max(10_000),
+    }),
+  },
+  'theme.palette': {
+    version: 1,
+    subject: 'theme',
+    input: z.object({
+      mood: z.enum(AI_TONES).optional(),
+      instructions: instructions.optional(),
+    }),
+    output: z.object({
+      name: z.string().trim().min(1).max(100),
+      primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      background: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      text: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      reasoning: z.string().trim().max(400).optional(),
+    }),
+  },
 } as const
 
 export type AiCapability = keyof typeof aiCapabilities
@@ -196,6 +226,7 @@ type AiSubjects = {
   product: { type: 'product'; product: AiProduct }
   collection: { type: 'collection'; collection: AiCollection }
   page: { type: 'page'; page: AiPage | null }
+  theme: { type: 'theme'; themeId: string | null }
 }
 
 export type AiRunRequest = {

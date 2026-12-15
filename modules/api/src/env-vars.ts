@@ -72,6 +72,18 @@ export const ENV_VARS: EnvVar[] = [
       'Public origin of the app, e.g. `https://shop.example.com`. Also used in hosted checkout links and OAuth callbacks.',
   },
   {
+    name: 'PLATFORM_URL',
+    required: false,
+    description:
+      'Public origin of the independent Platform app. Required to issue and consume shop impersonation credentials. APP_URL identifies the receiving tenant admin.',
+  },
+  {
+    name: 'AUTH_COOKIE_DOMAIN',
+    required: false,
+    description:
+      'Shared Better Auth cookie domain for the Platform and tenant admin origins. Set it to a parent domain operated by the same deployment when the two apps use different hostnames.',
+  },
+  {
     name: 'BETTER_AUTH_URL',
     required: false,
     description: 'The old name of `APP_URL`, still read when `APP_URL` is unset.',
@@ -94,7 +106,13 @@ export const ENV_VARS: EnvVar[] = [
     name: 'ROOT_DOMAIN',
     required: false,
     description:
-      'Multi-shop mode only: every shop is also served at `<slug>.ROOT_DOMAIN`. Needs wildcard DNS and TLS for `*.ROOT_DOMAIN`. See [Tenancy](/docs/concepts/tenancy).',
+      'Initial pending Platform root domain for multi-shop mode. Used only when no domain is configured. Verify and activate it in Platform before subdomains become available.',
+  },
+  {
+    name: 'PLATFORM_PUBLIC_INGRESS',
+    required: false,
+    description:
+      'Public IP address or hostname of the deployment ingress. Platform compares wildcard DNS with this entry. TLS remains managed by your reverse proxy or hosting platform.',
   },
   {
     name: 'SIGNUP_RATE_PER_IP',
@@ -126,10 +144,21 @@ export const ENV_VARS: EnvVar[] = [
       'Storefront origin used when no Storefront URL is saved in Settings (single-shop installs only). `pnpm dev` sets it to the bundled storefront.',
   },
   {
+    name: 'PLATFORM_S3_ENDPOINT',
+    required: false,
+    description: 'S3-compatible platform bucket endpoint for shops without a private bucket. Configure all five platform storage values together.',
+  },
+  { name: 'PLATFORM_S3_BUCKET', required: false, description: 'Shared platform bucket. Keys use the tenant and shop IDs.' },
+  { name: 'PLATFORM_S3_ACCESS_KEY_ID', required: false, description: 'Access key ID for platform storage.' },
+  { name: 'PLATFORM_S3_SECRET_ACCESS_KEY', required: false, description: 'Secret key used by the server for platform storage.' },
+  { name: 'PLATFORM_S3_PUBLIC_URL', required: false, description: 'Public URL or CDN base for the platform bucket.' },
+  { name: 'PLATFORM_S3_REGION', required: false, default: 'auto', description: 'Signing region for the platform bucket.' },
+  { name: 'PLATFORM_S3_FORCE_PATH_STYLE', required: false, default: 'true', description: 'Set to false for bucket subdomains.' },
+  {
     name: 'FILES_DIR',
     required: false,
     default: '.data/files',
-    description: 'Where uploaded files are stored when the shop has no S3 storage configured.',
+    description: 'Local storage when neither shop nor platform S3 is configured.',
   },
   {
     name: 'MARKETPLACE_URL',

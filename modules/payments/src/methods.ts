@@ -5,7 +5,7 @@ import type { Conn } from '@shopnex/db'
 import { PaymentError } from './payments.errors'
 import { only } from './rows'
 import { paymentMethods } from './payments.schema'
-import { appInstallations } from '@shopnex/apps/schema'
+import { appInstallations, availableInShop } from '@shopnex/apps/schema'
 import { apps } from '@shopnex/core/schema'
 
 export interface ConfigureInput {
@@ -33,7 +33,7 @@ export const origin = (url: string) => {
  * registered app URL), so an app can't point ShopNex at someone else's server. Staff's name and position stay.
  */
 export async function configure(shopId: string, appId: string, input: ConfigureInput, conn: Conn) {
-  const [app] = await conn.select().from(apps).where(eq(apps.id, appId))
+  const [app] = await conn.select().from(apps).where(and(eq(apps.id, appId), availableInShop(shopId)))
   if (!app) throw new PaymentError('NOT_A_PAYMENTS_APP', 'Only an installed app can configure a payment method')
   const appOrigin = origin(app.appUrl)
   for (const url of [input.paymentSessionUrl, input.refundSessionUrl]) {
@@ -92,7 +92,7 @@ export async function availableApps(shopId: string, conn: Conn) {
         isNull(appInstallations.uninstalledAt),
       ),
     )
-    .where(and(sql`'write_payment_sessions' = any(${apps.scopes})`, isNull(apps.delistedAt)))
+    .where(and(sql`'write_payment_sessions' = any(${apps.scopes})`, availableInShop(shopId)))
   return rows
     .filter((r) => r.installationId === null)
     .map(({ app }) => ({

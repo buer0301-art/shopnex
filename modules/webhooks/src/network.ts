@@ -26,7 +26,7 @@ for (const [net, prefix] of [
   privateRanges.addSubnet(net, prefix, 'ipv6')
 }
 
-function isPrivateAddress(address: string) {
+export function isPrivateAddress(address: string) {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1]
   if (mapped) return privateRanges.check(mapped, 'ipv4')
   return privateRanges.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')

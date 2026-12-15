@@ -9,7 +9,7 @@ import { session as sessionTable } from '@shopnex/auth/schema'
 import { setActiveShop } from '@shopnex/auth'
 import { isMultiTenant, listSwitchableShops } from '@shopnex/tenancy'
 import { Fixtures, closeDb, requireApp } from '../lib'
-import { shopMembers } from '@shopnex/tenancy/schema'
+import { shopMembers, tenantMembers } from '@shopnex/tenancy/schema'
 
 const fx = new Fixtures()
 
@@ -31,6 +31,7 @@ before(async () => {
   await fx.init()
   ;[mine, alsoMine, notMine] = [await fx.shop(), await fx.shop(), await fx.shop()]
   ;[user, stranger] = await Promise.all([fx.account('outsider'), fx.account('outsider')])
+  await db.insert(tenantMembers).values({ id: randomUUID(), tenantId: 'default', userId: user.id })
   await Promise.all([join(mine.id, user.id), join(alsoMine.id, user.id)])
 })
 
@@ -71,18 +72,22 @@ describe('shop switcher', { skip: !isMultiTenant && 'needs TENANCY_MODE=multi' }
     assert.equal((await sessionOf(user.id)).activeOrganizationId, before)
   })
 
-  test('a super admin can enter a shop they are not a member of', async () => {
+  test('a super admin needs an audited grant to enter a shop they are not a member of', async () => {
     const session = await sessionOf(stranger.id)
+    const before = session.activeOrganizationId
     assert.equal(
       await setActiveShop({ sessionId: session.id, userId: stranger.id, superAdmin: true, shopId: notMine.id }),
-      true,
+      false,
     )
-    assert.equal((await sessionOf(stranger.id)).activeOrganizationId, notMine.id)
+    assert.equal((await sessionOf(stranger.id)).activeOrganizationId, before)
   })
 
   test("cannot change another user's session", async () => {
     const theirs = await sessionOf(stranger.id)
-    await setActiveShop({ sessionId: theirs.id, userId: user.id, superAdmin: false, shopId: mine.id })
+    assert.equal(
+      await setActiveShop({ sessionId: theirs.id, userId: user.id, superAdmin: false, shopId: mine.id }),
+      false,
+    )
     assert.notEqual((await sessionOf(stranger.id)).activeOrganizationId, mine.id)
   })
 

@@ -1,5 +1,6 @@
 {
   "title": "Kasse",
+  "unavailable": "Dieser Shop ist vorübergehend geschlossen. Bitte versuchen Sie es später erneut.",
   "gone": "Diese Kasse ist nicht mehr verfügbar.",
   "backTo": "Zurück zu {{ shop }}",
   "cartEmpty": "Ihr Warenkorb ist leer.",
@@ -83,7 +84,8 @@
     "apply": "Einlösen",
     "applying": "Wird eingelöst…",
     "remove": "Entfernen",
-    "gone": "Dieser Code gilt nicht mehr für Ihre Bestellung. Entfernen Sie ihn, um fortzufahren.",
+    "unavailable": "Dieser Shop ist vorübergehend geschlossen. Bitte versuchen Sie es später erneut.",
+  "gone": "Dieser Code gilt nicht mehr für Ihre Bestellung. Entfernen Sie ihn, um fortzufahren.",
     "balance": "{{ amount }} Guthaben",
     "unusable": "nichts in dieser Bestellung kann damit bezahlt werden",
     "empty": "Geben Sie einen Rabattcode oder Geschenkkartencode ein",

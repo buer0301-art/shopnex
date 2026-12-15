@@ -21,7 +21,7 @@ import type {
 } from '@shopnex/storefront-sdk'
 import type { SaidActiveFilter, SaidFilterGroup } from './catalog'
 import { menuItemHref, safeUrl } from './links'
-import { orNull, shopnex } from './shopnex'
+import { currentShop, orNull, shopnex } from './shopnex'
 
 /** HTML output as is (not escaped): rich text from the admin, `code` settings, content_for_* */
 export class SafeHtml extends Drop {
@@ -78,7 +78,7 @@ export class Loader {
   }
 
   shop() {
-    return this.#once('shop', () => shopnex.shop.get().catch(() => null))
+    return this.#once('shop', () => currentShop().catch(() => null))
   }
   menu(handle: string) {
     return this.#once(`menu:${handle}`, () => orNull(shopnex.menu.get({ handle })).catch(() => null))
@@ -99,6 +99,9 @@ export class Loader {
         .then((p) => p.nodes)
         .catch(() => [] as Product[]),
     )
+  }
+  product(handle: string) {
+    return this.#once(`product:${handle}`, () => orNull(shopnex.products.getByHandle({ handle })).catch(() => null))
   }
 }
 
@@ -467,6 +470,44 @@ function collectionSetting(handle: unknown, loader: Loader) {
   })
 }
 
+/** A product setting's value: the product, or nil when empty or deleted */
+function productSetting(handle: unknown, loader: Loader) {
+  if (typeof handle !== 'string' || !handle) return null
+  return new Lazy(async () => {
+    const found = await loader.product(handle)
+    return found ? new ProductDrop(found) : null
+  })
+}
+
+/** A product_list setting's value: products in the merchant's order, skipping deleted handles */
+function productListSetting(handles: unknown, loader: Loader) {
+  if (!Array.isArray(handles) || handles.length === 0) return []
+  const valid = handles.filter((h): h is string => typeof h === 'string' && h.length > 0)
+  if (!valid.length) return []
+  return new Lazy(async () => {
+    const loaded = await Promise.all(valid.map((handle) => loader.product(handle)))
+    return loaded.filter((p): p is Product => p !== null).map((p) => new ProductDrop(p))
+  })
+}
+
+/** A link_list setting's value: the chosen navigation menu, or nil when empty or deleted */
+function menuSetting(handle: unknown, loader: Loader) {
+  if (typeof handle !== 'string' || !handle) return null
+  return new Lazy(async () => {
+    const menu = await loader.menu(handle)
+    return menu ? { handle: menu.handle, title: menu.title, links: links(menu.items, loader.url.pathname) } : null
+  })
+}
+
+/** Minimal HTML sanitizer for merchant richtext settings: strips executable tags, event handlers, and unsafe URLs */
+function sanitizeRichText(html: string): string {
+  return html
+    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, '')
+}
+
 // ── menus ─────────────────────────────────────────────────────────────────────
 
 type Link = {
@@ -545,6 +586,14 @@ export function settingsObject(fields: readonly ThemeSettingField[], values: The
       switch (field.type) {
         case 'collection':
           return [field.id, collectionSetting(value, loader)]
+        case 'product':
+          return [field.id, productSetting(value, loader)]
+        case 'product_list':
+          return [field.id, productListSetting(value, loader)]
+        case 'link_list':
+          return [field.id, menuSetting(value, loader)]
+        case 'richtext':
+          return [field.id, typeof value === 'string' && value.trim() ? new SafeHtml(sanitizeRichText(value)) : '']
         case 'url':
         case 'image':
           return [field.id, safeUrl(value as string) ?? '']

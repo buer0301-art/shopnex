@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -8,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldGroup } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { clearAdminContext } from '@/lib/admin-context'
-import { currencyOptions } from '@/lib/currency'
+import { currencyOptionsIn } from '@/lib/currency'
 import { orpc } from '@/lib/orpc'
 import { samplePaymentMethod, sampleShippingRate } from '../settings/samples'
 
@@ -39,6 +40,7 @@ export function WelcomeWizard() {
 }
 
 function ShopStep({ name, currency }: { name: string; currency: string }) {
+  const { locale } = useAdminLocale()
   const navigate = useNavigate()
   const router = useRouter()
   const form = useZodForm(input, { defaultValues: { name, currency, samples: false } })
@@ -71,7 +73,7 @@ function ShopStep({ name, currency }: { name: string; currency: string }) {
           name="currency"
           label="Currency"
           description="Prices are stored in this currency."
-          options={currencyOptions}
+          options={currencyOptionsIn(locale)}
         />
         <CheckboxField
           control={form.control}

@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
-import { isShopManager } from '@/lib/admin-access'
+import { isShopManager, isTenantManager } from '@/lib/admin-access'
 import { NoAccess } from '@/components/admin/no-access'
 import { Page } from '@/components/admin/page'
 import { PageHeader } from '@/components/admin/page-header'
@@ -36,7 +36,7 @@ function AppsPage() {
       {canManage ? (
         <>
           <AppCatalogCard shopId={tenant.shop.id} superAdmin={tenant.superAdmin} />
-          {tenant.superAdmin && <AppRegistryCard />}
+          {isTenantManager(tenant) && <AppRegistryCard />}
         </>
       ) : (
         <NoAccess message="Only shop owners and admins can manage apps." />

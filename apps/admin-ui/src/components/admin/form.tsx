@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Forms validate with the same zod schemas the API uses (each module's `contract`), so the browser
 // rejects exactly what the server would — before a round trip.
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -177,11 +178,12 @@ export function SelectField<T extends FieldValues>({
   description,
   options,
 }: BaseFieldProps<T> & { options: readonly { value: string; label: string }[] }) {
+  const { t } = useAdminLocale()
   const id = useId()
   const { field, fieldState } = useController({ control, name })
   return (
     <FieldShell id={id} label={label} description={description} error={fieldState.error}>
-      <Select items={options} value={field.value ?? null} onValueChange={(value) => field.onChange(value)}>
+      <Select items={options.map((option) => ({ ...option, label: t(option.label) }))} value={field.value ?? null} onValueChange={(value) => field.onChange(value)}>
         <SelectTrigger id={id} ref={field.ref} onBlur={field.onBlur} className="w-full">
           <SelectValue />
         </SelectTrigger>
@@ -363,6 +365,7 @@ export function CheckboxField<T extends FieldValues>({
   disabled,
 }: BaseFieldProps<T> & { disabled?: boolean }) {
   const id = useId()
+  const { t } = useAdminLocale()
   const { field, fieldState } = useController({ control, name })
   return (
     <Field data-invalid={fieldState.error ? true : undefined}>
@@ -378,7 +381,7 @@ export function CheckboxField<T extends FieldValues>({
           onChange={(e) => field.onChange(e.target.checked)}
           className="size-4 accent-brand"
         />
-        {label}
+        {t(label)}
       </label>
       {description && <FieldDescription>{description}</FieldDescription>}
       <FieldError errors={[fieldState.error]} />

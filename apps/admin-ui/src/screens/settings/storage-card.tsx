@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Settings → Storage: where uploaded images go. The server's disk by default, or any S3-compatible bucket;
 // presets only prefill the form with each provider's endpoint and URL formats.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -172,7 +173,12 @@ export function StorageCard() {
 
 function StorageForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient()
-  const [provider, setProvider] = useState(settings.provider)
+  const { t } = useAdminLocale()
+  const initialProvider = settings.provider === 'platform' ? 'local' : settings.provider
+  const [provider, setProvider] = useState(initialProvider)
+  const options = settings.platformDefault
+    ? providerOptions.map((item) => item.value === 'local' ? { ...item, label: t('Platform storage'), icon: CloudIcon } : item)
+    : providerOptions
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const form = useZodForm(s3Input, { defaultValues: toValues(settings) })
   const update = useMutation(orpc.admin.storage.update.mutationOptions())
@@ -227,7 +233,7 @@ function StorageForm({ settings }: { settings: Settings }) {
 
   const switchToDisk = async () => {
     try {
-      saved(await update.mutateAsync({ provider: 'local' }), 'New uploads go to this server’s disk')
+      saved(await update.mutateAsync({ provider: 'local' }), t(settings.platformDefault ? 'New uploads use platform storage' : 'New uploads go to this server’s disk'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save')
     }
@@ -243,10 +249,10 @@ function StorageForm({ settings }: { settings: Settings }) {
   const providerPicker = (
     <Field>
       <FieldLabel>Store files on</FieldLabel>
-      <ProviderPicker options={providerOptions} value={chosen} onChange={choose} />
+      <ProviderPicker options={options} value={chosen} onChange={choose} />
       <FieldDescription>
         {provider === 'local'
-          ? 'Simple, and fine for one server. Back up the files folder along with the database.'
+          ? settings.platformDefault ? t('New uploads use the shared platform bucket in a separate folder for this shop.') : 'Simple, and fine for one server. Back up the files folder along with the database.'
           : `${preset.help} Images load straight from the bucket or its CDN.`}
       </FieldDescription>
     </Field>
@@ -256,9 +262,9 @@ function StorageForm({ settings }: { settings: Settings }) {
     return (
       <FieldGroup>
         {providerPicker}
-        {settings.provider !== 'local' && (
+        {initialProvider !== 'local' && (
           <Field orientation="horizontal" className="justify-end">
-            <Button type="button" variant="ghost" onClick={() => setProvider(settings.provider)}>
+            <Button type="button" variant="ghost" onClick={() => setProvider(initialProvider)}>
               Cancel
             </Button>
             <Button type="button" disabled={update.isPending} onClick={() => void switchToDisk()}>
@@ -355,7 +361,7 @@ function StorageForm({ settings }: { settings: Settings }) {
               variant="ghost"
               onClick={() => {
                 form.reset()
-                setProvider(settings.provider)
+                setProvider(initialProvider)
                 setTestResult(null)
               }}
             >

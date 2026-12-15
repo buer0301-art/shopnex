@@ -19,6 +19,7 @@ const multiTenant = process.env.TENANCY_MODE === 'multi'
 export const requestContext = new AsyncLocalStorage<{
   host: string
   origin: string
+  shop?: ReturnType<typeof shopnex.shop.get>
   country?: string
   language?: string
 }>()
@@ -54,6 +55,14 @@ const hostAwareFetch: typeof fetch = (input, init) => {
 }
 
 export const shopnex = createStorefrontClient({ baseUrl, publishableKey, fetch: hostAwareFetch })
+
+// Canonical redirect and the theme share one request-scoped lookup. Never cache shop
+// resolution across hosts or requests, since a domain assignment or shop status can change.
+export function currentShop() {
+  const store = requestContext.getStore()
+  if (!store) return shopnex.shop.get()
+  return store.shop ??= shopnex.shop.get()
+}
 
 /** A client acting for a signed-in customer (their token from the account cookie, see core/account) */
 export const shopnexFor = (customerToken: string | undefined) =>

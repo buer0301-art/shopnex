@@ -1,4 +1,5 @@
 // A page's sections, or a section's blocks: drag to reorder, eye to hide, click to edit, "Add …" for the types on offer.
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import {
   DndContext,
   DragOverlay,
@@ -18,7 +19,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { EyeIcon, EyeOffIcon, GripVerticalIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { CopyIcon, EyeIcon, EyeOffIcon, GripVerticalIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ThemeDefinition, ThemeSection, ThemeSettings } from '@shopnex/storefront-sdk/theme'
@@ -44,6 +45,10 @@ type ListProps<T extends Item> = {
   disableAdd?: boolean
   /** A list the theme fixes (a group of global sections) has no Add button; default: it has one */
   canAdd?: boolean
+  /** Shows a duplicate button on each row */
+  onDuplicate?: (id: string) => void
+  /** Whether a specific row can be duplicated (e.g. under its type limit) */
+  canDuplicate?: (item: T) => boolean
   /** Shows a trash button on each row */
   onRemove?: (id: string) => void
   selectedId: string | null
@@ -59,9 +64,10 @@ type Props = {
   onSelect: (id: string) => void
   onChange: (sections: ThemeSection[]) => void
   onAdd: (type: string) => void
+  onDuplicate?: (id: string) => void
 }
 
-export function SectionList({ definition, sections, selectedId, onSelect, onChange, onAdd }: Props) {
+export function SectionList({ definition, sections, selectedId, onSelect, onChange, onAdd, onDuplicate }: Props) {
   return (
     <ItemList
       items={sections}
@@ -76,6 +82,11 @@ export function SectionList({ definition, sections, selectedId, onSelect, onChan
       onSelect={onSelect}
       onChange={onChange}
       onAdd={onAdd}
+      onDuplicate={onDuplicate}
+      canDuplicate={(section) => {
+        const limit = definition.sections[section.type]?.limit
+        return limit == null || sections.filter((s) => s.type === section.type).length < limit
+      }}
     />
   )
 }
@@ -87,12 +98,15 @@ export function ItemList<T extends Item>({
   addable,
   disableAdd,
   canAdd = true,
+  onDuplicate,
+  canDuplicate,
   onRemove,
   selectedId,
   onSelect,
   onChange,
   onAdd,
 }: ListProps<T>) {
+  const { t } = useAdminLocale()
   const sensors = useSensors(
     // A small distance, so a click on the row still selects it
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -135,6 +149,8 @@ export function ItemList<T extends Item>({
                 selected={item.id === selectedId}
                 onSelect={() => onSelect(item.id)}
                 onToggle={() => onChange(items.map((s) => (s.id === item.id ? { ...s, disabled: !s.disabled } : s)))}
+                onDuplicate={onDuplicate && (() => onDuplicate(item.id))}
+                duplicateDisabled={canDuplicate ? !canDuplicate(item) : false}
                 onRemove={onRemove && (() => onRemove(item.id))}
               />
             ))}
@@ -148,7 +164,11 @@ export function ItemList<T extends Item>({
             document.body,
           )}
       </DndContext>
-      {items.length === 0 && <p className="px-2 py-4 text-center text-sm text-muted-foreground">No {noun}s yet.</p>}
+      {items.length === 0 && (
+        <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+          {noun === 'section' ? t('No sections yet.') : t('No blocks yet.')}
+        </p>
+      )}
       {!canAdd ? null : addable.length === 1 ? (
         // One type to add: no menu to open
         <Button
@@ -159,19 +179,19 @@ export function ItemList<T extends Item>({
           onClick={() => onAdd(addable[0]!.type)}
         >
           <PlusIcon />
-          Add {noun}
+          {noun === 'section' ? t('Add section') : t('Add block')}
         </Button>
       ) : (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="w-full" disabled={disableAdd} />}>
             <PlusIcon />
-            Add {noun}
+            {noun === 'section' ? t('Add section') : t('Add block')}
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56">
             {addable.map((a) => (
               <DropdownMenuItem key={a.type} disabled={a.full} onClick={() => onAdd(a.type)}>
                 {a.name}
-                {a.full && <span className="ml-auto text-xs text-muted-foreground">Added</span>}
+                {a.full && <span className="ml-auto text-xs text-muted-foreground">{t('Added')}</span>}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -188,6 +208,8 @@ function ItemRow<T extends Item>({
   selected,
   onSelect,
   onToggle,
+  onDuplicate,
+  duplicateDisabled,
   onRemove,
 }: {
   item: T
@@ -197,6 +219,8 @@ function ItemRow<T extends Item>({
   selected: boolean
   onSelect: () => void
   onToggle: () => void
+  onDuplicate?: () => void
+  duplicateDisabled?: boolean
   onRemove?: () => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -213,6 +237,8 @@ function ItemRow<T extends Item>({
         handle={{ ref: setActivatorNodeRef, ...attributes, ...listeners }}
         onSelect={onSelect}
         onToggle={onToggle}
+        onDuplicate={onDuplicate}
+        duplicateDisabled={duplicateDisabled}
         onRemove={onRemove}
       />
     </li>
@@ -236,6 +262,8 @@ function RowContent({
   handle,
   onSelect,
   onToggle,
+  onDuplicate,
+  duplicateDisabled,
   onRemove,
 }: {
   item: Item
@@ -245,8 +273,11 @@ function RowContent({
   handle?: React.ComponentProps<'button'>
   onSelect?: () => void
   onToggle?: () => void
+  onDuplicate?: () => void
+  duplicateDisabled?: boolean
   onRemove?: () => void
 }) {
+  const { t } = useAdminLocale()
   const heading = previewOf(item.settings)
   return (
     <div
@@ -259,14 +290,17 @@ function RowContent({
       <button
         type="button"
         className="cursor-grab touch-none p-2 text-muted-foreground active:cursor-grabbing"
-        aria-label="Drag to reorder"
+        aria-label={t('Drag to reorder')}
         {...handle}
       >
         <GripVerticalIcon className="size-4" />
       </button>
       <button type="button" onClick={onSelect} className="min-w-0 flex-1 py-2 text-left">
         <span className={cn('block truncate font-medium', item.disabled && 'line-through')}>
-          {name ?? `Unknown ${noun} (${item.type})`}
+          {name ??
+            (noun === 'section'
+              ? t('Unknown section ({type})', { type: item.type })
+              : t('Unknown block ({type})', { type: item.type }))}
         </span>
         {heading && <span className="block truncate text-xs text-muted-foreground">{heading}</span>}
       </button>
@@ -274,18 +308,30 @@ function RowContent({
         variant="ghost"
         size="icon-sm"
         onClick={onToggle}
-        aria-label={item.disabled ? `Show ${noun}` : `Hide ${noun}`}
-        title={item.disabled ? 'Hidden: click to show' : 'Hide'}
+        aria-label={item.disabled ? t('Show') : t('Hide')}
+        title={item.disabled ? t('Hidden: click to show') : t('Hide')}
       >
         {item.disabled ? <EyeOffIcon /> : <EyeIcon />}
       </Button>
+      {onDuplicate && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={duplicateDisabled}
+          onClick={onDuplicate}
+          aria-label={noun === 'section' ? t('Duplicate section') : t('Duplicate block')}
+          title={duplicateDisabled ? t('Limit reached') : noun === 'section' ? t('Duplicate section') : t('Duplicate block')}
+        >
+          <CopyIcon />
+        </Button>
+      )}
       {onRemove && (
         <Button
           variant="ghost"
           size="icon-sm"
           onClick={onRemove}
-          aria-label={`Remove ${noun}`}
-          title={`Remove ${noun}`}
+          aria-label={noun === 'section' ? t('Remove section') : t('Remove block')}
+          title={noun === 'section' ? t('Remove section') : t('Remove block')}
         >
           <Trash2Icon />
         </Button>

@@ -2,7 +2,7 @@
 // can no longer set itself. The mode is read when the package loads, so this runs in its own process.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { shopDomains } from '../src/tenancy.schema'
+import { shopDomains, platformDomains } from '../src/tenancy.schema'
 import { shops } from '@shopnex/core/schema'
 import { channels } from '@shopnex/channels/schema'
 
@@ -19,7 +19,18 @@ const { storefrontKeyService } = await import('@shopnex/channels')
 
 const hostHeaders = (host: string, extra: Record<string, string> = {}) => new Headers({ host, ...extra })
 
-before(fx.prepareDatabase)
+before(async () => {
+  await fx.prepareDatabase()
+  await db
+    .insert(platformDomains)
+    .values({
+      id: 'verified-root',
+      rootDomain: 'shops.example.test',
+      status: 'verified',
+      isPrimary: true,
+      verifiedAt: new Date(),
+    })
+})
 beforeEach(fx.cleanup)
 after(fx.cleanup)
 
@@ -96,6 +107,11 @@ describe('the storefront URL of a shop', () => {
       .insert(shopDomains)
       .values({ id: `d-${fx.unique()}`, shopId: s.id, domain: 'shop.example.org', verifiedAt: new Date() })
     assert.equal((await tenancy.getShopById(s.id))?.storefrontUrl, 'https://shop.example.org')
+    assert.equal(
+      tenancy.hostedCheckoutUrl('https://shop.example.org', 'tok_1'),
+      'https://shop.example.org/checkout/tok_1',
+    )
+    assert.equal(tenancy.hostedCheckoutUrl(null, 'tok_2'), 'https://admin.example.test/checkout/tok_2')
   })
 })
 

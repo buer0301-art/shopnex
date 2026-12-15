@@ -16,7 +16,7 @@ import { DraftConflictError } from '@shopnex/drafts'
 import { bindConn } from '@shopnex/kit'
 import { createProcedures } from '@shopnex/rpc'
 import { z } from 'zod'
-import { checkLiquid } from './code'
+import { checkThemeFile } from './code'
 import { createPreviewToken } from './preview'
 import * as themeLibrary from './themes'
 import type { ShopTheme } from './theme.schema'
@@ -29,6 +29,8 @@ import {
   themeDraftOutput,
   themeFilesOutput,
   themePublishCodeOutput,
+  themeRestoreOutput,
+  themeRevisionSummaryOutput,
   themeRowOutput,
   themeStoreOutput,
   themeSummaryOutput,
@@ -38,8 +40,10 @@ import {
 // The routes run on the shared connection; the service takes it as its last argument, so a caller in a transaction can pass its own
 const themeService = bindConn(themeLibrary, db)
 
-// A module with no errors of its own to map
-const { admin } = createProcedures()
+// Staff have all scopes; API tokens and apps need read_themes / write_themes.
+const { scoped } = createProcedures()
+const read = scoped('read_themes')
+const write = scoped('write_themes')
 
 const id = z.object({ id: z.uuid() })
 const themeId = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/)
@@ -116,11 +120,11 @@ const summary = ({ shopId: _, draft: __, published: ___, files: ____, ...entry }
 // Theme library (Online store → Themes) and its editor. Each theme is a copy the merchant customizes; one
 // is live. Staff only for now; read_themes / write_themes scopes for apps can come later.
 export const themes = {
-  list: admin
+  list: read
     .route({ method: 'GET', path: '/admin/themes' })
     .output(z.array(themeSummaryOutput))
     .handler(({ context }) => themeService.list(context.shop.id)),
-  get: admin
+  get: read
     .route({ method: 'GET', path: '/admin/themes/{id}' })
     .output(themeDetailOutput)
     .input(id)
@@ -131,7 +135,7 @@ export const themes = {
   // Edit code: the theme's own Liquid files (from the storefront) and the copy's edits of them, drafts included
   // (`edited`; `changed` are the paths not yet published). A path in `edited` but not `original` is a snippet
   // the merchant added. `rev` is the draft's, to say which one is being published.
-  files: admin
+  files: read
     .route({ method: 'GET', path: '/admin/themes/{id}/files' })
     .output(themeFilesOutput)
     .input(id)
@@ -143,7 +147,7 @@ export const themes = {
     }),
   // Autosaves one file to the draft (a null source puts the theme's own back). Liquid that doesn't parse is
   // refused with where it went wrong.
-  saveFile: admin
+  saveFile: write
     .route({ method: 'PUT', path: '/admin/themes/{id}/files' })
     .output(revOutput)
     .input(
@@ -164,15 +168,18 @@ export const themes = {
             message: `A theme can have at most ${String(MAX_THEME_FILES)} edited files`,
           })
         }
-        const problem = checkLiquid(input.source)
+        const problem = checkThemeFile(input.path, input.source)
         if (problem) {
-          throw new ORPCError('BAD_REQUEST', { message: `Liquid error: ${problem.message}`, data: problem })
+          throw new ORPCError('BAD_REQUEST', {
+            message: input.path.endsWith('.json') ? `JSON error: ${problem.message}` : `Liquid error: ${problem.message}`,
+            data: problem,
+          })
         }
       }
       return found(await themeService.saveFile(context.shop.id, input.id, input.path, input.source))
     }),
   // Back to the theme's own file, or deletes an added snippet, in the draft
-  deleteFile: admin
+  deleteFile: write
     .route({ method: 'DELETE', path: '/admin/themes/{id}/files' })
     .output(revOutput)
     .input(id.extend({ path: ThemeFilePath }))
@@ -181,7 +188,7 @@ export const themes = {
     ),
   // The code draft goes live when this copy is (buyers get it right away on the live theme). The design
   // draft isn't touched, and this never changes which theme is live. `rev`: the draft the editor saw.
-  publishCode: admin
+  publishCode: write
     .route({ method: 'POST', path: '/admin/themes/{id}/files/publish' })
     .output(themePublishCodeOutput)
     .input(id.extend({ rev: z.number().int().nonnegative().optional() }))
@@ -194,13 +201,13 @@ export const themes = {
       }
     }),
   // Throws the unpublished code edits away
-  discardCode: admin
+  discardCode: write
     .route({ method: 'POST', path: '/admin/themes/{id}/files/discard' })
     .output(revOutput)
     .input(id)
     .handler(async ({ input, context }) => found(await themeService.discardCode(context.shop.id, input.id))),
   // Adds a copy of the storefront's theme when the library has none (the first one goes live). Null: one exists.
-  ensure: admin
+  ensure: write
     .route({ method: 'POST', path: '/admin/themes/ensure' })
     .output(themeRowOutput)
     .input(z.object({ themeId, name, document }))
@@ -214,7 +221,7 @@ export const themes = {
     }),
   // Adds another copy of a theme, starting from the document it is given (the theme's defaults): a fresh start next to the
   // copies the shop already has. It goes live only when the shop has no theme at all.
-  add: admin
+  add: write
     .route({ method: 'POST', path: '/admin/themes' })
     .output(themeRowOutput.unwrap())
     .input(z.object({ themeId, name, document }))
@@ -224,13 +231,13 @@ export const themes = {
       ),
     ),
   // The Theme Store: styles from the connected marketplace, for themes storefronts include
-  store: admin
+  store: read
     .route({ method: 'GET', path: '/admin/themes/store' })
     .output(themeStoreOutput)
     .handler(() => themeService.listStore()),
   // A copy of a Theme Store style, ready to customize. Its `code` settings (custom CSS/HTML) are dropped:
   // a marketplace style never ships code.
-  addFromStore: admin
+  addFromStore: write
     .route({ method: 'POST', path: '/admin/themes/store/{id}' })
     .output(themeRowOutput.unwrap())
     .input(id)
@@ -246,21 +253,21 @@ export const themes = {
       })
       return summary(row)
     }),
-  rename: admin
+  rename: write
     .route({ method: 'PATCH', path: '/admin/themes/{id}' })
     .output(themeRowOutput.unwrap())
     .input(id.extend({ name }))
     .handler(async ({ input, context }) =>
       summary(found(await themeService.rename(context.shop.id, input.id, input.name))),
     ),
-  duplicate: admin
+  duplicate: write
     .route({ method: 'POST', path: '/admin/themes/{id}/duplicate' })
     .output(themeRowOutput.unwrap())
     .input(id.extend({ name: name.optional() }))
     .handler(async ({ input, context }) =>
       summary(found(await themeService.duplicate(context.shop.id, input.id, input.name))),
     ),
-  delete: admin
+  delete: write
     .route({ method: 'DELETE', path: '/admin/themes/{id}' })
     .output(idOutput)
     .input(id)
@@ -271,7 +278,7 @@ export const themes = {
       }
       return found(await themeService.remove(context.shop.id, input.id))
     }),
-  saveDraft: admin
+  saveDraft: write
     .route({ method: 'PUT', path: '/admin/themes/{id}/draft' })
     .output(updatedAtOutput)
     .input(id.extend({ document }))
@@ -280,16 +287,60 @@ export const themes = {
       return { updatedAt: row.updatedAt }
     }),
   // The draft goes live and this copy replaces the shop's live theme
-  publish: admin
+  publish: write
     .route({ method: 'POST', path: '/admin/themes/{id}/publish' })
     .output(publishedAtOutput)
-    .input(id)
+    .input(id.extend({ note: z.string().trim().max(200).optional() }))
     .handler(async ({ input, context }) => {
-      const row = found(await themeService.publish(context.shop.id, input.id))
+      const row = found(
+        await themeLibrary.publish(context.shop.id, input.id, db, {
+          publishedBy: context.userId,
+          note: input.note ?? null,
+        }),
+      )
       if (!row.publishedAt) throw new Error('A published theme has no publish date')
       return { publishedAt: row.publishedAt }
     }),
-  discardDraft: admin
+  revisions: read
+    .route({ method: 'GET', path: '/admin/themes/{id}/revisions' })
+    .output(z.array(themeRevisionSummaryOutput))
+    .input(id)
+    .handler(async ({ input, context }) => {
+      found(await themeService.get(context.shop.id, input.id))
+      return themeService.listRevisions(context.shop.id, input.id)
+    }),
+  restoreRevision: write
+    .route({ method: 'POST', path: '/admin/themes/{id}/revisions/{revisionId}/restore' })
+    .output(themeRestoreOutput)
+    .input(id.extend({ revisionId: z.uuid(), publish: z.boolean().optional() }))
+    .handler(async ({ input, context }) => {
+      const row = found(
+        await themeLibrary.restoreRevision(
+          context.shop.id,
+          input.id,
+          input.revisionId,
+          { publish: input.publish, publishedBy: context.userId },
+          db,
+        ),
+      )
+      return { draft: row.draft, publishedAt: row.publishedAt, updatedAt: row.updatedAt }
+    }),
+  // Imports a ThemeDocument JSON into the copy's draft; strips `code` settings when the storefront definition is reachable
+  importSettings: write
+    .route({ method: 'POST', path: '/admin/themes/{id}/import' })
+    .output(themeDraftOutput)
+    .input(id.extend({ document }))
+    .handler(async ({ input, context }) => {
+      const copy = found(await themeService.get(context.shop.id, input.id))
+      let safeDoc = input.document
+      if (context.shop.storefrontUrl) {
+        const definition = await storefrontTheme(context.shop.storefrontUrl, copy.themeId).catch(() => null)
+        if (definition) safeDoc = withoutCodeSettings(definition, input.document)
+      }
+      const row = found(await themeService.saveDraft(context.shop.id, input.id, safeDoc))
+      return { draft: row.draft, updatedAt: row.updatedAt }
+    }),
+  discardDraft: write
     .route({ method: 'POST', path: '/admin/themes/{id}/discard' })
     .output(themeDraftOutput)
     .input(id)
@@ -298,13 +349,14 @@ export const themes = {
       if (!row) throw new ORPCError('NOT_FOUND', { message: 'This theme was never published' })
       return { draft: row.draft, updatedAt: row.updatedAt }
     }),
-  // For the editor's preview iframe (valid for an hour)
-  previewToken: admin
+  // For the editor's preview iframe (default 1 hour) or a shareable draft preview link (up to 14 days)
+  previewToken: read
     .route({ method: 'POST', path: '/admin/themes/{id}/preview-token' })
     .output(previewTokenOutput)
-    .input(id)
+    .input(id.extend({ ttlHours: z.number().int().min(1).max(336).optional() }))
     .handler(async ({ input, context }) => {
       found(await themeService.get(context.shop.id, input.id))
-      return createPreviewToken(context.shop.id, input.id)
+      const ttlSeconds = input.ttlHours ? input.ttlHours * 3600 : undefined
+      return createPreviewToken(context.shop.id, input.id, Date.now(), ttlSeconds)
     }),
 }

@@ -2,6 +2,7 @@ import { Link, type ToOptions } from '@tanstack/react-router'
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeftIcon } from 'lucide-react'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 /** The ids of the two places in the admin's top bar that a page's title and actions are shown in */
 export const TITLE_SLOT = 'page-title'
@@ -51,18 +52,20 @@ export function PageHeader({
           className="inline-flex shrink-0 items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ChevronLeftIcon className="size-4" />
-          {back.label}
+          <LocalizedContent>{back.label}</LocalizedContent>
         </Link>
       )}
       {back && inBar && <span className="text-muted-foreground/50">/</span>}
-      <h1 className={inBar ? 'truncate text-sm font-medium' : 'text-2xl font-semibold tracking-tight'}>{title}</h1>
+      <h1 className={inBar ? 'truncate text-sm font-medium' : 'text-2xl font-semibold tracking-tight'}>
+        <LocalizedContent>{title}</LocalizedContent>
+      </h1>
     </>
   )
 
   // The bar is there but not reachable yet (first render on the server or while hydrating): draw nothing, not a header
   // that would jump into the bar a moment later
   if (!titleSlot && hasTopBar)
-    return description ? <p className="text-sm text-muted-foreground">{description}</p> : null
+    return description ? <p className="text-sm text-muted-foreground"><LocalizedContent>{description}</LocalizedContent></p> : null
 
   // No top bar at all: the whole header is part of the page
   if (!titleSlot) {
@@ -72,7 +75,7 @@ export function PageHeader({
           <div className="flex min-w-0 items-center gap-2">{heading(false)}</div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && <p className="text-sm text-muted-foreground"><LocalizedContent>{description}</LocalizedContent></p>}
       </div>
     )
   }
@@ -81,7 +84,7 @@ export function PageHeader({
     <>
       {createPortal(heading(true), titleSlot)}
       {actions && actionsSlot && createPortal(actions, actionsSlot)}
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      {description && <p className="text-sm text-muted-foreground"><LocalizedContent>{description}</LocalizedContent></p>}
     </>
   )
 }

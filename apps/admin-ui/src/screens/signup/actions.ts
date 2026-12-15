@@ -1,7 +1,7 @@
 import { publicFn } from '@/lib/server-fn'
 import { getRequest } from '@tanstack/react-start/server'
-import { auth } from '@shopnex/auth'
-import { createShop, getFirstMembership, isOpenSignup, NEW_SHOP_NAME } from '@shopnex/tenancy'
+import { getAdminSession } from '@shopnex/auth'
+import { createPersonalTenant, isOpenSignup } from '@shopnex/tenancy'
 
 export type SignupResult = { error?: string }
 
@@ -9,9 +9,10 @@ export type SignupResult = { error?: string }
 // account made before that, which has none: the "Create your shop" card. One shop each.
 export const createMyShop = publicFn({ method: 'POST' }).handler(async (): Promise<SignupResult> => {
   if (!isOpenSignup) return { error: 'Creating shops is disabled' }
-  const session = await auth.api.getSession({ headers: getRequest().headers })
+  const session = await getAdminSession(getRequest().headers)
   if (!session) return { error: 'Sign in first' }
-  if (await getFirstMembership(session.user.id)) return { error: 'You already have a shop' }
-  await createShop({ ownerId: session.user.id, name: NEW_SHOP_NAME })
+  if (session.session.platformImpersonation || session.user.mustChangePassword)
+    return { error: 'Account setup required' }
+  if (!(await createPersonalTenant(session.user.id))) return { error: 'You already have a shop' }
   return {}
 })

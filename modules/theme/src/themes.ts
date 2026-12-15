@@ -9,6 +9,7 @@ import type { Conn } from '@shopnex/db'
 import { applyChanges, draftJoin, draftService, entityDrafts, hasDraft } from '@shopnex/drafts'
 import {
   marketplaceThemes,
+  shopThemeRevisions,
   shopThemes,
   type NewMarketplaceTheme,
   type ShopTheme,
@@ -16,6 +17,8 @@ import {
 } from './theme.schema'
 
 const t = shopThemes
+const revisions = shopThemeRevisions
+const MAX_REVISIONS = 20
 
 /** The entity type of a copy's code draft (entity_drafts) */
 export const CODE_DRAFT = 'theme_code'
@@ -112,8 +115,47 @@ export async function saveDraft(shopId: string, id: string, draft: StoredThemeDo
   return row ?? null
 }
 
+// Records a snapshot of the published theme and keeps only the latest MAX_REVISIONS entries
+async function recordRevision(
+  tx: Conn,
+  shopId: string,
+  row: ShopTheme,
+  meta?: { publishedBy?: string | null; note?: string | null },
+) {
+  await tx.insert(revisions).values({
+    shopId,
+    themeId: row.id,
+    document: row.draft,
+    files: row.files,
+    publishedBy: meta?.publishedBy ?? null,
+    note: meta?.note ?? null,
+  })
+  const stale = await tx
+    .select({ id: revisions.id })
+    .from(revisions)
+    .where(and(eq(revisions.shopId, shopId), eq(revisions.themeId, row.id)))
+    .orderBy(desc(revisions.createdAt), desc(revisions.id))
+    .offset(MAX_REVISIONS)
+  if (stale.length > 0) {
+    await tx.delete(revisions).where(
+      and(
+        eq(revisions.shopId, shopId),
+        sql`${revisions.id} in (${sql.join(
+          stale.map((r) => sql`${r.id}`),
+          sql`, `,
+        )})`,
+      ),
+    )
+  }
+}
+
 // The copy's draft goes live, replacing the shop's live theme. Null when there's no such copy.
-export async function publish(shopId: string, id: string, conn: Conn) {
+export async function publish(
+  shopId: string,
+  id: string,
+  conn: Conn,
+  meta?: { publishedBy?: string | null; note?: string | null },
+) {
   return conn.transaction(async (tx) => {
     await lockShop(tx, shopId)
     if (!(await get(shopId, id, tx))) return null
@@ -125,6 +167,66 @@ export async function publish(shopId: string, id: string, conn: Conn) {
       .update(t)
       .set({ role: 'live', published: sql`${t.draft}`, publishedAt: new Date(), updatedAt: new Date() })
       .where(byId(shopId, id))
+      .returning()
+    if (row) await recordRevision(tx, shopId, row, meta)
+    return row ?? null
+  })
+}
+
+export async function listRevisions(shopId: string, themeId: string, conn: Conn) {
+  return conn
+    .select({
+      id: revisions.id,
+      publishedBy: revisions.publishedBy,
+      note: revisions.note,
+      createdAt: revisions.createdAt,
+    })
+    .from(revisions)
+    .where(and(eq(revisions.shopId, shopId), eq(revisions.themeId, themeId)))
+    .orderBy(desc(revisions.createdAt), desc(revisions.id))
+    .limit(MAX_REVISIONS)
+}
+
+export async function restoreRevision(
+  shopId: string,
+  themeId: string,
+  revisionId: string,
+  options: { publish?: boolean; publishedBy?: string | null },
+  conn: Conn,
+) {
+  return conn.transaction(async (tx) => {
+    await lockShop(tx, shopId)
+    const [rev] = await tx
+      .select()
+      .from(revisions)
+      .where(and(eq(revisions.shopId, shopId), eq(revisions.themeId, themeId), eq(revisions.id, revisionId)))
+    if (!rev) return null
+    const now = new Date()
+    if (options.publish) {
+      await tx
+        .update(t)
+        .set({ role: 'unpublished', updatedAt: now })
+        .where(and(eq(t.shopId, shopId), eq(t.role, 'live'), ne(t.id, themeId)))
+      const [row] = await tx
+        .update(t)
+        .set({
+          role: 'live',
+          draft: rev.document,
+          published: rev.document,
+          publishedAt: now,
+          files: rev.files,
+          filesVersion: sql`${t.filesVersion} + 1`,
+          updatedAt: now,
+        })
+        .where(byId(shopId, themeId))
+        .returning()
+      if (row) await recordRevision(tx, shopId, row, { publishedBy: options.publishedBy, note: 'Rollback' })
+      return row ?? null
+    }
+    const [row] = await tx
+      .update(t)
+      .set({ draft: rev.document, updatedAt: now })
+      .where(byId(shopId, themeId))
       .returning()
     return row ?? null
   })

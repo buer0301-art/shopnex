@@ -17,3 +17,6 @@ export function managerAccess<Shop extends { id: string }>(access: Access<Shop>)
   if (!isShopManager(tenant)) return { status: 'forbidden' as const }
   return { status: 'ok' as const, shop: tenant.shop, shopId: tenant.shop.id, userId: session.user.id }
 }
+
+export const isTenantManager = (tenant?: { tenantRole?: string | null } | null) =>
+  tenant?.tenantRole === 'owner' || tenant?.tenantRole === 'admin'

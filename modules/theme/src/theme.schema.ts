@@ -13,7 +13,7 @@ import { shops } from '@shopnex/core/schema'
 
 export type ThemeRole = 'live' | 'unpublished'
 
-type ThemeSettings = Record<string, string | number | boolean | null>
+type ThemeSettings = Record<string, string | number | boolean | null | string[]>
 export interface StoredThemeDocument {
   preset?: string
   settings: ThemeSettings
@@ -66,6 +66,28 @@ export const shopThemes = pgTable(
 )
 
 export type ShopTheme = typeof shopThemes.$inferSelect
+
+// Snapshot written every time a theme copy is published, so merchants can inspect history and roll back.
+export const shopThemeRevisions = pgTable(
+  'shop_theme_revisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    shopId: text('shop_id')
+      .notNull()
+      .references(() => shops.id, { onDelete: 'cascade' }),
+    themeId: uuid('theme_id')
+      .notNull()
+      .references(() => shopThemes.id, { onDelete: 'cascade' }),
+    document: jsonb('document').$type<StoredThemeDocument>().notNull(),
+    files: jsonb('files').$type<Record<string, string>>().notNull().default({}),
+    publishedBy: text('published_by'),
+    note: text('note'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('shop_theme_revisions_theme_idx').on(t.shopId, t.themeId, t.createdAt)],
+)
+
+export type ShopThemeRevision = typeof shopThemeRevisions.$inferSelect
 
 // The Theme Store: theme styles synced from the connected marketplace (CatalogTheme in
 // @shopnex/marketplace-sdk), for every shop. A style is a document for a theme storefronts include; adding one

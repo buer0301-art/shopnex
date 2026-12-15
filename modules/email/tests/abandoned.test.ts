@@ -7,6 +7,7 @@ import * as fx from './fixtures'
 import { abandonedCartSettings, emailDeliveries, emailSuppressions } from '../src/email.schema'
 import { carts } from '@shopnex/cart/schema'
 import { products } from '@shopnex/catalog/schema'
+import { shops, tenants } from '@shopnex/core/schema'
 
 const { db, eq, SHOP, OTHER_SHOP } = fx
 const { abandonedCartService, queueAbandonedCartEmails, EmailError } = await import('../src')
@@ -165,6 +166,24 @@ describe('which checkouts are reminded', () => {
     assert.equal((await deliveriesOf(c.id)).length, 0)
   })
 
+  test('held back while the shop is paused or its tenant is suspended, and sent once reopened', async () => {
+    const c = await fx.cart({ idleMinutes: 90 })
+    await db.update(shops).set({ status: 'paused' }).where(eq(shops.id, SHOP))
+    try {
+      assert.equal(await queueAbandonedCartEmails(db), 0)
+      assert.equal((await deliveriesOf(c.id)).length, 0)
+      await db.update(shops).set({ status: 'active' }).where(eq(shops.id, SHOP))
+      await db.update(tenants).set({ status: 'suspended' }).where(eq(tenants.id, 'default'))
+      assert.equal(await queueAbandonedCartEmails(db), 0)
+      assert.equal((await deliveriesOf(c.id)).length, 0)
+    } finally {
+      await db.update(shops).set({ status: 'active' }).where(eq(shops.id, SHOP))
+      await db.update(tenants).set({ status: 'active' }).where(eq(tenants.id, 'default'))
+    }
+    assert.equal(await queueAbandonedCartEmails(db), 1)
+    assert.equal((await deliveriesOf(c.id)).length, 1)
+  })
+
   test('the delay is the shop’s own', async () => {
     const c = await fx.cart({ idleMinutes: 90 })
     await abandonedCartService.updateSettings(SHOP, { delayMinutes: 120 }, db)
@@ -205,6 +224,12 @@ describe('just before sending', () => {
     assert.equal(await reasonToSkip(delivery, db), null)
     await abandonedCartService.unsubscribe(abandonedCartService.unsubscribeToken(SHOP, 'shopper@example.test'), db)
     assert.equal(await reasonToSkip(delivery, db), 'Unsubscribed')
+    await db.update(shops).set({ status: 'paused' }).where(eq(shops.id, SHOP))
+    try {
+      assert.equal(await reasonToSkip(delivery, db), 'Shop is unavailable')
+    } finally {
+      await db.update(shops).set({ status: 'active' }).where(eq(shops.id, SHOP))
+    }
     await db.update(carts).set({ status: 'completed' }).where(eq(carts.id, c.id))
     assert.equal(await reasonToSkip(delivery, db), 'Checkout was completed')
   })

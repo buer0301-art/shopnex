@@ -1,6 +1,8 @@
 // Settings → Payments: the methods a shop offers at checkout. Manual ones (bank transfer, cash on delivery…) are made by
 // staff here; a payments app's method is registered by the app (methods.ts). Every query is scoped by shopId.
-import { and, asc, eq } from 'drizzle-orm'
+import { availableInShop } from '@shopnex/apps/schema'
+import { apps } from '@shopnex/core/schema'
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { Conn } from '@shopnex/db'
 import { only } from './rows'
 import { paymentMethods, type PaymentMethod } from './payments.schema'
@@ -17,6 +19,7 @@ export async function list(shopId: string, opts: { activeOnly?: boolean }, conn:
     .where(
       and(
         eq(paymentMethods.shopId, shopId),
+        or(isNull(paymentMethods.appId), inArray(paymentMethods.appId, conn.select({ id: apps.id }).from(apps).where(availableInShop(shopId)))),
         opts.activeOnly ? eq(paymentMethods.active, true) : undefined,
         opts.activeOnly ? eq(paymentMethods.ready, true) : undefined,
       ),

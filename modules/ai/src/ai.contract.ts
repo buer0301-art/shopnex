@@ -23,6 +23,7 @@ const aiRunFor = <C extends AiCapability, S extends z.ZodRawShape>(capability: C
 const product = { productId: z.uuid() }
 const collection = { collectionId: z.uuid() }
 const page = { pageId: z.uuid().optional() }
+const theme = { themeId: z.uuid().optional() }
 
 // One entry per capability, so each one's input is typed
 export const aiRunInput = z.discriminatedUnion('capability', [
@@ -33,6 +34,8 @@ export const aiRunInput = z.discriminatedUnion('capability', [
   aiRunFor('collection.description', collection),
   aiRunFor('collection.seo', collection),
   aiRunFor('page.content', page),
+  aiRunFor('theme.copy', theme),
+  aiRunFor('theme.palette', theme),
 ])
 
 // Settings → AI: built-in AI with the shop's own key

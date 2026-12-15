@@ -27,6 +27,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'login',
   'mail',
   'marketplace',
+  'platform',
   'signup',
   'smtp',
   'static',
@@ -77,3 +78,17 @@ export const isUnderRoot = (host: string, root: RootDomain) => host === root.hos
 
 export const subdomainUrl = (slug: string, root: RootDomain) =>
   `${root.protocol}://${slug}.${root.host}${root.port ? `:${root.port}` : ''}`
+
+// Non-production local dev only: when ROOT_DOMAIN explicitly starts with http:// (e.g. http://lvh.me:4321)
+// and matches the verified primary domain host, keep its local protocol and port; otherwise stay on https.
+export function resolvePrimaryRootDomain(
+  rootDomain: string,
+  rawEnv = process.env.ROOT_DOMAIN,
+  nodeEnv = process.env.NODE_ENV,
+): RootDomain {
+  if (nodeEnv !== 'production' && rawEnv && /^\s*http:\/\//i.test(rawEnv)) {
+    const parsed = parseRootDomain(rawEnv)
+    if (parsed && parsed.host === rootDomain) return parsed
+  }
+  return { host: rootDomain, port: '', protocol: 'https' }
+}

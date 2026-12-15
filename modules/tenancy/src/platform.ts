@@ -1,6 +1,8 @@
-import { and, count, desc, gte, ilike, or, sql, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, gte, ilike, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@shopnex/db'
-import { shops as shopsTable, user } from '@shopnex/core/schema'
+import { shops as shopsTable, tenants, user, type TenantStatus } from '@shopnex/core/schema'
+import { platformDomains } from './tenancy.schema'
+import { TenantError } from './tenancy.errors'
 
 // Platform-wide numbers for super admins: every shop and user on the install, whatever shop they are acting in.
 // Read-only; callers must check the platform role (the API does, with superAdminOnly).
@@ -22,26 +24,40 @@ export async function overview(now = new Date()) {
     db.select({ total: count() }).from(shopsTable).where(gte(shopsTable.createdAt, since)),
     db.select({ total: count() }).from(user).where(gte(user.createdAt, since)),
   ])
+  const [[activeTenants], [pendingDomains]] = await Promise.all([
+    db.select({ total: count() }).from(tenants).where(eq(tenants.status, 'active')),
+    db.select({ total: count() }).from(platformDomains).where(eq(platformDomains.status, 'pending')),
+  ])
   return {
     shops: shops?.total ?? 0,
     users: users?.total ?? 0,
     newShops: recentShops?.total ?? 0,
     newUsers: recentUsers?.total ?? 0,
     recentDays: RECENT_DAYS,
+    activeTenants: activeTenants?.total ?? 0,
+    pendingDomains: pendingDomains?.total ?? 0,
   }
 }
 
 // Newest first. Each row carries its member and order counts and its owner's email.
-export async function listShops({ limit, offset, search }: Paging) {
-  const where = search
-    ? or(ilike(shopsTable.name, likePattern(search)), ilike(shopsTable.slug, likePattern(search)))
-    : undefined
+export async function listShops({ limit, offset, search, status }: Paging & { status?: TenantStatus }) {
+  const where = and(
+    search
+      ? or(ilike(shopsTable.name, likePattern(search)), ilike(shopsTable.subdomain, likePattern(search)))
+      : undefined,
+    status ? eq(tenants.status, status) : undefined,
+  )
   const [items, [counted]] = await Promise.all([
     db
       .select({
         id: shopsTable.id,
         name: shopsTable.name,
         slug: shopsTable.slug,
+        subdomain: shopsTable.subdomain,
+        tenantId: shopsTable.tenantId,
+        tenantName: tenants.name,
+        status: tenants.status,
+        shopStatus: shopsTable.status,
         currency: shopsTable.currency,
         createdAt: shopsTable.createdAt,
         members: sql<number>`(select count(*)::int from shop_members sm where sm.shop_id = shops.id)`,
@@ -51,22 +67,24 @@ export async function listShops({ limit, offset, search }: Paging) {
         >`(select u.email from shop_members sm inner join "user" u on u.id = sm.user_id where sm.shop_id = shops.id and sm.role = 'owner' order by sm.created_at limit 1)`,
       })
       .from(shopsTable)
+      .innerJoin(tenants, eq(tenants.id, shopsTable.tenantId))
       .where(where)
       .orderBy(desc(shopsTable.createdAt), desc(shopsTable.id))
       .limit(limit)
       .offset(offset),
-    db.select({ total: count() }).from(shopsTable).where(where),
+    db.select({ total: count() }).from(shopsTable).innerJoin(tenants, eq(tenants.id, shopsTable.tenantId)).where(where),
   ])
   return { items, total: counted?.total ?? 0 }
 }
 
 // Newest first, which makes page one the latest signups. Each row carries the number of shops the user belongs to.
-export async function listUsers({ limit, offset, search }: Paging) {
+export async function listUsers({ limit, offset, search, status }: Paging & { status?: 'active' | 'banned' }) {
   const filters: (SQL | undefined)[] = []
   if (search) {
     const pattern = likePattern(search)
     filters.push(or(ilike(user.email, pattern), ilike(user.name, pattern)))
   }
+  if (status) filters.push(eq(user.banned, status === 'banned'))
   const where = and(...filters)
   const [items, [counted]] = await Promise.all([
     db
@@ -87,4 +105,24 @@ export async function listUsers({ limit, offset, search }: Paging) {
     db.select({ total: count() }).from(user).where(where),
   ])
   return { items, total: counted?.total ?? 0 }
+}
+
+export async function getUser(userId: string) {
+  const [found] = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      banned: user.banned,
+      banReason: user.banReason,
+      banExpires: user.banExpires,
+      createdAt: user.createdAt,
+      shops: sql<number>`(select count(*)::int from shop_members sm where sm.user_id = "user".id)`,
+      tenants: sql<number>`(select count(*)::int from tenant_members tm where tm.user_id = "user".id)`,
+    })
+    .from(user)
+    .where(eq(user.id, userId))
+  if (!found) throw new TenantError('NOT_FOUND', 'User not found')
+  return found
 }

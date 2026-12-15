@@ -1,7 +1,7 @@
 // Notifications: the emails ShopNex sends by itself when an order changes, rendered from the shop's Liquid
 // (Settings → Notifications, built-in defaults until edited). `notify` runs inside the transaction that made the
 // change and queues rendered emails in the outbox (email_deliveries); the worker sends them.
-import { withStorefrontUrl } from '@shopnex/tenancy'
+import { hostedCheckoutUrl, withStorefrontUrl } from '@shopnex/tenancy'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { getSettings as getAbandonedSettings, updateSettings as updateAbandonedSettings } from './abandoned-settings'
@@ -132,11 +132,12 @@ export type CheckoutLine = {
 export function checkoutScope(
   { token, firstName, lines }: { token: string; firstName: string | null; lines: CheckoutLine[] },
   unsubscribeUrl: string,
+  storefrontUrl: string | null = null,
 ) {
   return {
     unsubscribe_url: unsubscribeUrl,
     checkout: {
-      url: `${appUrl()}/checkout/${token}`,
+      url: hostedCheckoutUrl(storefrontUrl, token),
       first_name: firstName,
       item_count: lines.reduce((sum, l) => sum + l.quantity, 0),
       subtotal_price: lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0),
@@ -630,6 +631,7 @@ export async function preview(shopId: string, notification: Notification, input:
       })),
     },
     `${appUrl()}/unsubscribe/preview`,
+    shop.storefrontUrl,
   )
   const email = await renderEmail(target, source, layout, { ...scopeOf(shop, order), ...checkout }, { fallback: false })
   return { ...email, sample }

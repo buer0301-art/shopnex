@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { Link } from '@tanstack/react-router'
 import { Fragment, useState } from 'react'
 import { toast } from 'sonner'
@@ -52,6 +53,7 @@ const kindLabel: Record<string, string> = {
 }
 
 export function OrderDetail({ id }: { id: string }) {
+  const { locale, t } = useAdminLocale()
   const queryClient = useQueryClient()
   const order = useQuery(orpc.admin.orders.get.queryOptions({ input: { id } }))
   const channels = useQuery(orpc.admin.channels.list.queryOptions())
@@ -88,7 +90,15 @@ export function OrderDetail({ id }: { id: string }) {
             <OrderStatusBadges order={o} />
           </span>
         }
-        description={`Placed ${formatDate(o.createdAt)}${o.cancelledAt ? ` · Cancelled ${formatDate(o.cancelledAt)}${o.cancelReason ? ` (${reasonLabel[o.cancelReason].toLowerCase()})` : ''}` : ''}`}
+        description={t('Placed {date}{cancelled}', {
+          date: formatDate(o.createdAt, locale),
+          cancelled: o.cancelledAt
+            ? t(' · Cancelled {date}{reason}', {
+                date: formatDate(o.cancelledAt, locale),
+                reason: o.cancelReason ? ` (${t(reasonLabel[o.cancelReason]).toLowerCase()})` : '',
+              })
+            : '',
+        })}
         actions={
           <>
             <Button
@@ -205,7 +215,7 @@ export function OrderDetail({ id }: { id: string }) {
                       </span>
                       <span className="tabular-nums text-muted-foreground">
                         {t.kind === 'refund' ? '−' : ''}
-                        {money(t.amountCents)} · {formatDate(t.processedAt)}
+                        {money(t.amountCents)} · {formatDate(t.processedAt, locale)}
                       </span>
                     </li>
                   ))}
@@ -222,7 +232,7 @@ export function OrderDetail({ id }: { id: string }) {
               <CardContent className="space-y-2 text-sm">
                 {o.fulfillments.map((f) => (
                   <div key={f.id}>
-                    <div>Fulfilled {formatDate(f.createdAt)}</div>
+                    <div>{t('Fulfilled {date}', { date: formatDate(f.createdAt, locale) })}</div>
                     {(f.trackingNumber || f.trackingCompany) && (
                       <div className="text-muted-foreground">
                         {[f.trackingCompany, f.trackingNumber].filter(Boolean).join(' · ')}

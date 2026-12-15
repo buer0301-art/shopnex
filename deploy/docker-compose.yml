@@ -58,6 +58,17 @@ services:
       ROOT_DOMAIN: ${ROOT_DOMAIN:-}
       # The one host that serves /admin (others redirect to it). Defaults to the host of APP_URL in multi mode.
       ADMIN_HOST: ${ADMIN_HOST:-}
+      PLATFORM_URL: ${PLATFORM_URL:-}
+      PLATFORM_HOST: ${PLATFORM_HOST:-}
+      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-}
+      PLATFORM_PUBLIC_INGRESS: ${PLATFORM_PUBLIC_INGRESS:-}
+      PLATFORM_S3_ENDPOINT: ${PLATFORM_S3_ENDPOINT:-}
+      PLATFORM_S3_BUCKET: ${PLATFORM_S3_BUCKET:-}
+      PLATFORM_S3_ACCESS_KEY_ID: ${PLATFORM_S3_ACCESS_KEY_ID:-}
+      PLATFORM_S3_SECRET_ACCESS_KEY: ${PLATFORM_S3_SECRET_ACCESS_KEY:-}
+      PLATFORM_S3_PUBLIC_URL: ${PLATFORM_S3_PUBLIC_URL:-}
+      PLATFORM_S3_REGION: ${PLATFORM_S3_REGION:-}
+      PLATFORM_S3_FORCE_PATH_STYLE: ${PLATFORM_S3_FORCE_PATH_STYLE:-}
       # Open sign-up limits (OPEN_SIGNUP=true): per address and for everyone, per hour. Behind Cloudflare set
       # CLIENT_IP_HEADER=cf-connecting-ip so each visitor is told apart (see docs: Concepts > Tenancy).
       SIGNUP_RATE_PER_IP: ${SIGNUP_RATE_PER_IP:-}

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 import type { Step } from '@shopnex/automations/steps'
 import { cn } from 'cn'
 import { conditionsText, topicLabel, waitText, type Draft, type Place } from './flow-model'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 
 const CARD = 'w-64'
 
@@ -41,6 +42,7 @@ function FlowCard({
   problem?: string
   onClick: () => void
 }) {
+  const { t } = useAdminLocale()
   const Icon = ICONS[kind]
   return (
     <button
@@ -63,8 +65,8 @@ function FlowCard({
       {problem && (
         <span
           role="img"
-          aria-label={problem}
-          title={problem}
+          aria-label={t(problem)}
+          title={t(problem)}
           className="absolute -top-1.5 -right-1.5 size-3.5 rounded-full bg-destructive ring-2 ring-card"
         />
       )}
@@ -84,13 +86,14 @@ const ADDABLE: { type: Step['type']; label: string; icon: keyof typeof ICONS }[]
 
 // A line with a "+" on it: opens the kinds of step to put there
 function Connector({ onAdd, allowBranch }: { onAdd: (type: Step['type']) => void; allowBranch: boolean }) {
+  const { t } = useAdminLocale()
   const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col items-center" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <Line />
       <button
         type="button"
-        aria-label="Add a step here"
+        aria-label={t('Add a step here')}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="flex size-6 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -112,7 +115,7 @@ function Connector({ onAdd, allowBranch }: { onAdd: (type: Step['type']) => void
                 className="flex w-14 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Icon className="size-5" aria-hidden />
-                {a.label}
+                {t(a.label)}
               </button>
             )
           })}
@@ -142,33 +145,34 @@ export function FlowCanvas({
   onSelect: (id: string | null) => void
   onAdd: (place: Place, index: number, type: Step['type']) => void
 }) {
+  const { locale, t } = useAdminLocale()
   const card = (step: Step): ReactNode => {
     const common = { selected: selected === step.id, problem: problems.get(step.id), onClick: () => onSelect(step.id) }
     switch (step.type) {
       case 'wait':
-        return <FlowCard kind="wait" title={waitText(step.minutes)} {...common} />
+        return <FlowCard kind="wait" title={waitText(step.minutes, locale)} {...common} />
       case 'send_email':
         return (
-          <FlowCard
+        <FlowCard
             kind="send_email"
-            title={emailNames.get(step.templateId) ?? 'Pick an email'}
+            title={emailNames.get(step.templateId) ?? t('Pick an email')}
             subtitle={step.to || undefined}
             {...common}
           />
         )
       case 'set_field':
         return (
-          <FlowCard
+        <FlowCard
             kind="set_field"
-            title={step.key || 'Pick a field'}
+            title={step.key || t('Pick a field')}
             subtitle={step.key ? `${step.resource} = ${String(step.value)}` : step.resource}
             {...common}
           />
         )
       case 'http_request':
-        return <FlowCard kind="http_request" title={hostOf(step.url) || 'Enter a URL'} {...common} />
+        return <FlowCard kind="http_request" title={hostOf(step.url) || t('Enter a URL')} {...common} />
       case 'branch':
-        return <FlowCard kind="branch" title={conditionsText(step.conditions)} {...common} />
+        return <FlowCard kind="branch" title={conditionsText(step.conditions, locale)} {...common} />
     }
   }
 
@@ -196,7 +200,7 @@ export function FlowCanvas({
           <div key={side} className={cn(CARD, 'flex flex-col items-center')}>
             <Line h={14} />
             <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-              {side === 'then' ? 'Yes' : 'No'}
+              {t(side === 'then' ? 'Yes' : 'No')}
             </span>
             {list(step[side], { branch: step.id, side })}
           </div>
@@ -208,16 +212,16 @@ export function FlowCanvas({
 
   return (
     <div className="flex min-w-[34rem] flex-col items-center py-2">
-      <FlowCard
+        <FlowCard
         kind="trigger"
-        title={topicLabel(draft.trigger)}
-        subtitle={draft.conditions.length ? conditionsText(draft.conditions) : undefined}
+        title={t(topicLabel(draft.trigger))}
+        subtitle={draft.conditions.length ? conditionsText(draft.conditions, locale) : undefined}
         selected={selected === null}
         problem={startProblem}
         onClick={() => onSelect(null)}
       />
       {list(draft.steps, {})}
-      <span className="size-2.5 rounded-full bg-border" aria-label="End" role="img" />
+      <span className="size-2.5 rounded-full bg-border" aria-label={t('End')} role="img" />
     </div>
   )
 }

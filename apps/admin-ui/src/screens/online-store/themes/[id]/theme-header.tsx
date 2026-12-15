@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { CodeIcon, PaletteIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -27,13 +28,14 @@ export function ThemeHeader({
   live: boolean
   actions: ReactNode
 }) {
+  const { t } = useAdminLocale()
   return (
     <PageHeader
-      back={{ to: '/admin/online-store', label: 'Themes' }}
+      back={{ to: '/admin/online-store', label: t('Themes') }}
       title={
         <span className="flex items-center gap-2">
           <span className="truncate">{name}</span>
-          <Badge variant={live ? 'secondary' : 'outline'}>{live ? 'Live' : 'Unpublished'}</Badge>
+          <Badge variant={live ? 'secondary' : 'outline'}>{live ? t('Live') : t('Unpublished')}</Badge>
         </span>
       }
       actions={
@@ -48,6 +50,7 @@ export function ThemeHeader({
 
 // One button to the other editor
 function EditorSwitch({ id, mode }: { id: string; mode: 'visual' | 'code' }) {
+  const { t } = useAdminLocale()
   const Icon = mode === 'visual' ? CodeIcon : PaletteIcon
   return (
     <Button
@@ -63,7 +66,7 @@ function EditorSwitch({ id, mode }: { id: string; mode: 'visual' | 'code' }) {
       }
     >
       <Icon />
-      <span className="max-md:hidden">{mode === 'visual' ? 'Edit code' : 'Customize'}</span>
+      <span className="max-md:hidden">{mode === 'visual' ? t('Edit code') : t('Customize')}</span>
     </Button>
   )
 }
@@ -81,11 +84,12 @@ export function ThemeSaveStatus({
   /** The draft differs from what is published */
   unpublished: boolean
 }) {
+  const { t } = useAdminLocale()
   const text = {
-    saved: !live ? 'Saved · not your live theme' : unpublished ? 'Draft saved · not published' : 'Published',
-    pending: 'Unsaved changes',
-    saving: 'Saving…',
-    error: 'Not saved',
+    saved: !live ? t('Saved · not your live theme') : unpublished ? t('Draft saved · not published') : t('Published'),
+    pending: t('Unsaved changes'),
+    saving: t('Saving…'),
+    error: t('Not saved'),
   }[state]
   return (
     <span className={cn('text-xs text-muted-foreground max-md:hidden', state === 'error' && 'text-destructive')}>

@@ -1,34 +1,36 @@
-# One public port in front of both apps. Admin, API and hosted checkout go to the admin app;
-# everything else (/, /products, /collections, /pages, theme assets…) is the storefront.
-# SITE_ADDRESS and AUTO_HTTPS_OPT come from start.sh: with DOMAIN set Caddy serves that host and gets
-# a certificate on its own; otherwise it listens on plain HTTP on PUBLIC_PORT. In multi mode with ROOT_DOMAIN it
-# also serves *.ROOT_DOMAIN (the shops' storefronts); see SITE_TLS_FILE in start.sh for its certificate.
+# Public HTTP behind a proxy, or HTTPS when DOMAIN is configured.
 {
 	admin off
 	{$AUTO_HTTPS_OPT}
+	on_demand_tls {
+		ask http://127.0.0.1:{$ADMIN_PORT:3001}/api/v1/internal/tls-domain
+	}
 
-	# Behind a proxy that ends TLS (Traefik on Dokploy, a load balancer), keep the X-Forwarded-Proto/Host it sends.
-	# Without this Caddy overwrites them with its own plain-HTTP view, and the storefront builds http:// API URLs
-	# that the browser blocks as mixed content. Only private addresses are trusted, never the public internet.
 	servers {
 		trusted_proxies static private_ranges
 	}
 }
 
-{$SITE_ADDRESS} {
-	import {$SITE_TLS_FILE}
-
-	# Multi mode: the admin lives on the main host only; a shop's address (<slug>.ROOT_DOMAIN) is its storefront.
-	import {$SHOP_HOSTS_CADDYFILE}
-
-	@admin path /admin /admin/* /_serverFn/* /api/* /checkout/* /assets/* /fonts/* /favicon.svg
-	handle @admin {
-		reverse_proxy localhost:{$ADMIN_PORT}
-	}
-	handle {
-		reverse_proxy localhost:{$STOREFRONT_PORT}
+(shop_origin) {
+	route {
+		# The certificate check is only for Caddy on the private admin listener.
+		respond /api/v1/internal/* 404
+		import {$SHOP_HOSTS_CADDYFILE:no-shops-*.caddy}
+		@admin path /admin /admin/* /_serverFn/* /api/* /checkout/* /assets/* /fonts/* /favicon.svg /unsubscribe/*
+		reverse_proxy @admin 127.0.0.1:{$ADMIN_PORT}
+		reverse_proxy 127.0.0.1:{$STOREFRONT_PORT}
 	}
 }
 
-# Empty unless DOMAIN is set (start.sh points it at Caddyfile.apps).
-import {$APPS_CADDYFILE}
+{$SITE_ADDRESS} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$PLATFORM_CADDYFILE:no-platform-*.caddy}
+	handle {
+		import shop_origin
+	}
+}
+
+# Enabled only with direct HTTPS in multi-tenant mode. The verified platform root's
+# wildcard certificate is still supplied independently through SITE_TLS_FILE.
+import {$CUSTOM_DOMAINS_CADDYFILE:no-custom-*.caddy}
+import {$APPS_CADDYFILE:no-apps-*.caddy}

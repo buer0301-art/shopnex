@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { shopInput } from '@shopnex/tenancy/contract'
@@ -37,6 +38,7 @@ export function CookieBannerCard() {
 }
 
 function CookieBannerForm({ shop }: { shop: Shop }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const form = useZodForm(bannerInput, { defaultValues: toBanner(shop) })
   const update = useMutation(orpc.admin.shop.update.mutationOptions())
@@ -64,16 +66,17 @@ function CookieBannerForm({ shop }: { shop: Shop }) {
         />
         <div className="space-y-2 text-sm text-muted-foreground">
           <p>
-            To hold a script back until the visitor agrees, add it to your theme with{' '}
-            <code>type=&quot;text/plain&quot;</code> and a category:
+            {t('To hold a script back until the visitor agrees, add it to your theme with {type} and a category:', {
+              type: 'type="text/plain"',
+            })}
           </p>
           <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs text-foreground">
             {'<script type="text/plain" data-consent="analytics" src="https://example.com/tag.js"></script>'}
           </pre>
           <p>
-            Use <code>analytics</code>, <code>marketing</code>, or both (<code>analytics,marketing</code>). Add{' '}
-            <code>{'<a href="#" data-shopnex-consent-settings>Cookie settings</a>'}</code> where visitors can change
-            their mind. With the banner off, these scripts run at once.
+            {t('Use analytics, marketing, or both (analytics,marketing). With the banner off, these scripts run at once.')}{' '}
+            {t('Add a link where visitors can change their choice.')}{' '}
+            <code>{`<a href="#" data-shopnex-consent-settings>${t('Cookie settings')}</a>`}</code>
           </p>
         </div>
         <FormError form={form} />

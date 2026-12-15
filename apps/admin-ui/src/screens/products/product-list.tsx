@@ -1,3 +1,4 @@
+import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { PackageIcon } from 'lucide-react'
 import { useMemo } from 'react'
@@ -22,14 +23,18 @@ import { ExportProductsDialog } from './export-products'
 type Product = Outputs['admin']['products']['list']['items'][number]
 
 const statusVariant = { active: 'default', draft: 'secondary', archived: 'outline' } as const
+const statusLabel = { active: 'Active', draft: 'Draft', archived: 'Archived' } as const
 
 // Shopify-style: "12 in stock for 3 variants"; variants with no stock tracking don't count
-function inventory(p: Product) {
+function ProductInventory({ product: p }: { product: Product }) {
+  const { t } = useAdminLocale()
   const tracked = p.variants.filter((v) => v.inventoryQuantity != null)
-  if (tracked.length === 0) return <span className="text-muted-foreground">Not tracked</span>
+  if (tracked.length === 0) return <span className="text-muted-foreground">{t('Not tracked')}</span>
   const total = tracked.reduce((sum, v) => sum + v.inventoryQuantity!, 0)
-  const forVariants = p.variants.length > 1 ? ` for ${p.variants.length} variants` : ''
-  return <span className={total <= 0 ? 'text-destructive' : undefined}>{`${total} in stock${forVariants}`}</span>
+  const message = p.variants.length > 1
+    ? t('{total} in stock for {variants} variants', { total, variants: p.variants.length })
+    : t('{total} in stock', { total })
+  return <span className={total <= 0 ? 'text-destructive' : undefined}>{message}</span>
 }
 
 function price(p: Product, currency: string) {
@@ -39,7 +44,7 @@ function price(p: Product, currency: string) {
   return min === max ? formatMoney(min, currency) : `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
 }
 
-const columnsFor = (currency: string, channels: { id: string; name: string }[] | undefined) => {
+const columnsFor = (currency: string, channels: { id: string; name: string }[] | undefined, locale: string) => {
   const col = columnHelper<Product>()
   return [
     col.accessor('title', {
@@ -67,7 +72,7 @@ const columnsFor = (currency: string, channels: { id: string; name: string }[] |
       header: 'Status',
       cell: (c) => (
         <Badge variant={statusVariant[c.getValue()]} className="capitalize">
-          {c.getValue()}
+          {statusLabel[c.getValue()]}
         </Badge>
       ),
     }),
@@ -76,10 +81,10 @@ const columnsFor = (currency: string, channels: { id: string; name: string }[] |
       header: 'Sales channels',
       cell: ({ row }) =>
         publishedOn(row.original.publications, channels) ?? (
-          <span className="text-muted-foreground">Not published</span>
+          <span className="text-muted-foreground"><LocalizedContent>Not published</LocalizedContent></span>
         ),
     }),
-    col.display({ id: 'inventory', header: 'Inventory', cell: ({ row }) => inventory(row.original) }),
+    col.display({ id: 'inventory', header: 'Inventory', cell: ({ row }) => <ProductInventory product={row.original} /> }),
     col.display({
       id: 'price',
       header: 'Price',
@@ -88,15 +93,16 @@ const columnsFor = (currency: string, channels: { id: string; name: string }[] |
     }),
     col.accessor('updatedAt', {
       header: 'Updated',
-      cell: (c) => formatDate(c.getValue()),
+      cell: (c) => formatDate(c.getValue(), locale),
       meta: { className: 'text-right tabular-nums' },
     }),
   ]
 }
 
 export function ProductList({ currency }: { currency: string }) {
+  const { t, locale } = useAdminLocale()
   const channels = useQuery(orpc.admin.channels.list.queryOptions())
-  const columns = useMemo(() => columnsFor(currency, channels.data), [currency, channels.data])
+  const columns = useMemo(() => columnsFor(currency, channels.data, locale), [currency, channels.data, locale])
   const { page, pageSize, search, range, setPage, setSearch } = useListParams()
   const { data, error, isPending } = useQuery({
     ...orpc.admin.products.list.queryOptions({ input: { ...range, search: search || undefined } }),
@@ -128,7 +134,7 @@ export function ProductList({ currency }: { currency: string }) {
         rowLink={(p) => ({ to: '/admin/products/$id', params: { id: p.id } })}
         isPending={isPending}
         error={error}
-        empty={`No products match “${search}”.`}
+        empty={t('No products match “{search}”.', { search })}
         blank={
           search ? undefined : (
             <EmptyState

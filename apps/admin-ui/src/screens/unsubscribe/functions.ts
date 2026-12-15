@@ -1,5 +1,4 @@
 import { db } from '@shopnex/db'
-import type { Conn } from '@shopnex/db'
 import { publicFn } from '@/lib/server-fn'
 import { abandonedCartService } from '@shopnex/email'
 import { getShopById } from '@shopnex/tenancy'

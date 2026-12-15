@@ -4,7 +4,7 @@
 // means no rates from that app: the shop's flat rates and the other apps still show. A rate can need a pickup
 // point: the app then lists the points near the buyer (`pickupPoints`) and the buyer chooses one.
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { callApp, instanceSigner, instanceUrl } from '@shopnex/apps'
 import { type Conn } from '@shopnex/db'
 import { shopnexSecret } from '@shopnex/db/secrets'
@@ -17,7 +17,7 @@ import {
 } from '@shopnex/marketplace-sdk/shipping'
 import { CartError } from './cart.errors'
 import { log } from './log'
-import { appInstallations } from '@shopnex/apps/schema'
+import { appInstallations, availableInShop } from '@shopnex/apps/schema'
 import { apps } from '@shopnex/core/schema'
 import { carrierServices } from './cart.schema'
 
@@ -66,7 +66,7 @@ const origin = (url: string) => {
  * registered app URL), so an app can't point ShopNex at someone else's server. Staff's name and switch stay.
  */
 export async function configure(shopId: string, appId: string, input: ConfigureInput, conn: Conn) {
-  const [app] = await conn.select().from(apps).where(eq(apps.id, appId))
+  const [app] = await conn.select().from(apps).where(and(eq(apps.id, appId), availableInShop(shopId)))
   if (!app) throw new CartError('NOT_A_CARRIER_APP', 'Only an installed app can configure a carrier service')
   const appOrigin = origin(app.appUrl)
   if (!appOrigin || origin(input.ratesUrl) !== appOrigin) {
@@ -102,6 +102,7 @@ export async function list(shopId: string, opts: { usableOnly?: boolean } = {}, 
     .where(
       and(
         eq(carrierServices.shopId, shopId),
+        inArray(carrierServices.appId, conn.select({ id: apps.id }).from(apps).where(availableInShop(shopId))),
         opts.usableOnly ? eq(carrierServices.active, true) : undefined,
         opts.usableOnly ? eq(carrierServices.ready, true) : undefined,
       ),
@@ -140,7 +141,7 @@ export async function availableApps(shopId: string, conn: Conn) {
       and(
         sql`'write_shipping' = any(${apps.scopes})`,
         sql`not ('write_products' = any(${apps.scopes}))`,
-        isNull(apps.delistedAt),
+        availableInShop(shopId),
       ),
     )
   return rows
@@ -347,6 +348,7 @@ export async function pickupPoints(
     .where(
       and(
         eq(carrierServices.shopId, shopId),
+        inArray(carrierServices.appId, conn.select({ id: apps.id }).from(apps).where(availableInShop(shopId))),
         eq(carrierServices.id, parsed.serviceId),
         eq(carrierServices.active, true),
         eq(carrierServices.ready, true),

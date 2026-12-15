@@ -6,7 +6,30 @@
 // Shops are Better Auth "organizations" (organization plugin, renamed via modelName): TS keys must match Better Auth field
 // names, DB columns use shop_* naming.
 import { sql } from 'drizzle-orm'
-import { boolean, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
+
+export const TENANT_STATUSES = ['active', 'suspended', 'archived'] as const
+export type TenantStatus = (typeof TENANT_STATUSES)[number]
+export const SHOP_STATUSES = ['active', 'paused'] as const
+export type ShopStatus = (typeof SHOP_STATUSES)[number]
+export const DEFAULT_TENANT_ID = 'default'
+
+// Foundation table because shops and other modules reference the tenant directly.
+export const tenants = pgTable(
+  'tenants',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull().unique(),
+    maxShops: integer('max_shops').notNull().default(5),
+    status: text('status').$type<TenantStatus>().notNull().default('active'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    suspendedAt: timestamp('suspended_at'),
+    archivedAt: timestamp('archived_at'),
+  },
+  (t) => [check('tenants_max_shops_check', sql`${t.maxShops} >= 1`), check('tenants_status_check', sql`${t.status} in ('active', 'suspended', 'archived')`)],
+)
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -19,6 +42,8 @@ export const user = pgTable('user', {
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
   banExpires: timestamp('ban_expires'),
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  adminLocale: text('admin_locale', { enum: ['en', 'zh-CN'] }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
@@ -27,7 +52,16 @@ export const CHECKOUT_FIELD_RULES = ['hidden', 'optional', 'required'] as const
 export type CheckoutFieldRule = (typeof CHECKOUT_FIELD_RULES)[number]
 
 export const shops = pgTable('shops', {
+  status: text('status').$type<ShopStatus>().notNull().default('active'),
   id: text('id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .default(DEFAULT_TENANT_ID)
+    .references(() => tenants.id),
+  subdomain: text('subdomain')
+    .notNull()
+    .unique()
+    .default(sql`'shop-' || replace(gen_random_uuid()::text, '-', '')`),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   logo: text('logo'),
@@ -77,7 +111,7 @@ export const shops = pgTable('shops', {
   checkoutCompany: text('checkout_company').$type<CheckoutFieldRule>().notNull().default('optional'),
   checkoutAddress2: text('checkout_address2').$type<CheckoutFieldRule>().notNull().default('optional'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (t) => [check('shops_status_check', sql`${t.status} in ('active', 'paused')`), index('shops_tenant_idx').on(t.tenantId)])
 
 export type Shop = typeof shops.$inferSelect
 
@@ -113,6 +147,9 @@ export const API_SCOPES = [
   // The languages a shop publishes and the translations of its store content (translation apps)
   'read_translations',
   'write_translations',
+  // Online store themes: design documents, Liquid files and revisions
+  'read_themes',
+  'write_themes',
 ] as const
 export type ApiScope = (typeof API_SCOPES)[number]
 
@@ -141,15 +178,18 @@ export const API_SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   write_storefront: "Load the app's script on the shop's online store (apps only)",
   read_translations: 'The published languages and the translations of products, collections and pages',
   write_translations: 'The published languages and the translations of products, collections and pages',
+  read_themes: 'Online store themes, drafts, code files and revision history',
+  write_themes: 'Customize, publish, roll back and edit code of online store themes',
 }
 
-// custom: registered here by a super admin (private apps). marketplace: synced from the connected marketplace,
+// custom: registered within a tenant (private apps). marketplace: synced from the connected marketplace,
 // read-only here (the vendor edits it there). bundled: ships with this install and registers itself at startup,
 // so it is not edited or deleted here either.
 export const APP_SOURCES = ['custom', 'marketplace', 'bundled'] as const
 export type AppSource = (typeof APP_SOURCES)[number]
 
 export const apps = pgTable('apps', {
+  tenantId: text('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
   id: uuid('id').primaryKey().defaultRandom(),
   source: text('source').$type<AppSource>().notNull().default('custom'),
   // The app's id on the marketplace (marketplace apps only)

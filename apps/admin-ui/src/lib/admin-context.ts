@@ -11,7 +11,7 @@ const queryKey = ['admin-context']
 export const adminContextQuery = queryOptions({ queryKey, queryFn: () => getAdminContext(), staleTime: 30_000 })
 
 // Call right after anything that changes who is signed in or what they can see (sign in/out, setup,
-// accepting an invite, renaming the shop), before navigating, so the next beforeLoad refetches.
+// renaming the shop), before navigating, so the next beforeLoad refetches.
 export function clearAdminContext(router: AnyRouter) {
   router.options.context.queryClient.removeQueries({ queryKey })
 }

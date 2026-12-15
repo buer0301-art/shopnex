@@ -1,6 +1,7 @@
 import { ORPCError } from '@orpc/server'
 import { z } from 'zod'
 import { CLIENT_ASSERTION_TYPE } from '@shopnex/marketplace-sdk/keys'
+import { tenantService } from '@shopnex/tenancy'
 import { db } from '@shopnex/db'
 import { createProcedures } from '@shopnex/rpc'
 import * as appService from './apps'
@@ -129,39 +130,45 @@ export const marketplaceConnection = {
     }),
 }
 
-// Apps registered on this ShopNex install, installable by every shop (super admins)
+const registryManager = shopManager.use(async ({ context, next }) => {
+  if ('platformImpersonation' in context.session && context.session.platformImpersonation)
+    throw new ORPCError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
+  await tenantService.requireActiveManager(context.user.id, context.shop.tenantId)
+  return next()
+})
+
 export const appRegistry = {
-  list: superAdminOnly
+  list: registryManager
     .route({ method: 'GET', path: '/admin/app-registry' })
     .output(z.array(appOutput))
-    .handler(() => appService.listApps()),
+    .handler(({ context }) => appService.listApps(context.shop.tenantId)),
 
   // The response is the only time `privateKey` is returned
-  register: superAdminOnly
+  register: registryManager
     .route({ method: 'POST', path: '/admin/app-registry' })
     .output(appRegisteredOutput)
     .input(appInput)
-    .handler(({ input, context }) => appService.registerApp(input, context.user.id)),
+    .handler(({ input, context }) => appService.registerApp(input, context.user.id, context.shop.tenantId)),
 
-  update: superAdminOnly
+  update: registryManager
     .route({ method: 'PATCH', path: '/admin/app-registry/{id}' })
     .output(appOutput)
     .input(id.extend(appInput.partial().shape))
-    .handler(async ({ input: { id, ...patch } }) => found(await appService.updateApp(id, patch))),
+    .handler(async ({ input: { id, ...patch }, context }) => found(await appService.updateApp(id, patch, context.shop.tenantId))),
 
   // Uninstalls it from every shop
-  delete: superAdminOnly
+  delete: registryManager
     .route({ method: 'DELETE', path: '/admin/app-registry/{id}' })
     .output(appOutput)
     .input(id)
-    .handler(async ({ input }) => found(await appService.deleteApp(input.id))),
+    .handler(async ({ input, context }) => found(await appService.deleteApp(input.id, context.shop.tenantId))),
 
   // A new key pair; the old private key stops working right away
-  rotateKey: superAdminOnly
+  rotateKey: registryManager
     .route({ method: 'POST', path: '/admin/app-registry/{id}/rotate-key' })
     .output(appRegisteredOutput)
     .input(id)
-    .handler(async ({ input }) => found(await appService.rotateKey(input.id))),
+    .handler(async ({ input, context }) => found(await appService.rotateKey(input.id, context.shop.tenantId))),
 }
 
 // An app's own storage on each shop it's installed on (settings, its provider API keys…). Only the app's own

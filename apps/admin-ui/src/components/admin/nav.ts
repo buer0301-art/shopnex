@@ -1,3 +1,4 @@
+import type { Message } from '@shopnex/admin-i18n'
 import type { ToOptions } from '@tanstack/react-router'
 import {
   BellIcon,
@@ -17,7 +18,6 @@ import {
   NotebookTextIcon,
   PackageIcon,
   PercentIcon,
-  ServerIcon,
   Share2Icon,
   ShoppingCartIcon,
   SparklesIcon,
@@ -35,7 +35,7 @@ import {
 
 export type NavItem = {
   href: NonNullable<ToOptions['to']>
-  label: string
+  label: Message
   icon: LucideIcon
   /** Only this exact path is active */ exact?: boolean
   /** Hidden from everyone else */ superAdminOnly?: boolean
@@ -47,14 +47,14 @@ export type NavItem = {
 
 export type NavChild = {
   href: NonNullable<ToOptions['to']>
-  label: string
+  label: Message
   icon: LucideIcon
 }
 
 // A link to a page the API serves (not an admin route): opens in a new tab
 export type ExternalNavItem = {
   href: string
-  label: string
+  label: Message
   icon: LucideIcon
   external: true
   superAdminOnly?: boolean
@@ -62,7 +62,7 @@ export type ExternalNavItem = {
 }
 
 // Add screens here as they're built
-export const nav: { label: string; items: NavItem[] }[] = [
+export const nav: { label: Message; items: NavItem[] }[] = [
   {
     label: 'Store',
     items: [
@@ -88,18 +88,15 @@ export const nav: { label: string; items: NavItem[] }[] = [
       { href: '/admin/automations', label: 'Automations', icon: WorkflowIcon },
     ],
   },
-  {
-    label: 'Platform',
-    items: [{ href: '/admin/platform', label: 'Shops & users', icon: ServerIcon, superAdminOnly: true }],
-  },
 ]
 
 // Under /admin/settings the sidebar shows these instead of the main nav, one page each
-export const settingsNav: { label: string; items: (NavItem | ExternalNavItem)[] }[] = [
+export const settingsNav: { label: Message; items: (NavItem | ExternalNavItem)[] }[] = [
   {
     label: 'Shop',
     items: [
       { href: '/admin/settings/general', label: 'General', icon: StoreIcon },
+      { href: '/admin/settings/shops', label: 'Shop management', icon: LayersIcon },
       { href: '/admin/settings/staff', label: 'Staff', icon: UserCogIcon },
       { href: '/admin/settings/ai', label: 'AI', icon: SparklesIcon },
       { href: '/admin/settings/domains', label: 'Domains', icon: GlobeIcon },

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { publicFn } from './server-fn'
 import { getRequest } from '@tanstack/react-start/server'
-import { auth, isSuperAdmin } from '@shopnex/auth'
+import { getAdminSession, isSuperAdmin } from '@shopnex/auth'
 
 const RELEASES_URL = 'https://api.github.com/repos/shopnex-ai/shopnex/releases/latest'
 const CACHE_MS = 6 * 60 * 60_000
@@ -70,7 +70,7 @@ const updaterDir = () => process.env.SHOPNEX_UPDATER_DIR || null
 
 // Super admins only: updating is a server-level decision, and the answer is the same for every shop.
 async function requireSuperAdmin(): Promise<boolean> {
-  const session = await auth.api.getSession({ headers: getRequest().headers })
+  const session = await getAdminSession(getRequest().headers)
   return !!session && isSuperAdmin(session.user)
 }
 

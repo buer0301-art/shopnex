@@ -76,8 +76,8 @@ export function CustomFieldsCard() {
       <CardHeader>
         <CardTitle>Custom fields</CardTitle>
         <CardDescription>
-          Extra fields on products, orders and customers. Fill them in on each record, then read them from themes (
-          <code>product.custom_fields.key</code>), the APIs, webhooks and apps.
+          Extra fields on products, orders and customers. Fill them in on each record, then read them from themes
+          (product.custom_fields.key), the APIs, webhooks and apps.
         </CardDescription>
         <CardAction>
           <NewFieldButton />

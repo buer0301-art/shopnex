@@ -1,5 +1,5 @@
 #!/bin/bash
-# Container entrypoint: migrate, then run the admin app, the storefront and Caddy side by side.
+# Container entrypoint: migrate, then run both consoles, the storefront and Caddy side by side.
 # If any of them exits the container exits, so the platform restarts it.
 set -e
 
@@ -26,7 +26,7 @@ legacy="${DATA_DIR:-/data}/better-auth-secret"
 if [ -z "$BETTER_AUTH_SECRET" ] && [ -s "$legacy" ]; then export BETTER_AUTH_SECRET="$(cat "$legacy")"; fi
 : "${DATABASE_URL:?set DATABASE_URL}"
 
-export PUBLIC_PORT="${PORT:-3000}" ADMIN_PORT=3001 STOREFRONT_PORT=4321
+export PUBLIC_PORT="${PORT:-3000}" ADMIN_PORT=3001 PLATFORM_PORT=3002 STOREFRONT_PORT=4321
 
 # DOMAIN turns on Caddy's automatic HTTPS (ports 80 and 443 must reach this container). Certificates
 # are kept on the /data volume so restarts don't request new ones.
@@ -47,16 +47,36 @@ if [ -n "$DOMAIN" ] && [ "$TENANCY_MODE" = "multi" ] && [ -n "$ROOT_DOMAIN" ]; t
   export SITE_ADDRESS="$DOMAIN, *.$root"
 fi
 
+# The public platform hostname is separate from the tenant admin. An upstream HTTPS
+# terminator can route both hosts to the same HTTP listener when DOMAIN is empty.
+platform_host="${PLATFORM_HOST:-${PLATFORM_URL#*://}}"
+platform_host="${platform_host#*://}"
+platform_host="${platform_host%%[:/]*}"
+if [ -n "$platform_host" ]; then
+  if [[ ! "$platform_host" =~ ^[a-zA-Z0-9.-]+$ ]]; then echo 'Invalid PLATFORM_HOST' >&2; exit 1; fi
+  export PLATFORM_HOST="$platform_host" PLATFORM_URL="${PLATFORM_URL:-https://$platform_host}"
+  export PLATFORM_CADDYFILE=Caddyfile.platform
+  if [ -n "$DOMAIN" ]; then export SITE_ADDRESS="$SITE_ADDRESS, $platform_host"; fi
+fi
+if [ -n "$DOMAIN" ] && [ "$TENANCY_MODE" = multi ]; then
+  export CUSTOM_DOMAINS_CADDYFILE=Caddyfile.custom
+fi
+export AUTH_COOKIE_DOMAIN="${AUTH_COOKIE_DOMAIN:-}" PLATFORM_PUBLIC_INGRESS="${PLATFORM_PUBLIC_INGRESS:-}"
+
 # The admin is served on one host only; /admin on any other host (a shop's <slug>.ROOT_DOMAIN, a mistyped subdomain)
 # redirects there. ADMIN_HOST sets it explicitly and works behind a proxy or CDN that terminates TLS (Cloudflare,
 # Traefik) without DOMAIN, which would turn on Caddy's own HTTPS. In multi mode with ROOT_DOMAIN it defaults to
 # DOMAIN, else to the host of APP_URL. Single-shop installs keep /admin on every host unless ADMIN_HOST is set.
 admin_host="$ADMIN_HOST"
-if [ -z "$admin_host" ] && [ "$TENANCY_MODE" = "multi" ] && [ -n "$ROOT_DOMAIN" ]; then
+if [ -z "$admin_host" ] && [ "$TENANCY_MODE" = "multi" ]; then
   admin_host="${DOMAIN:-${APP_URL#*://}}"
 fi
 admin_host="${admin_host#*://}"
 admin_host="${admin_host%%[:/]*}"
+if [ -n "$platform_host" ] && [ "$platform_host" = "$admin_host" ]; then
+  echo 'PLATFORM_HOST and ADMIN_HOST must be different hosts on the public listener' >&2
+  exit 1
+fi
 if [ -n "$admin_host" ]; then
   export ADMIN_HOST="$admin_host" SHOP_HOSTS_CADDYFILE=Caddyfile.shops
 fi
@@ -86,7 +106,7 @@ pnpm db:migrate
 # logs. `disown` keeps this helper out of `wait -n` below: it exits on purpose, and that must not stop the container.
 announce_ready() {
   node -e '
-    const urls = [`http://127.0.0.1:${process.env.ADMIN_PORT}/admin/login`, `http://127.0.0.1:${process.env.STOREFRONT_PORT}/`];
+    const urls = [`http://127.0.0.1:${process.env.PLATFORM_PORT}/login`, `http://127.0.0.1:${process.env.ADMIN_PORT}/admin/login`, `http://127.0.0.1:${process.env.STOREFRONT_PORT}/`];
     const up = (url) => fetch(url, { redirect: "manual" }).then((res) => res.status < 500, () => false);
     (async () => {
       for (let i = 0; i < 180; i++) {
@@ -103,15 +123,17 @@ announce_ready() {
   printf '  %s✔ ShopNex is ready%s\n\n' "${g}${b}" "$r"
   printf '  %sShop %s  %s%s%s\n' "$b" "$r" "$c" "$url" "$r"
   printf '  %sAdmin%s  %s%s/admin%s  %s(first run opens the setup wizard)%s\n' "$b" "$r" "$c" "$url" "$r" "$d" "$r"
+  if [ -n "$PLATFORM_URL" ]; then printf '  %sPlatform%s  %s%s%s\n' "$b" "$r" "$c" "$PLATFORM_URL" "$r"; fi
   printf '\n  %sCreate the owner account right away: anyone who reaches a fresh install can claim it.%s\n' "$d" "$r"
   printf '%s\n\n' "${d}────────────────────────────────────────────────────────────${r}"
 }
 announce_ready &
 disown
 
-(cd apps/admin-ui && PORT=$ADMIN_PORT node server.mjs) &
+(cd apps/admin-ui && HOST=127.0.0.1 PORT=$ADMIN_PORT node server.mjs) &
+(cd apps/platform-ui && HOST=127.0.0.1 PORT=$PLATFORM_PORT node server.mjs) &
 (cd templates/storefront && HOST=127.0.0.1 PORT=$STOREFRONT_PORT \
-  SHOPNEX_URL="http://localhost:$ADMIN_PORT" SHOPNEX_PUBLIC_URL="$APP_URL" node dist/server/entry.mjs) &
+  SHOPNEX_URL="http://127.0.0.1:$ADMIN_PORT" SHOPNEX_PUBLIC_URL="$APP_URL" node dist/server/entry.mjs) &
 caddy run --config deploy/Caddyfile --adapter caddyfile &
 
 wait -n

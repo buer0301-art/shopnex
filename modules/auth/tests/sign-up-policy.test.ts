@@ -1,5 +1,4 @@
-// Who may create an account when sign-up is by invitation (the default): a pending, unexpired invitation for that address, or
-// server code that says so (setup, scripts). Open sign-up is another process's configuration: see open-signup-limits.test.ts.
+// Public registration is closed even for accounts with legacy invitations.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import { shops, user } from '@shopnex/core/schema'
@@ -22,7 +21,7 @@ const SHOP = 'default'
 let invitations = 0
 const INVITER = 'sign-up-policy-inviter'
 const forbidden = (e: unknown) =>
-  e instanceof APIError && e.status === 'FORBIDDEN' && /by invitation only/.test(e.message)
+  e instanceof APIError && e.status === 'FORBIDDEN' && /Sign-up is disabled/.test(e.message)
 
 const invite = (patch: Partial<typeof shopInvitations.$inferInsert> = {}) =>
   db.insert(shopInvitations).values({
@@ -46,45 +45,39 @@ after(() => {
   setImmediate(() => process.exit())
 })
 
-describe('assertSignUpAllowed, by invitation', () => {
-  test('refuses an address nobody invited', async () => {
-    await assert.rejects(assertSignUpAllowed('stranger@example.com'), forbidden)
+describe('assertSignUpAllowed, closed registration', () => {
+  test('refuses untrusted sign-up', () => {
+    assert.throws(assertSignUpAllowed, forbidden)
   })
 
-  test('lets in an address with a pending invitation, whatever the case', async () => {
+  test('a pending invitation cannot override closed registration', async () => {
     await invite({ email: 'Invited@Example.com' })
-    await assertSignUpAllowed('invited@example.com')
-    await assertSignUpAllowed('INVITED@EXAMPLE.COM')
+    assert.throws(assertSignUpAllowed, forbidden)
   })
 
   test('an invitation that expired, was accepted or was cancelled is no invitation', async () => {
     await invite({ expiresAt: new Date(Date.now() - 1000) })
-    await assert.rejects(assertSignUpAllowed('invited@example.com'), forbidden)
+    assert.throws(assertSignUpAllowed, forbidden)
     await db.delete(shopInvitations).where(eq(shopInvitations.organizationId, SHOP))
     for (const status of ['accepted', 'canceled', 'rejected']) {
       await invite({ status })
-      await assert.rejects(assertSignUpAllowed('invited@example.com'), forbidden, status)
+      assert.throws(assertSignUpAllowed, forbidden, status)
       await db.delete(shopInvitations).where(eq(shopInvitations.organizationId, SHOP))
     }
   })
 
-  test('an invitation is for that address only', async () => {
-    await invite()
-    await assert.rejects(assertSignUpAllowed('someone-else@example.com'), forbidden)
-  })
-
   test('withSignUpAllowed lets any address in, only inside it', async () => {
-    await withSignUpAllowed(() => assertSignUpAllowed('anyone@example.com'))
+    withSignUpAllowed(assertSignUpAllowed)
     await withSignUpAllowed(async () => {
       await Promise.resolve()
-      await assertSignUpAllowed('anyone@example.com')
+      assertSignUpAllowed()
     })
-    await assert.rejects(assertSignUpAllowed('anyone@example.com'), forbidden)
+    assert.throws(assertSignUpAllowed, forbidden)
   })
 })
 
-describe('createShopForNewAccount, by invitation', () => {
-  test('makes no shop: an invited person joins the shop that invited them', async () => {
+describe('createShopForNewAccount, closed registration', () => {
+  test('does not create a personal shop', async () => {
     const before = await db.select().from(shops)
     await createShopForNewAccount({ id: INVITER, email: 'invited@example.com' })
     assert.equal((await db.select().from(shops)).length, before.length)
@@ -92,37 +85,29 @@ describe('createShopForNewAccount, by invitation', () => {
 })
 
 describe('assertSignUpMatchesIntent, what the page was doing', () => {
-  const { assertSignUpMatchesIntent, NO_ACCOUNT_MESSAGE, INVITATION_OTHER_ADDRESS_MESSAGE } = signUpPolicy
+  const { assertSignUpMatchesIntent, NO_ACCOUNT_MESSAGE } = signUpPolicy
   const refused = (message: string) => (e: unknown) =>
     e instanceof APIError && e.status === 'FORBIDDEN' && e.message === message
 
-  test('login never creates an account', async () => {
-    await assert.rejects(
-      assertSignUpMatchesIntent('invited@example.com', { kind: 'login' }),
+  test('login never creates an account', () => {
+    assert.throws(
+      () => assertSignUpMatchesIntent({ kind: 'login' }),
       refused(NO_ACCOUNT_MESSAGE),
     )
   })
 
-  test('sign-up and no intent at all leave the decision to the sign-up policy', async () => {
-    await assertSignUpMatchesIntent('anyone@example.com', { kind: 'signup' })
-    await assertSignUpMatchesIntent('anyone@example.com', {})
+  test('sign-up and no intent at all leave the decision to the sign-up policy', () => {
+    assertSignUpMatchesIntent({ kind: 'signup' })
+    assertSignUpMatchesIntent({})
   })
 
-  test('an invitation page only creates the account the invitation was sent to, whatever the case', async () => {
-    await invite({ id: 'inv-for-match', email: 'Invited@Example.com' })
-    await assertSignUpMatchesIntent('invited@example.com', { kind: 'invite', invitationId: 'inv-for-match' })
-    await assert.rejects(
-      assertSignUpMatchesIntent('other@example.com', { kind: 'invite', invitationId: 'inv-for-match' }),
-      refused(INVITATION_OTHER_ADDRESS_MESSAGE),
-    )
+  test('old invitation intents are no longer recognized', async () => {
+    const { isSignInIntent } = await import('../src/intent')
+    assert.equal(isSignInIntent('invite'), false)
+    assert.equal(isSignInIntent('signup'), true)
   })
 
-  test('an invitation that is gone is left to the sign-up policy, which refuses a stranger', async () => {
-    await assertSignUpMatchesIntent('other@example.com', { kind: 'invite', invitationId: 'no-such-invitation' })
-    await assert.rejects(assertSignUpAllowed('other@example.com'), forbidden)
-  })
-
-  test('server code that opts in (setup, scripts) is never held to a page intent', async () => {
-    await withSignUpAllowed(() => assertSignUpMatchesIntent('anyone@example.com', { kind: 'login' }))
+  test('server code that opts in (setup, scripts) is never held to a page intent', () => {
+    withSignUpAllowed(() => assertSignUpMatchesIntent({ kind: 'login' }))
   })
 })

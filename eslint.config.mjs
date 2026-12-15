@@ -82,6 +82,7 @@ export default defineConfig(
     '**/dist/',
     '**/out/',
     '**/.source/',
+    'apps/docs/.samples/',
     '**/build/',
     '**/coverage/',
     '**/playwright-report/',
@@ -165,7 +166,7 @@ export default defineConfig(
 
   {
     files: ['apps/*/**/*.{ts,tsx,js,jsx,mjs,astro}'],
-    ignores: ['apps/admin-ui/**', 'apps/docs/**'],
+    ignores: ['apps/admin-ui/**', 'apps/platform-ui/**', 'apps/docs/**'],
     rules: {
       'no-restricted-imports': [
         'error',

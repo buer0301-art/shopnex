@@ -17,4 +17,4 @@ Register these callback URLs (replace the origin with your `APP_URL`):
 - **Google** (Google Cloud Console → Credentials → OAuth client, "Web application"): `http://localhost:3000/api/auth/callback/google`
 - **GitHub** (Settings → Developer settings → OAuth Apps): `http://localhost:3000/api/auth/callback/github`
 
-Accounts are invitation-only, so OAuth sign-in also needs a pending invitation unless it is the first account created by the setup wizard.
+By default, administrators provision accounts directly. OAuth can create accounts only when public sign-up is enabled in multi-shop mode.

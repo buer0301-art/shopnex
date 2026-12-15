@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -8,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldGroup } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { countryName, countryOptions } from '@/lib/countries'
+import { countryOptionsIn } from '@/lib/countries'
 import { orpc, type Outputs } from '@/lib/orpc'
 
 type Shop = Outputs['admin']['shop']['get']
@@ -17,14 +18,16 @@ const countriesInput = shopInput.pick({ shipToCountries: true })
 const toCountries = (shop: Shop) => ({ shipToCountries: shop.shipToCountries })
 
 export function ShipToCountriesCard() {
+  const { t } = useAdminLocale()
   const shop = useQuery(orpc.admin.shop.get.queryOptions())
   return (
     <Card>
       <CardHeader>
         <CardTitle>Ship-to countries</CardTitle>
         <CardDescription>
-          The countries you sell to. With two or more, a theme can show a country picker (switch it on in the theme
-          editor). Prices stay in {shop.data?.currency ?? 'your shop currency'}.
+          {t('The countries you sell to. With two or more, a theme can show a country picker (switch it on in the theme editor). Prices stay in {currency}.', {
+            currency: shop.data?.currency ?? t('your shop currency'),
+          })}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -41,6 +44,8 @@ export function ShipToCountriesCard() {
 }
 
 function ShipToCountriesForm({ shop }: { shop: Shop }) {
+  const { locale, t } = useAdminLocale()
+  const countryOptions = countryOptionsIn(locale)
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const form = useZodForm(countriesInput, { defaultValues: toCountries(shop) })
@@ -57,14 +62,14 @@ function ShipToCountriesForm({ shop }: { shop: Shop }) {
       const saved = await update.mutateAsync(values)
       queryClient.setQueryData(orpc.admin.shop.get.queryKey(), saved)
       form.reset(toCountries(saved))
-      toast.success('Ship-to countries saved')
+      toast.success(t('Ship-to countries saved'))
     } catch (error) {
       setServerError(form, error)
     }
   })
 
   const query = search.trim().toLowerCase()
-  const shown = query ? countryOptions.filter((c) => c.label.toLowerCase().includes(query)) : countryOptions
+  const shown = query ? countryOptions.filter((c) => c.label.toLowerCase().includes(query) || c.value.toLowerCase().includes(query)) : countryOptions
   const { isSubmitting, isDirty } = form.formState
 
   return (
@@ -72,10 +77,10 @@ function ShipToCountriesForm({ shop }: { shop: Shop }) {
       <FieldGroup>
         <p className="text-sm text-muted-foreground">
           {selected.length === 0
-            ? 'None chosen: one market, visitors get no choice.'
+            ? t('None chosen: one market, visitors get no choice.')
             : selected.length === 1
-              ? `${countryName(selected[0]!)} only: visitors get no choice.`
-              : `${selected.length} countries: visitors can choose where they ship to.`}
+              ? t('{country} only: visitors get no choice.', { country: countryOptions.find((country) => country.value === selected[0])?.label ?? selected[0]! })
+              : t('{count} countries: visitors can choose where they ship to.', { count: selected.length })}
         </p>
         <Input
           type="search"
@@ -97,7 +102,7 @@ function ShipToCountriesForm({ shop }: { shop: Shop }) {
               </label>
             </li>
           ))}
-          {shown.length === 0 && <li className="px-1 text-muted-foreground">No country matches.</li>}
+          {shown.length === 0 && <li className="px-1 text-muted-foreground">{t('No country matches.')}</li>}
         </ul>
         <FormError form={form} />
         {isDirty && (

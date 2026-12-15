@@ -2,10 +2,10 @@
 // Only verified domains resolve to the shop (see getShopByDomain).
 import { randomUUID } from 'node:crypto'
 import { Resolver, resolveTxt } from 'node:dns/promises'
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { shops, tenants } from '@shopnex/core/schema'
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm'
 import { db } from '@shopnex/db'
-import { ROOT_DOMAIN } from './config'
-import { isUnderRoot } from './subdomains'
+import { isPlatformHost } from './platform-domains'
 
 export { DomainError, type DomainErrorCode } from './tenancy.errors'
 import { DomainError } from './tenancy.errors'
@@ -52,8 +52,8 @@ export async function listDomains(shopId: string) {
 
 export async function addDomain(shopId: string, input: string) {
   const domain = normalizeDomain(input)
-  if (ROOT_DOMAIN && isUnderRoot(domain, ROOT_DOMAIN)) {
-    throw new DomainError('INVALID_DOMAIN', `Addresses under ${ROOT_DOMAIN.host} are assigned to shops automatically`)
+  if (await isPlatformHost(domain)) {
+    throw new DomainError('INVALID_DOMAIN', 'Addresses under a platform domain are assigned to shops automatically')
   }
   if (domain === appHost()) throw new DomainError('DOMAIN_TAKEN', 'This is the address of the admin itself')
 
@@ -124,4 +124,34 @@ export async function verifyDomain(shopId: string, id: string) {
     .where(and(eq(shopDomains.id, row.id), isNull(shopDomains.verifiedAt)))
     .returning()
   return { domain: updated ?? { ...row, verifiedAt: new Date() }, verified: true }
+}
+
+export async function makePrimary(shopId: string, id: string) {
+  return db.transaction(async (tx) => {
+    await tx.select({ id: shops.id }).from(shops).where(eq(shops.id, shopId)).for('update')
+    const match = and(eq(shopDomains.shopId, shopId), eq(shopDomains.id, id))
+    const [domain] = await tx.select().from(shopDomains).where(match).for('update')
+    if (!domain) throw new DomainError('DOMAIN_NOT_FOUND', 'Domain not found')
+    if (!domain.verifiedAt || await isPlatformHost(domain.domain, tx))
+      throw new DomainError('INVALID_DOMAIN', 'Select a verified custom domain')
+    await tx.update(shopDomains).set({ isPrimary: false }).where(and(eq(shopDomains.shopId, shopId), eq(shopDomains.isPrimary, true)))
+    const [updated] = await tx.update(shopDomains).set({ isPrimary: true }).where(match).returning()
+    return updated!
+  })
+}
+
+export async function canIssueCertificate(host: string) {
+  const domain = host.toLowerCase()
+  if (!domain || domain.length > 253 || !domain.split('.').every((label) => LABEL.test(label))) return false
+  const [match] = await db.select({ id: shops.id }).from(shopDomains)
+    .innerJoin(shops, eq(shops.id, shopDomains.shopId))
+    .innerJoin(tenants, eq(tenants.id, shops.tenantId))
+    .where(and(eq(shopDomains.domain, domain), isNotNull(shopDomains.verifiedAt), eq(shops.status, 'active'), eq(tenants.status, 'active')))
+  return Boolean(match) && !(await isPlatformHost(domain))
+}
+
+export async function primaryDomain(shopId: string) {
+  const [row] = await db.select({ domain: shopDomains.domain }).from(shopDomains)
+    .where(and(eq(shopDomains.shopId, shopId), eq(shopDomains.isPrimary, true), isNotNull(shopDomains.verifiedAt)))
+  return row && !(await isPlatformHost(row.domain)) ? row.domain : null
 }

@@ -55,6 +55,19 @@ export const ThemeSettingField = z.discriminatedUnion('type', [
   }),
   /** A collection handle, picked from the shop's collections */
   z.object({ ...field, type: z.literal('collection'), default: z.string().optional() }),
+  /** A product handle, picked from the shop's products */
+  z.object({ ...field, type: z.literal('product'), default: z.string().optional() }),
+  /** An ordered list of product handles */
+  z.object({
+    ...field,
+    type: z.literal('product_list'),
+    limit: z.number().int().min(1).max(50).optional(),
+    default: z.array(z.string().max(200)).max(50).optional(),
+  }),
+  /** Formatted HTML text edited with the rich text editor (sanitized before rendering) */
+  z.object({ ...field, type: z.literal('richtext'), default: z.string().optional() }),
+  /** A navigation menu handle (Online store → Navigation) */
+  z.object({ ...field, type: z.literal('link_list'), default: z.string().optional() }),
   /**
    * Raw HTML or CSS the theme outputs as is (custom code sections, extra <head> tags, custom CSS).
    * Whoever edits it can run scripts on the storefront: themes should only offer it where that's intended.
@@ -76,6 +89,43 @@ export const ThemeBlockDefinition = z.object({
  */
 export const THEME_STATIC_PAGE = 'static'
 
+/** Built-in section type that renders a mount point for an installed app's storefront widget (App Block) */
+export const APP_BLOCK_SECTION_TYPE = 'app_block'
+
+export const APP_BLOCK_SECTION_DEFINITION: ThemeSectionDefinition = {
+  name: 'App block',
+  settings: [
+    {
+      id: 'app_id',
+      label: 'App handle / ID',
+      type: 'text',
+      placeholder: 'reviews',
+      info: 'Matches the installed app that mounts into this slot.',
+    },
+    {
+      id: 'block_key',
+      label: 'Block key',
+      type: 'text',
+      placeholder: 'product-reviews',
+      info: 'Identifier read by the app script via [data-shopnex-app-block].',
+    },
+    {
+      id: 'heading',
+      label: 'Label',
+      type: 'text',
+      placeholder: 'Customer reviews',
+    },
+    {
+      id: 'config_json',
+      label: 'Block config (JSON)',
+      type: 'textarea',
+      default: '{}',
+      info: 'Optional JSON passed to the app via data-shopnex-app-settings.',
+    },
+  ],
+  blocks: {},
+}
+
 /** The most blocks one section holds, whatever its definition says */
 export const MAX_SECTION_BLOCKS = 50
 
@@ -94,7 +144,13 @@ export const ThemeSectionDefinition = z.object({
 
 // ── document (the merchant's choices, stored by ShopNex) ──────────────────────
 
-export const ThemeSettingValue = z.union([z.string().max(10_000), z.number(), z.boolean(), z.null()])
+export const ThemeSettingValue = z.union([
+  z.string().max(10_000),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.string().max(200)).max(50),
+])
 export const ThemeSettings = z.record(Id, ThemeSettingValue)
 
 export const ThemeBlock = z.object({
@@ -221,11 +277,14 @@ export function parseThemeManifest(json: unknown) {
 export const THEME_SOURCE_PATH = '/shopnex/themes/{id}/source.json'
 export const themeSourcePath = (themeId: string) => THEME_SOURCE_PATH.replace('{id}', encodeURIComponent(themeId))
 
-/** The folders a merchant can edit; files are `{folder}/{name}.liquid` */
-export const THEME_CODE_FOLDERS = ['layout', 'templates', 'sections', 'snippets'] as const
+/** The folders a merchant can edit: Liquid templates, JSON locales, and CSS/JS text assets */
+export const THEME_CODE_FOLDERS = ['layout', 'templates', 'sections', 'snippets', 'locales', 'assets'] as const
 export const ThemeFilePath = z
   .string()
-  .regex(/^(layout|templates|sections|snippets)\/[a-z0-9][a-z0-9_-]{0,63}\.liquid$/, 'Like snippets/my-snippet.liquid')
+  .regex(
+    /^(?:(?:layout|templates|sections|snippets)\/[a-z0-9][a-z0-9_-]{0,63}\.liquid|locales\/[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*(?:\.default)?\.json|assets\/[a-z0-9][a-z0-9._-]{0,63}\.(?:css|js))$/,
+    'Like snippets/my-snippet.liquid, locales/zh.json, or assets/custom.css',
+  )
 /** Large enough for any template; a theme with more is doing something else */
 export const MAX_THEME_FILE_BYTES = 256 * 1024
 export const MAX_THEME_FILES = 200
@@ -263,6 +322,12 @@ function valid(f: ThemeSettingField, v: unknown): boolean {
       return f.options.some((o) => o.value === v)
     case 'color':
       return typeof v === 'string' && HexColor.safeParse(v).success
+    case 'product_list':
+      return (
+        Array.isArray(v) &&
+        v.every((item) => typeof item === 'string') &&
+        (f.limit === undefined || v.length <= f.limit)
+      )
     default:
       return typeof v === 'string'
   }
@@ -270,7 +335,15 @@ function valid(f: ThemeSettingField, v: unknown): boolean {
 
 const fallback = (f: ThemeSettingField): ThemeSettingValue =>
   f.default ??
-  (f.type === 'checkbox' ? false : f.type === 'range' ? f.min : f.type === 'select' ? f.options[0]!.value : '')
+  (f.type === 'checkbox'
+    ? false
+    : f.type === 'range'
+      ? f.min
+      : f.type === 'select'
+        ? f.options[0]!.value
+        : f.type === 'product_list'
+          ? []
+          : '')
 
 /** Every field's value: the stored one when valid for the field, else its default. Unknown keys are dropped. */
 export function resolveSettings(fields: readonly ThemeSettingField[], values: ThemeSettings = {}): ThemeSettings {

@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from 'cn'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 function Card({ className, size = 'default', ...props }: React.ComponentProps<'div'> & { size?: 'default' | 'sm' }) {
   return (
@@ -28,7 +29,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
+function CardTitle({ className, children, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="card-title"
@@ -37,12 +38,18 @@ function CardTitle({ className, ...props }: React.ComponentProps<'div'>) {
         className,
       )}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </div>
   )
 }
 
-function CardDescription({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="card-description" className={cn('text-sm text-muted-foreground', className)} {...props} />
+function CardDescription({ className, children, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div data-slot="card-description" className={cn('text-sm text-muted-foreground', className)} {...props}>
+      <LocalizedContent>{children}</LocalizedContent>
+    </div>
+  )
 }
 
 function CardAction({ className, ...props }: React.ComponentProps<'div'>) {

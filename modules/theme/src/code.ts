@@ -35,3 +35,21 @@ export function checkLiquid(source: string): LiquidProblem | null {
     return { message: message.split('\n')[0] ?? message, line: line ? Number(line) : null }
   }
 }
+
+/** Validates any editable theme file by extension (.liquid, .json, .css, .js) */
+export function checkThemeFile(path: string, source: string): LiquidProblem | null {
+  if (path.endsWith('.liquid')) return checkLiquid(source)
+  if (path.endsWith('.json')) {
+    try {
+      const parsed: unknown = JSON.parse(source)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { message: 'Locale file must be a JSON object', line: 1 }
+      }
+      return null
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return { message, line: null }
+    }
+  }
+  return null
+}

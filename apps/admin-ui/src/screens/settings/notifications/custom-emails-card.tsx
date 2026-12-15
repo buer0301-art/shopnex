@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Settings → Notifications → Your own emails: emails the shop writes for automations to send. They are edited like the built-in
 // ones (same editor, layout, preview and test send) and picked by name in an automation.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,17 +23,15 @@ import { formatDateTime } from '@/lib/format'
 import { orpc } from '@/lib/orpc'
 
 export function CustomEmailsCard() {
+  const { t, locale } = useAdminLocale()
   const { data, error } = useQuery(orpc.admin.emailTemplates.list.queryOptions())
   return (
     <Card>
       <CardHeader>
         <CardTitle>Your own emails</CardTitle>
         <CardDescription>
-          Emails you write yourself, for{' '}
-          <Link to="/admin/automations" className="underline">
-            automations
-          </Link>{' '}
-          to send. They use the same layout as the notifications above.
+          {t('Custom emails use the same layout as the notifications above.')}{' '}
+          <Link to="/admin/automations" className="underline">{t('Use them in automations')}</Link>
         </CardDescription>
         <CardAction>
           <NewEmailDialog />
@@ -42,22 +41,22 @@ export function CustomEmailsCard() {
         {data ? (
           data.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              None yet. Add one, then pick it in an automation&apos;s “Send an email” step.
+              {t("None yet. Add one, then pick it in an automation's “Send an email” step.")}
             </p>
           ) : (
             <ul className="divide-y">
-              {data.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              {data.map((template) => (
+                <li key={template.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{t.name}</div>
+                    <div className="truncate font-medium">{template.name}</div>
                     <p className="truncate text-sm text-muted-foreground">
-                      {t.subject} · <span className="tabular-nums">edited {formatDateTime(t.updatedAt)}</span>
+                      {template.subject} · <span className="tabular-nums">{t('Edited {date}', { date: formatDateTime(template.updatedAt, locale) })}</span>
                     </p>
                   </div>
                   <Button
                     variant="outline"
                     size="sm"
-                    render={<Link to="/admin/settings/notifications/custom/$id" params={{ id: t.id }} />}
+                    render={<Link to="/admin/settings/notifications/custom/$id" params={{ id: template.id }} />}
                   >
                     Edit
                   </Button>

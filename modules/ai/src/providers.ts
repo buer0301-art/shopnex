@@ -7,7 +7,7 @@ import { AI_CAPABILITIES, type AiCapability } from '@shopnex/marketplace-sdk/ai'
 import * as builtin from './builtin'
 import { AiError } from './ai.errors'
 import { aiProviders } from './ai.schema'
-import { appInstallations } from '@shopnex/apps/schema'
+import { appInstallations, availableInShop } from '@shopnex/apps/schema'
 import { apps } from '@shopnex/core/schema'
 
 /** The provider id of built-in AI (apps go by their app id) */
@@ -32,7 +32,7 @@ const origin = (url: string) => {
  * so an app can't point ShopNex at someone else's server.
  */
 export async function configure(shopId: string, appId: string, input: ConfigureInput, conn: Conn) {
-  const [app] = await conn.select().from(apps).where(eq(apps.id, appId))
+  const [app] = await conn.select().from(apps).where(and(eq(apps.id, appId), availableInShop(shopId)))
   if (!app) throw new AiError('NOT_AN_AI_APP', 'Only an installed app can provide AI capabilities')
   const appOrigin = origin(app.appUrl)
   const entries = Object.entries(input.capabilities).filter((e): e is [AiCapability, string] => Boolean(e[1]))
@@ -68,7 +68,7 @@ export async function providers(shopId: string, capabilities: readonly string[] 
       app: { id: apps.id, name: apps.name, iconUrl: apps.iconUrl },
     })
     .from(aiProviders)
-    .innerJoin(apps, eq(apps.id, aiProviders.appId))
+    .innerJoin(apps, and(eq(apps.id, aiProviders.appId), availableInShop(shopId)))
     .innerJoin(
       appInstallations,
       and(

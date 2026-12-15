@@ -1,5 +1,6 @@
 {
   "title": "Checkout",
+  "unavailable": "This shop is temporarily closed. Please check back later.",
   "gone": "This checkout is no longer available.",
   "backTo": "Back to {{ shop }}",
   "cartEmpty": "Your cart is empty.",
@@ -83,7 +84,8 @@
     "apply": "Apply",
     "applying": "Applying…",
     "remove": "Remove",
-    "gone": "This code no longer applies to your order. Remove it to continue.",
+    "unavailable": "This shop is temporarily closed. Please check back later.",
+  "gone": "This code no longer applies to your order. Remove it to continue.",
     "balance": "{{ amount }} balance",
     "unusable": "nothing in this order can use it",
     "empty": "Enter a discount or gift card code",

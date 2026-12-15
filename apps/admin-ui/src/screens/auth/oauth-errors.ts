@@ -8,10 +8,10 @@ const MESSAGES: Record<string, string> = {
   // verified, so anyone could have registered it
   account_not_linked:
     'An account with this email already exists. Sign in the way you created it, for example with your email and password.',
-  // Our sign-up rules refused the new account (invitation only, or too many sign-ups right now)
+  // Open sign-up is disabled or the sign-up rate limit was reached.
   unable_to_create_user:
-    'We couldn’t create your account. Sign-up may be by invitation only (ask a shop owner to invite you) or limited for now: try again later.',
-  signup_disabled: 'No account for that address yet. Sign up first, or ask a shop owner to invite you.',
+    'We couldn’t create your account. Sign-up may be disabled or limited for now: try again later.',
+  signup_disabled: 'No account for that address yet. Sign up first, or contact your administrator.',
   access_denied: 'Sign-in was cancelled.',
   email_not_found: 'That account has no email address we can use. Add a verified email at the provider and try again.',
   state_mismatch: EXPIRED,

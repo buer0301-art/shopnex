@@ -62,8 +62,8 @@ export function StorefrontKeysCard() {
       <CardHeader>
         <CardTitle>Storefront keys</CardTitle>
         <CardDescription>
-          Publishable keys connect an external storefront (e.g. a template from <code>templates/</code>) to this shop.
-          They are safe to use in browser code.
+          Publishable keys connect an external storefront (e.g. a template from templates/) to this shop. They are
+          safe to use in browser code.
         </CardDescription>
         <CardAction>
           <NewKeyButton />

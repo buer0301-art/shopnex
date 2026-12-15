@@ -27,6 +27,7 @@ import {
   type Template,
 } from 'liquidjs'
 import { formatMoney, moneyAmount } from '@shopnex/storefront-sdk/money'
+import { APP_BLOCK_SECTION_TYPE } from '@shopnex/storefront-sdk/theme'
 import { THEME_SECTION_ATTRIBUTE } from '@shopnex/storefront-sdk/theme-preview'
 import { ImageDrop, MoneyDrop, SafeHtml } from './drops'
 import { translateKey } from './locales'
@@ -317,6 +318,28 @@ function* writeSection(
   emitter: Emitter,
   section: SectionObject,
 ): Generator<unknown, void, unknown> {
+  if (section.type === APP_BLOCK_SECTION_TYPE) {
+    const appId = text(section.settings.app_id).trim()
+    const blockKey = text(section.settings.block_key).trim()
+    const heading = text(section.settings.heading).trim()
+    const config = text(section.settings.config_json).trim() || '{}'
+    const designMode = Boolean((ctx.globals as { request?: { design_mode?: boolean } }).request?.design_mode)
+    emitter.write(
+      `<div ${THEME_SECTION_ATTRIBUTE}="${escapeHtml(section.id)}" ` +
+        `data-shopnex-app-block="${escapeHtml(blockKey)}" ` +
+        `data-shopnex-app-id="${escapeHtml(appId)}" ` +
+        `data-shopnex-app-settings="${escapeHtml(config)}">`,
+    )
+    if (designMode) {
+      const label = heading || [appId, blockKey].filter(Boolean).join(' · ') || 'App block'
+      emitter.write(
+        `<div style="margin:1rem auto;max-width:72rem;border:1px dashed #94a3b8;border-radius:8px;padding:1.25rem;text-align:center;font:13px/1.5 system-ui,sans-serif;color:#475569;background:#f8fafc">` +
+          `App block: <strong>${escapeHtml(label)}</strong></div>`,
+      )
+    }
+    emitter.write('</div>')
+    return
+  }
   const templates = (yield liquid.parseFile(`sections/${section.type}`)) as Template[]
   emitter.write(`<div ${THEME_SECTION_ATTRIBUTE}="${escapeHtml(section.id)}">`)
   yield liquid.renderer.renderTemplates(templates, ctx.spawn({ section }), emitter)

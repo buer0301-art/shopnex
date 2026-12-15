@@ -28,8 +28,23 @@ test('--help and --version', () => {
   assert.match(run('--version').stdout, /^\d+\.\d+\.\d+/)
 })
 
-test('without a connection it says what failed (exit 1)', () => {
-  const result = run(join(tmpdir(), 'create-shopnex-none'))
+test('without a connection it says what failed (exit 1)', async () => {
+  const listeners = [createServer(), createServer()]
+  const [adminPort, storefrontPort] = await Promise.all(
+    listeners.map(async (listener) => {
+      await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
+      return (listener.address() as AddressInfo).port
+    }),
+  )
+  await Promise.all(listeners.map((listener) => new Promise<void>((resolve) => listener.close(() => resolve()))))
+  const result = run(
+    join(mkdtempSync(join(tmpdir(), 'create-shopnex-offline-')), 'shop'),
+    '--port',
+    String(adminPort),
+    '--storefront-port',
+    String(storefrontPort),
+    '--no-apps',
+  )
   assert.equal(result.status, 1)
   assert.match(result.stderr, /Could not download/)
 })
@@ -62,8 +77,9 @@ test('a taken port is refused before anything is downloaded (exit 2)', async () 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   try {
-    // spawnSync would block this process, which is the one that has to accept the probe: run it asynchronously
-    const child = spawn(process.execPath, ['--import', 'tsx', main, 'my-shop', '--port', String(port), '--no-open'], {
+    // Keep the CLI's preflight files outside the package directory.
+    const shopDir = join(mkdtempSync(join(tmpdir(), 'create-shopnex-taken-port-')), 'shop')
+    const child = spawn(process.execPath, ['--import', 'tsx', main, shopDir, '--port', String(port), '--no-open'], {
       cwd: packageDir,
       env: isolated(),
     })

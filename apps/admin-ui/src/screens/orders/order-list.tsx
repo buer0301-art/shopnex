@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { Link } from '@tanstack/react-router'
 import { PlusIcon, ShoppingCartIcon } from 'lucide-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -20,11 +21,11 @@ type Order = Outputs['admin']['orders']['list']['items'][number]
 
 const col = columnHelper<Order>()
 // The channel column only appears once the shop has more than one
-const columnsFor = (channels: { id: string; name: string }[] | undefined) => [
+const columnsFor = (channels: { id: string; name: string }[] | undefined, locale: string) => [
   col.accessor('orderNumber', { header: 'Order', cell: (c) => orderName(c.getValue()) }),
   col.accessor('createdAt', {
     header: 'Date',
-    cell: (c) => formatDate(c.getValue()),
+    cell: (c) => formatDate(c.getValue(), locale),
     meta: { className: 'tabular-nums' },
   }),
   col.accessor('email', {
@@ -80,9 +81,10 @@ const VIEWS: { key: string; label: string; filters: ListFilters; empty: string }
 ]
 
 export function OrderList() {
+  const { t, locale } = useAdminLocale()
   const { page, pageSize, search, range, setPage, setSearch, filter, setFilter } = useListParams()
   const channels = useQuery(orpc.admin.channels.list.queryOptions())
-  const columns = useMemo(() => columnsFor(channels.data), [channels.data])
+  const columns = useMemo(() => columnsFor(channels.data, locale), [channels.data, locale])
   const view = VIEWS.find((v) => v.key === filter('view')) ?? VIEWS[0]!
   const { data, error, isPending } = useQuery({
     ...orpc.admin.orders.list.queryOptions({ input: { ...range, ...view.filters, search: search || undefined } }),
@@ -104,7 +106,7 @@ export function OrderList() {
           </div>
         }
       />
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Order views">
+      <div className="flex flex-wrap gap-1" role="group" aria-label={t('Order views')}>
         {VIEWS.map((v) => (
           <Button
             key={v.key || 'all'}
@@ -126,7 +128,7 @@ export function OrderList() {
         rowLink={(o) => ({ to: '/admin/orders/$id', params: { id: o.id } })}
         isPending={isPending}
         error={error}
-        empty={search ? `No orders match “${search}”.` : view.empty}
+        empty={search ? t('No orders match “{search}”.', { search }) : view.empty}
         blank={
           search || view.key ? undefined : (
             <EmptyState icon={ShoppingCartIcon} title="Your orders will show up here">

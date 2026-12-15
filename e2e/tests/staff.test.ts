@@ -1,11 +1,10 @@
-// Shop staff end to end: invitations, role changes and removal through the admin API, and who may do what
-// (owner > admin > member; nobody edits themselves; owners are untouchable; super admins manage any shop).
+// Tenant administrators grant shop access directly.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { eq } from 'drizzle-orm'
 import { db } from '@shopnex/db'
 import { Fixtures, PASSWORD, SHOP, authCall, call, closeDb, ok, requireApp } from '../lib'
-import { shopInvitations, shopMembers } from '@shopnex/tenancy/schema'
+import { shopMembers, tenantMembers } from '@shopnex/tenancy/schema'
 
 const fx = new Fixtures()
 
@@ -13,18 +12,18 @@ type Account = Awaited<ReturnType<Fixtures['account']>>
 let owner: Account
 let admin: Account
 let member: Account
-let superadmin: Account
+let outsider: Account
 let otherShop: string
 
 before(async () => {
   await requireApp()
   await fx.init()
   otherShop = (await fx.shop()).id
-  ;[owner, admin, member, superadmin] = await Promise.all([
+  ;[owner, admin, member, outsider] = await Promise.all([
     fx.account('owner'),
     fx.account('admin'),
     fx.account('member'),
-    fx.account('superadmin'),
+    fx.account('outsider'),
   ])
 })
 
@@ -34,217 +33,100 @@ after(async () => {
 })
 
 const list = async (as: Account = owner) => ok(await call('GET', '/admin/staff', undefined, as.headers))
-const invite = (as: Account, email: string, role: string) =>
-  call('POST', '/admin/staff/invitations', { email, role }, as.headers)
-const setRole = (as: Account, memberId: string, role: string) =>
-  call('PATCH', `/admin/staff/members/${memberId}`, { role }, as.headers)
-const remove = (as: Account, memberId: string) =>
-  call('DELETE', `/admin/staff/members/${memberId}`, undefined, as.headers)
-const roleOf = async (userId: string) => (await list()).members.find((m: any) => m.userId === userId)?.role
+const members = '/admin/tenants/default/members'
+const access = (shopId: string, role = 'member') => ({ shopId, role })
+const add = (as: Account, email: string, grants = [access(SHOP)]) =>
+  call('POST', members, { name: 'Staff', email, access: grants }, as.headers)
+const edit = (as: Account, id: string, grants: ReturnType<typeof access>[]) =>
+  call('PUT', `${members}/${id}/shops`, { access: grants }, as.headers)
 
-describe('staff list', () => {
-  test('members come owners first, then admins, then staff; invitations are listed separately', async () => {
-    const email = fx.mail('listed')
-    ok(await invite(owner, email, 'member'))
-    const { members, invitations } = await list()
-    const roles: string[] = members.map((m: any) => m.role)
+describe('tenant team', () => {
+  test('staff are grouped by tenant role and list their shop-specific grants', async () => {
+    const team = await list()
+    assert.equal('invitations' in team, false)
+    const roles = team.members.map((item: { role: string }) => item.role)
+    const order = ['owner', 'admin', 'member']
     assert.deepEqual(
       roles,
-      [...roles].sort((x, y) => ['owner', 'admin', 'member'].indexOf(x) - ['owner', 'admin', 'member'].indexOf(y)),
+      [...roles].sort((x, y) => order.indexOf(x) - order.indexOf(y)),
     )
-    for (const [a, role] of [
-      [owner, 'owner'],
-      [admin, 'admin'],
-      [member, 'member'],
-    ] as const) {
-      assert.equal(members.find((m: any) => m.userId === a.id)?.role, role)
-    }
-    assert.ok(invitations.some((i: any) => i.email === email))
+    assert.equal(team.members.find((item: { userId: string }) => item.userId === owner.id)?.role, 'owner')
+    const employee = team.members.find((item: { userId: string }) => item.userId === admin.id)
+    assert.equal(employee.role, 'member')
+    assert.deepEqual(employee.access, [access(SHOP, 'admin')])
   })
 
-  test('another shop has its own staff', async () => {
-    const theirs = await fx.account('member', otherShop)
+  test('invitation endpoints are closed', async () => {
     assert.equal(
-      (await list()).members.some((m: any) => m.userId === theirs.id),
-      false,
-    )
-  })
-})
-
-describe('invitations', () => {
-  test('invite → sign up → accept: the invitee becomes staff with the invited role', async () => {
-    const email = fx.mail('invitee')
-    const invitation = ok(await invite(owner, email, 'admin'))
-    assert.equal(invitation.status, 'pending')
-    assert.equal(invitation.role, 'admin')
-    assert.ok(invitation.id.length >= 32, 'the id is the secret in the invite link: long and random')
-    assert.ok((await list()).invitations.some((i: any) => i.id === invitation.id))
-
-    const signUp = await fx.signUp(email)
-    assert.equal(signUp.status, 200, JSON.stringify(signUp.body))
-    const accepted = await authCall('/organization/accept-invitation', { invitationId: invitation.id }, signUp.cookie)
-    assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
-
-    assert.equal(await roleOf(signUp.body.user.id), 'admin')
-    assert.equal(
-      (await list()).invitations.some((i: any) => i.id === invitation.id),
-      false,
-      'no longer pending',
-    )
-    const joined = { headers: { cookie: signUp.cookie! } }
-    ok(await call('GET', '/admin/staff', undefined, joined.headers))
-  })
-
-  test('input is validated: bad email, owner role, unknown role', async () => {
-    assert.equal((await invite(owner, 'not-an-email', 'member')).status, 400)
-    assert.equal((await invite(owner, fx.mail('x'), 'owner')).status, 400)
-    assert.equal((await invite(owner, fx.mail('x'), 'superadmin')).status, 400)
-  })
-
-  test('owners invite admins, admins invite only staff, members invite nobody', async () => {
-    ok(await invite(owner, fx.mail('a1'), 'admin'))
-    assert.equal((await invite(admin, fx.mail('a2'), 'admin')).status, 403)
-    ok(await invite(admin, fx.mail('m1'), 'member'))
-    assert.equal((await invite(member, fx.mail('m2'), 'member')).status, 403)
-  })
-
-  test('inviting someone already in the shop is a conflict, whatever the case', async () => {
-    assert.equal((await invite(owner, member.email, 'member')).status, 409)
-    assert.equal((await invite(owner, member.email.toUpperCase(), 'member')).status, 409)
-  })
-
-  test('inviting an email again replaces its open invitation', async () => {
-    const email = fx.mail('again')
-    const first = ok(await invite(owner, email, 'member'))
-    const second = ok(await invite(owner, email.toUpperCase(), 'admin'))
-    assert.notEqual(first.id, second.id)
-    const open = (await list()).invitations.filter((i: any) => i.email === email)
-    assert.deepEqual(
-      open.map((i: any) => [i.id, i.role]),
-      [[second.id, 'admin']],
-    )
-    // The old link is dead
-    assert.equal((await call('POST', `/admin/staff/invitations/${first.id}/cancel`, {}, owner.headers)).status, 404)
-  })
-
-  test('cancelling: gone from the list, the link stops working, sign-up is closed again', async () => {
-    const email = fx.mail('cancel')
-    const invitation = ok(await invite(admin, email, 'member'))
-    ok(await call('POST', `/admin/staff/invitations/${invitation.id}/cancel`, {}, admin.headers))
-    assert.equal(
-      (await list()).invitations.some((i: any) => i.id === invitation.id),
-      false,
-    )
-    assert.equal((await authCall('/sign-up/email', { name: 'X', email, password: PASSWORD })).status, 403)
-    assert.equal(
-      (await call('POST', `/admin/staff/invitations/${invitation.id}/cancel`, {}, owner.headers)).status,
+      (await call('POST', '/admin/staff/invitations', { email: fx.mail('legacy'), role: 'admin' }, owner.headers))
+        .status,
       404,
     )
-  })
-
-  test("members cannot cancel; another shop's invitation is not found", async () => {
-    const mine = ok(await invite(owner, fx.mail('keep'), 'member'))
-    assert.equal((await call('POST', `/admin/staff/invitations/${mine.id}/cancel`, {}, member.headers)).status, 403)
-    const theirs = await fx.invitation(otherShop, fx.mail('theirs'), 'member')
-    assert.equal((await call('POST', `/admin/staff/invitations/${theirs}/cancel`, {}, owner.headers)).status, 404)
-    const [row] = await db.select().from(shopInvitations).where(eq(shopInvitations.id, theirs))
-    assert.equal(row?.status, 'pending')
-  })
-
-  test('an expired invitation is not listed', async () => {
-    const email = fx.mail('stale')
-    await fx.invitation(SHOP, email, 'member', -1000)
     assert.equal(
-      (await list()).invitations.some((i: any) => i.email === email),
-      false,
+      (
+        await authCall(
+          '/organization/invite-member',
+          { organizationId: SHOP, role: 'admin', email: fx.mail('legacy') },
+          owner.headers.cookie,
+        )
+      ).status,
+      403,
     )
   })
-})
 
-describe('roles', () => {
-  test('owners make staff admins and back', async () => {
-    const m = await fx.account('member')
-    ok(await setRole(owner, m.memberId, 'admin'))
-    assert.equal(await roleOf(m.id), 'admin')
-    ok(await setRole(owner, m.memberId, 'member'))
-    assert.equal(await roleOf(m.id), 'member')
+  test('a new employee receives a temporary password and cannot work until changing it', async () => {
+    const email = fx.mail('new')
+    const result = await add(owner, email, [access(SHOP), access(otherShop, 'admin')])
+    assert.equal(result.status, 200)
+    const { member: created, temporaryPassword, accountCreated } = result.body
+    fx.trackUser(created.userId)
+    assert.equal(accountCreated, true)
+    assert.ok(temporaryPassword)
+    const signedIn = await authCall('/sign-in/email', { email, password: temporaryPassword })
+    assert.equal(signedIn.status, 200)
+    assert.equal((await call('GET', '/admin/shop', undefined, { cookie: signedIn.cookie! })).status, 403)
+    assert.equal((await add(owner, email.toUpperCase())).status, 409)
+    assert.equal((await db.select().from(shopMembers).where(eq(shopMembers.userId, created.userId))).length, 2)
   })
 
-  test('admins manage staff but cannot make admins or touch them', async () => {
-    const staff = await fx.account('member')
-    const peer = await fx.account('admin')
-    assert.equal((await setRole(admin, staff.memberId, 'admin')).status, 403)
-    assert.equal((await setRole(admin, peer.memberId, 'member')).status, 403)
-    assert.equal((await remove(admin, peer.memberId)).status, 403)
-    assert.equal(await roleOf(peer.id), 'admin')
-    ok(await setRole(admin, staff.memberId, 'member'))
+  test('a linked account retains its password, gains exactly the selected grants and survives removal', async () => {
+    const linked = ok(await add(owner, outsider.email.toUpperCase(), [access(SHOP), access(otherShop)]))
+    assert.equal(linked.accountCreated, false)
+    assert.equal(linked.temporaryPassword, null)
+    assert.equal(linked.member.userId, outsider.id)
+    ok(await edit(owner, outsider.id, [access(SHOP, 'admin')]))
+    const grants = await db.select().from(shopMembers).where(eq(shopMembers.userId, outsider.id))
+    assert.deepEqual(
+      grants.map(({ organizationId, role }) => access(organizationId, role)),
+      [access(SHOP, 'admin')],
+    )
+    ok(await call('GET', '/admin/api-tokens', undefined, outsider.headers))
+    ok(await edit(owner, outsider.id, [access(SHOP)]))
+    assert.equal((await call('GET', '/admin/api-tokens', undefined, outsider.headers)).status, 403)
+    ok(await call('DELETE', `${members}/${outsider.id}`, undefined, owner.headers))
+    assert.equal((await call('GET', '/admin/shop', undefined, outsider.headers)).status, 403)
+    assert.deepEqual(await db.select().from(tenantMembers).where(eq(tenantMembers.userId, outsider.id)), [])
+    assert.equal((await authCall('/sign-in/email', { email: outsider.email, password: PASSWORD })).status, 200)
   })
 
-  test('members manage nobody', async () => {
-    const other = await fx.account('member')
-    assert.equal((await setRole(member, other.memberId, 'admin')).status, 403)
-    assert.equal((await remove(member, other.memberId)).status, 403)
+  test('shop roles cannot manage the team or reset passwords', async () => {
+    for (const actor of [member, admin]) {
+      assert.equal((await add(actor, fx.mail('blocked'))).status, 403)
+      assert.equal((await edit(actor, member.id, [access(SHOP, 'admin')])).status, 403)
+      assert.equal((await call('POST', `${members}/${member.id}/reset-password`, {}, actor.headers)).status, 403)
+      assert.equal((await call('DELETE', `${members}/${member.id}`, undefined, actor.headers)).status, 403)
+    }
+    assert.equal((await edit(owner, owner.id, [access(SHOP)])).status, 403)
+    assert.equal((await call('DELETE', `${members}/${owner.id}`, undefined, owner.headers)).status, 403)
   })
 
-  test("nobody edits themselves and owners can't be changed, not even by other owners or super admins", async () => {
-    assert.equal((await setRole(admin, admin.memberId, 'member')).status, 403)
-    assert.equal((await remove(admin, admin.memberId)).status, 403)
-    assert.equal((await setRole(owner, owner.memberId, 'member')).status, 403)
-    assert.equal((await remove(owner, owner.memberId)).status, 403)
-    assert.equal((await setRole(superadmin, owner.memberId, 'member')).status, 403)
-    assert.equal((await remove(superadmin, owner.memberId)).status, 403)
-    assert.equal(await roleOf(owner.id), 'owner')
-    assert.equal(await roleOf(admin.id), 'admin')
-  })
-
-  test('owner is not a role you can hand out; unknown members are not found', async () => {
-    const m = await fx.account('member')
-    assert.equal((await setRole(owner, m.memberId, 'owner')).status, 400)
-    assert.equal((await setRole(owner, m.memberId, 'superadmin')).status, 400)
-    assert.equal((await setRole(owner, 'no-such-member', 'admin')).status, 404)
-    assert.equal((await remove(owner, 'no-such-member')).status, 404)
-  })
-
-  test("a member of another shop can't be reached by id", async () => {
-    const theirs = await fx.account('member', otherShop)
-    assert.equal((await setRole(owner, theirs.memberId, 'admin')).status, 404)
-    assert.equal((await remove(owner, theirs.memberId)).status, 404)
-    const [row] = await db.select().from(shopMembers).where(eq(shopMembers.id, theirs.memberId))
-    assert.equal(row?.role, 'member')
-    // …and the other shop's owner has no say in this one
-    const theirOwner = await fx.account('owner', otherShop)
-    assert.equal((await setRole(theirOwner, member.memberId, 'member')).status, 403)
-  })
-})
-
-describe('removing staff', () => {
-  test('removed staff lose the shop at once but keep their account', async () => {
-    const m = await fx.account('member')
-    ok(await call('GET', '/admin/shop', undefined, m.headers))
-    ok(await remove(owner, m.memberId))
-    assert.equal(await roleOf(m.id), undefined)
-    assert.equal((await call('GET', '/admin/shop', undefined, m.headers)).status, 403)
-    const again = await authCall('/sign-in/email', { email: m.email, password: PASSWORD })
-    assert.equal(again.status, 200, 'the account itself is still there')
-  })
-
-  test('a demoted admin loses settings access at once', async () => {
-    const a = await fx.account('admin')
-    ok(await call('GET', '/admin/staff', undefined, a.headers))
-    ok(await setRole(owner, a.memberId, 'member'))
-    assert.equal((await call('GET', '/admin/staff', undefined, a.headers)).status, 403)
-    ok(await call('GET', '/admin/shop', undefined, a.headers))
-  })
-})
-
-describe('super admins', () => {
-  test('manage staff without being members of the shop', async () => {
-    assert.equal(await roleOf(superadmin.id), undefined)
-    const email = fx.mail('byadmin')
-    ok(await invite(superadmin, email, 'admin'))
-    const m = await fx.account('member')
-    ok(await setRole(superadmin, m.memberId, 'admin'))
-    assert.equal(await roleOf(m.id), 'admin')
-    ok(await remove(superadmin, m.memberId))
+  test('invalid or duplicate grants are rejected without changing the current role', async () => {
+    for (const grants of [[], [access(SHOP, 'owner')], [access(SHOP), access(SHOP)], [access('missing')]]) {
+      assert.equal((await edit(owner, member.id, grants)).status, 400)
+    }
+    const [grant] = await db.select().from(shopMembers).where(eq(shopMembers.userId, member.id))
+    assert.equal(grant?.role, 'member')
+    assert.equal((await add(owner, 'invalid')).status, 400)
+    assert.equal((await edit(owner, 'missing', [access(SHOP)])).status, 404)
   })
 })

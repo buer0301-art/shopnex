@@ -5,7 +5,7 @@ process.env.DATABASE_URL = 'pglite:memory'
 process.env.SHOPNEX_SECRET = 'test-secret-test-secret-test-secret-0123'
 
 const { db, prepareDatabase, requireEmbeddedDatabase } = await import('@shopnex/db')
-const { shopInvitations, shopMembers } = await import('../src/tenancy.schema')
+const { shopMembers, tenantMembers } = await import('../src/tenancy.schema')
 requireEmbeddedDatabase()
 const { eq, inArray } = await import('drizzle-orm')
 
@@ -29,7 +29,7 @@ export async function shop(patch: Partial<typeof shops.$inferInsert> = {}) {
   const id = `s-${unique()}`
   const [row] = await db
     .insert(shops)
-    .values({ id, name: `Shop ${id}`, slug: id, ...patch })
+    .values({ id, name: `Shop ${id}`, slug: id, subdomain: patch.slug ?? id, ...patch })
     .returning()
   made.shops.push(row!.id)
   return row!
@@ -37,6 +37,11 @@ export async function shop(patch: Partial<typeof shops.$inferInsert> = {}) {
 
 export async function member(shopId: string, userId: string, role = 'member', createdAt?: Date) {
   const id = `m-${unique()}`
+  const [shop] = await db.select().from(shops).where(eq(shops.id, shopId))
+  await db
+    .insert(tenantMembers)
+    .values({ id: `tm-${unique()}`, tenantId: shop!.tenantId, userId })
+    .onConflictDoNothing()
   const [row] = await db
     .insert(shopMembers)
     .values({ id, organizationId: shopId, userId, role, ...(createdAt ? { createdAt } : {}) })
@@ -45,29 +50,7 @@ export async function member(shopId: string, userId: string, role = 'member', cr
   return row!
 }
 
-export async function invitation(
-  shopId: string,
-  inviterId: string,
-  patch: Partial<typeof shopInvitations.$inferInsert> = {},
-) {
-  const id = `i-${unique()}`
-  const [row] = await db
-    .insert(shopInvitations)
-    .values({
-      id,
-      organizationId: shopId,
-      email: `${id}@example.test`,
-      role: 'member',
-      status: 'pending',
-      expiresAt: new Date(Date.now() + 3600_000),
-      inviterId,
-      ...patch,
-    })
-    .returning()
-  return row!
-}
-
-/** Everything the tests made (shops take their members, domains, tokens, keys and invitations with them) */
+/** Everything the tests made (shops take their members, domains, tokens and keys with them) */
 export async function cleanup() {
   if (made.members.length) await db.delete(shopMembers).where(inArray(shopMembers.id, made.members))
   if (made.shops.length) await db.delete(shops).where(inArray(shops.id, made.shops))

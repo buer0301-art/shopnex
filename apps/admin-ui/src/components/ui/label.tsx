@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { cn } from 'cn'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
-function Label({ className, ...props }: React.ComponentProps<'label'>) {
+function Label({ className, children, ...props }: React.ComponentProps<'label'>) {
   return (
     <label
       data-slot="label"
@@ -10,7 +11,9 @@ function Label({ className, ...props }: React.ComponentProps<'label'>) {
         className,
       )}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </label>
   )
 }
 

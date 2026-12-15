@@ -155,7 +155,7 @@ A shop's name becomes its address (`acme-candles.example.com`), except names the
 - **No certificate, or a browser warning.** The DNS record is missing or has not propagated yet. Check it, then redeploy.
 - **Checkout or Stripe links point at `localhost`.** `APP_URL` or `STRIPE_APP_URL` is unset. Set both and redeploy.
 - **A shop's address answers `404 page not found` (multi-shop).** That text is Traefik's, so no route matched the host. Check that `ROOT_DOMAIN` is set, bare, in **Environment**, and that you redeployed after changing it. A plain "Store not found" page is ShopNex's: the shop does not exist or the slug is reserved.
-- **Multi-shop is set but signup stays invitation-only.** The compose file must pass the variables through; use the current `docker-compose.dokploy.yml`, which reads `TENANCY_MODE`, `OPEN_SIGNUP` and `ROOT_DOMAIN` from **Environment**.
+- **Multi-shop is set but signup stays disabled.** The compose file must pass the variables through; use the current `docker-compose.dokploy.yml`, which reads `TENANCY_MODE`, `OPEN_SIGNUP` and `ROOT_DOMAIN` from **Environment**.
 - **`/admin` loads but sign-in fails.** `APP_URL` does not match the domain you are visiting, including `https://` and no trailing slash.
 
 ## Coolify, Portainer and others

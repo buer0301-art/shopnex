@@ -169,21 +169,20 @@ describe('which shop the storefront lands in', () => {
   })
 })
 
-describe('invitations on the sign-up page', () => {
-  test('an open invitation comes back with the shop’s name; expired, used or unknown ones do not', async () => {
-    const s = await fx.shop({ name: 'Invited Shop' })
-    const inviter = await fx.user()
-    const open = await fx.invitation(s.id, inviter.id)
-    const expired = await fx.invitation(s.id, inviter.id, { expiresAt: new Date(Date.now() - 1000) })
-    const accepted = await fx.invitation(s.id, inviter.id, { status: 'accepted' })
-    assert.equal((await tenancy.getOpenInvitation(open.id))?.shopName, 'Invited Shop')
-    for (const id of [expired.id, accepted.id, 'nope']) assert.equal(await tenancy.getOpenInvitation(id), null, id)
-  })
+test('legacy invitation and email lookup helpers are not exported', () => {
+  assert.equal('getOpenInvitation' in tenancy, false)
+  assert.equal('userExists' in tenancy, false)
+})
 
-  test('userExists ignores case', async () => {
-    const u = await fx.user({ email: 'Someone.Here@Example.test'.toLowerCase() })
-    assert.equal(await tenancy.userExists('SOMEONE.here@example.TEST'), true)
-    assert.equal(await tenancy.userExists('absent@example.test'), false)
-    assert.ok(u)
-  })
+test('hostedCheckoutUrl stays on APP_URL in single-shop mode even when an external or dev storefront URL is set', () => {
+  const prev = process.env.APP_URL
+  process.env.APP_URL = 'http://localhost:3000'
+  try {
+    assert.equal(tenancy.hostedCheckoutUrl('http://localhost:4321', 'tok_1'), 'http://localhost:3000/checkout/tok_1')
+    assert.equal(tenancy.hostedCheckoutUrl('https://shop.external.test', 'tok_2'), 'http://localhost:3000/checkout/tok_2')
+    assert.equal(tenancy.hostedCheckoutUrl(null, 'tok_3'), 'http://localhost:3000/checkout/tok_3')
+  } finally {
+    if (prev === undefined) delete process.env.APP_URL
+    else process.env.APP_URL = prev
+  }
 })

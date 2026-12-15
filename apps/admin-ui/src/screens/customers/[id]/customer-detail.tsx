@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { CustomFieldsCard } from '@/components/admin/custom-fields-card'
 import { DataTable, columnHelper } from '@/components/admin/data-table'
 import { OrderStatusBadges } from '@/components/admin/order-status'
@@ -17,12 +18,12 @@ type Order = Outputs['admin']['orders']['list']['items'][number]
 const RECENT_ORDERS = 10
 
 const col = columnHelper<Order>()
-const orderColumns = [
-  col.accessor('orderNumber', { header: 'Order', cell: (c) => orderName(c.getValue()) }),
-  col.accessor('createdAt', { header: 'Date', cell: (c) => formatDate(c.getValue()) }),
-  col.display({ id: 'status', header: 'Status', cell: ({ row }) => <OrderStatusBadges order={row.original} /> }),
+const orderColumns = (locale: string, t: (message: string) => string) => [
+  col.accessor('orderNumber', { header: t('Order'), cell: (c) => orderName(c.getValue()) }),
+  col.accessor('createdAt', { header: t('Date'), cell: (c) => formatDate(c.getValue(), locale) }),
+  col.display({ id: 'status', header: t('Status'), cell: ({ row }) => <OrderStatusBadges order={row.original} /> }),
   col.accessor('totalCents', {
-    header: 'Total',
+    header: t('Total'),
     cell: (c) => formatMoney(c.getValue(), c.row.original.currency),
     meta: { className: 'text-right tabular-nums' },
   }),
@@ -32,6 +33,7 @@ const back = { to: '/admin/customers', label: 'Customers' } as const
 
 /** `canManage`: owners and admins, who may export and erase a customer's personal data */
 export function CustomerDetail({ id, canManage }: { id: string; canManage: boolean }) {
+  const { locale, t } = useAdminLocale()
   const queryClient = useQueryClient()
   const customer = useQuery(orpc.admin.customers.get.queryOptions({ input: { id } }))
   const update = useMutation(orpc.admin.customers.update.mutationOptions())
@@ -55,7 +57,7 @@ export function CustomerDetail({ id, canManage }: { id: string; canManage: boole
       <PageHeader
         back={back}
         title={c.name ?? c.email}
-        description={`${c.name ? `${c.email} · ` : ''}Customer since ${formatDate(c.createdAt)}`}
+        description={t('Customer since {date}', { date: formatDate(c.createdAt, locale) })}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-6">
@@ -84,7 +86,7 @@ export function CustomerDetail({ id, canManage }: { id: string; canManage: boole
           </CardHeader>
           <CardContent>
             <DataTable
-              columns={orderColumns}
+              columns={orderColumns(locale, t)}
               data={orders.data?.items}
               getRowId={(o) => o.id}
               rowLink={(o) => ({ to: '/admin/orders/$id', params: { id: o.id } })}

@@ -85,6 +85,18 @@ const pageSchema = z.object({
     ),
 })
 
+const themeCopySchema = z.object({
+  text: z.string().describe('Concise, conversion-focused storefront copy matching the requested field'),
+})
+
+const themePaletteSchema = z.object({
+  name: z.string().describe('Short palette name, e.g. "Warm Terracotta"'),
+  primary: z.string().describe('Hex accent color #rrggbb for buttons and highlights'),
+  background: z.string().describe('Hex page background color #rrggbb with readable contrast'),
+  text: z.string().describe('Hex body text color #rrggbb with WCAG AA contrast on background'),
+  reasoning: z.string().describe('One short sentence explaining why these colors fit the shop'),
+})
+
 // Output cap per run, thinking included: what the copy needs with room for a little reasoning, so one click can't
 // run long or costly. Measured on gpt-5-nano at low reasoning: ~650 tokens for a medium description, ~850 for SEO.
 const MAX_TOKENS = {
@@ -95,6 +107,8 @@ const MAX_TOKENS = {
   'collection.description': 4096,
   'collection.seo': 2048,
   'page.content': 8192,
+  'theme.copy': 2048,
+  'theme.palette': 1024,
 } as const
 
 /** Images a model is asked to describe in one run */
@@ -249,6 +263,36 @@ export function prompt(request: AiRunRequest, settings: Settings) {
           (page?.body
             ? `\n\nThe page's current text, to improve rather than start over:\n${page.body.slice(0, 6000)}`
             : ''),
+      )
+    }
+    case 'theme.copy': {
+      const { fieldLabel, sectionName, currentText, richText, tone = 'neutral', instructions } = request.input
+      const catalog = request.shop.catalog
+      return base(
+        'theme_copy',
+        themeCopySchema,
+        `${shop}Write storefront theme copy for the "${fieldLabel}" field` +
+          (sectionName ? ` inside the "${sectionName}" section` : '') +
+          `. Tone: ${tone}. ` +
+          (richText
+            ? 'Format as clean HTML using only <p>, <strong>, <em>, <ul> and <li>.'
+            : 'Return plain text only (no HTML tags, no surrounding quotes).') +
+          voice(settings) +
+          staff(instructions) +
+          (catalog ? `\n\nWhat the shop sells:\n${catalogFacts(catalog)}` : '') +
+          (currentText ? `\n\nCurrent text to improve or match language:\n${currentText}` : ''),
+      )
+    }
+    case 'theme.palette': {
+      const { mood = 'neutral', instructions } = request.input
+      const catalog = request.shop.catalog
+      return base(
+        'theme_palette',
+        themePaletteSchema,
+        `${shop}Suggest a cohesive 3-color storefront palette (primary accent, page background, body text) as #rrggbb hex values with strong readability contrast. Mood: ${mood}.` +
+          voice(settings) +
+          staff(instructions) +
+          (catalog ? `\n\nWhat the shop sells:\n${catalogFacts(catalog)}` : ''),
       )
     }
   }

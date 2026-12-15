@@ -5,7 +5,7 @@ import { createApiToken, listApiTokens, revokeApiToken } from './api-tokens'
 import { isMultiTenant } from './config'
 import * as domainService from './domains'
 import * as platformService from './platform'
-import * as staffService from './staff'
+import { listTeam } from './tenant-team'
 import { updateShop } from './shops'
 import {
   apiTokenCreatedOutput,
@@ -16,15 +16,11 @@ import {
   domainInput,
   domainVerifiedOutput,
   domainsListOutput,
-  invitationOutput,
-  memberOutput,
   shopInput,
   shopOutput,
-  staffInviteInput,
   staffListOutput,
-  staffRole,
 } from './tenancy.contract'
-import { INVITATION_EXPIRES_IN_DAYS, type ShopDomain } from './tenancy.schema'
+import { type ShopDomain } from './tenancy.schema'
 
 const { adminOrToken, shopManager, superAdminOnly } = createProcedures()
 
@@ -46,54 +42,15 @@ export const shop = {
     }),
 }
 
-const actorOf = (context: { user: { id: string }; role: 'owner' | 'admin' | 'member'; superAdmin: boolean }) => ({
-  userId: context.user.id,
-  role: context.role,
-  superAdmin: context.superAdmin,
-})
-
-// Members and invitations of the shop. Owners/admins of the shop, or a super admin (any shop).
 export const staff = {
   list: shopManager
     .route({ method: 'GET', path: '/admin/staff' })
     .output(staffListOutput)
-    .handler(async ({ context }) => {
-      const [members, invitations] = await Promise.all([
-        staffService.listMembers(context.shop.id),
-        staffService.listInvitations(context.shop.id),
-      ])
-      return { members, invitations }
+    .handler(({ context }) => {
+      if ('platformImpersonation' in context.session && context.session.platformImpersonation)
+        throw new ORPCError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
+      return listTeam(context.user.id, context.shop.tenantId)
     }),
-
-  invite: shopManager
-    .route({ method: 'POST', path: '/admin/staff/invitations' })
-    .output(invitationOutput)
-    .input(staffInviteInput)
-    .handler(({ input, context }) =>
-      staffService.invite(context.shop.id, actorOf(context), input, INVITATION_EXPIRES_IN_DAYS),
-    ),
-
-  cancelInvitation: shopManager
-    .route({ method: 'POST', path: '/admin/staff/invitations/{id}/cancel' })
-    .output(invitationOutput)
-    .input(z.object({ id: z.string() }))
-    .handler(async ({ input, context }) => {
-      const invitation = await staffService.cancelInvitation(context.shop.id, input.id)
-      if (!invitation) throw new ORPCError('NOT_FOUND')
-      return invitation
-    }),
-
-  updateRole: shopManager
-    .route({ method: 'PATCH', path: '/admin/staff/members/{id}' })
-    .output(memberOutput)
-    .input(z.object({ id: z.string(), role: staffRole }))
-    .handler(({ input, context }) => staffService.updateRole(context.shop.id, actorOf(context), input.id, input.role)),
-
-  remove: shopManager
-    .route({ method: 'DELETE', path: '/admin/staff/members/{id}' })
-    .output(memberOutput)
-    .input(z.object({ id: z.string() }))
-    .handler(({ input, context }) => staffService.removeMember(context.shop.id, actorOf(context), input.id)),
 }
 
 const id = z.object({ id: z.uuid() })
@@ -102,6 +59,7 @@ const id = z.object({ id: z.uuid() })
 const view = (d: ShopDomain) => ({
   id: d.id,
   domain: d.domain,
+  isPrimary: d.isPrimary,
   verified: d.verifiedAt !== null,
   verifiedAt: d.verifiedAt,
   createdAt: d.createdAt,
@@ -133,6 +91,12 @@ export const domains = {
       const { domain, verified } = await domainService.verifyDomain(context.shop.id, input.id)
       return { verified, domain: view(domain) }
     }),
+
+  makePrimary: shopManager
+    .route({ method: 'POST', path: '/admin/domains/{id}/primary' })
+    .input(id)
+    .output(domainCreatedOutput)
+    .handler(async ({ input, context }) => view(await domainService.makePrimary(context.shop.id, input.id))),
 
   delete: shopManager
     .route({ method: 'DELETE', path: '/admin/domains/{id}' })

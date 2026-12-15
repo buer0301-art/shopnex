@@ -109,6 +109,10 @@ function clean<C extends AiCapability>(request: AiRunRequest, output: AiOutput<C
         collections: [...new Set(o.collections)].filter((handle) => handles.has(handle)),
       } as AiOutput<C>
     }
+    case 'theme.copy': {
+      const o = output as AiOutput<'theme.copy'>
+      return { text: request.input.richText ? sanitizeHtml(o.text) : o.text } as AiOutput<C>
+    }
     default:
       return output
   }
@@ -152,9 +156,15 @@ export async function run<C extends AiCapability>(
       ? { type: 'product', product: await subjects.product(shopId, needSubject(), shop.currency, conn) }
       : definition.subject === 'collection'
         ? { type: 'collection', collection: await subjects.collection(shopId, needSubject(), conn) }
-        : { type: 'page', page: await subjects.page(shopId, request.subjectId, conn) }
+        : definition.subject === 'theme'
+          ? { type: 'theme', themeId: request.subjectId ?? null }
+          : { type: 'page', page: await subjects.page(shopId, request.subjectId, conn) }
   // Only what the capability needs: the catalog is shared with those that organize or write about the shop
-  const withCatalog = capability === 'product.classify' || capability === 'page.content'
+  const withCatalog =
+    capability === 'product.classify' ||
+    capability === 'page.content' ||
+    capability === 'theme.copy' ||
+    capability === 'theme.palette'
 
   const id = randomUUID()
   const runRequest = {

@@ -8,6 +8,7 @@ export const Route = createFileRoute('/admin/translations')({
       search.resource === 'product' ||
       search.resource === 'collection' ||
       search.resource === 'page' ||
+      search.resource === 'theme' ||
       search.resource === 'checkout'
         ? search.resource
         : undefined,

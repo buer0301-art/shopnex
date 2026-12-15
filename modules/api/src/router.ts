@@ -1,6 +1,9 @@
-import { os } from '@orpc/server'
+import { ORPCError, os } from '@orpc/server'
+import { getAdminPreferences, updateAdminPreferences } from '@shopnex/auth'
+import { adminPreferencesInput, adminPreferencesOutput } from '@shopnex/auth/contract'
 import { automationFields } from './automation-fields'
-import { pub, type Context } from './orpc'
+import { authed, pub, type Context } from './orpc'
+import { platform, tenantManagement } from './platform-router'
 import { aiModule } from '@shopnex/ai/module'
 import { cartModule } from '@shopnex/cart/module'
 import { catalogModule } from '@shopnex/catalog/module'
@@ -36,7 +39,26 @@ export const router = {
   oauth: tagged('OAuth').router(appsModule.router.oauth),
   // The app marketplace verifies this instance's URL while connecting
   marketplace: tagged('Marketplace').router(appsModule.router.marketplace),
+  platform: tagged('Platform').router(platform),
   admin: {
+    me: {
+      preferences: tagged('Admin · Account').router({
+        get: authed
+          .route({ method: 'GET', path: '/admin/me/preferences' })
+          .output(adminPreferencesOutput)
+          .handler(({ context }) => getAdminPreferences(context.user.id)),
+        update: authed
+          .route({ method: 'PUT', path: '/admin/me/preferences' })
+          .input(adminPreferencesInput)
+          .output(adminPreferencesOutput)
+          .handler(({ input, context }) => {
+            if (context.session.platformImpersonation)
+              throw new ORPCError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
+            return updateAdminPreferences(context.user.id, input.locale)
+          }),
+      }),
+    },
+    tenants: tagged('Admin · Tenants').router(tenantManagement),
     shop: tagged('Admin · Shop').router(tenancyModule.router.shop),
     products: tagged('Admin · Products').router(catalogModule.router.products),
     collections: tagged('Admin · Collections').router(catalogModule.router.collections),

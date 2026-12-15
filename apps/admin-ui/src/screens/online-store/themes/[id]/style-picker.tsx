@@ -1,6 +1,7 @@
 // Theme styles (ThemeDefinition.presets, plus the theme's own defaults): a card per style with its colors.
 // Picking one only changes the draft; a style that brings its own sections asks first, since it replaces
 // the merchant's.
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { CheckIcon } from 'lucide-react'
 import { useState } from 'react'
 import { resolveSettings, type ThemeDefinition, type ThemeSettings } from '@shopnex/storefront-sdk/theme'
@@ -28,12 +29,13 @@ export function StylePicker({
   current: string | undefined
   onApply: (presetId: string | null) => void
 }) {
+  const { t } = useAdminLocale()
   const [confirm, setConfirm] = useState<Style | null>(null)
   const presets = Object.entries(definition.presets)
   if (!presets.length) return null
 
   const styles: Style[] = [
-    { id: null, name: 'Original', description: `${definition.name} as designed`, settings: {}, replacesPages: [] },
+    { id: null, name: t('Original'), description: `${definition.name} as designed`, settings: {}, replacesPages: [] },
     ...presets.map(([id, p]) => ({
       id,
       name: p.name,
@@ -51,7 +53,7 @@ export function StylePicker({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium">Style</h3>
+      <h3 className="text-sm font-medium">{t('Style')}</h3>
       <div className="grid grid-cols-2 gap-2">
         {styles.map((style) => {
           const active = (current ?? null) === style.id
@@ -81,27 +83,28 @@ export function StylePicker({
           )
         })}
       </div>
-      <p className="text-xs text-muted-foreground">Sets colors and fonts. Your custom code stays.</p>
+      <p className="text-xs text-muted-foreground">{t('Sets colors and fonts. Your custom code stays.')}</p>
 
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Apply {confirm?.name}?</DialogTitle>
+            <DialogTitle>{t('Apply {name}?', { name: confirm?.name ?? '' })}</DialogTitle>
             <DialogDescription>
-              This style comes with its own sections, which replace yours on{' '}
-              {confirm?.replacesPages.map((p) => definition.pages?.[p]?.name ?? p).join(', ')}. Nothing goes live until
-              you publish, and Discard brings back your published version.
+              {t(
+                'This style comes with its own sections, which replace yours on {pages}. Nothing goes live until you publish, and Discard brings back your published version.',
+                { pages: confirm?.replacesPages.map((p) => definition.pages?.[p]?.name ?? p).join(', ') ?? '' },
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="outline" />}>{t('Cancel')}</DialogClose>
             <Button
               onClick={() => {
                 onApply(confirm!.id)
                 setConfirm(null)
               }}
             >
-              Apply style
+              {t('Apply style')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -17,6 +17,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Context, type Liquid } from 'liquidjs'
 import {
+  APP_BLOCK_SECTION_DEFINITION,
+  APP_BLOCK_SECTION_TYPE,
   ORPCError,
   THEME_BLOCK_ATTRIBUTE,
   THEME_STATIC_PAGE,
@@ -188,7 +190,9 @@ export async function loadTheme(url: URL): Promise<LoadedTheme> {
     sections(page) {
       const sections = document.pages[page]?.sections ?? defaults.pages[page]?.sections ?? []
       return sections.flatMap((s) => {
-        const section = definition.sections[s.type]
+        const section =
+          definition.sections[s.type] ??
+          (s.type === APP_BLOCK_SECTION_TYPE ? APP_BLOCK_SECTION_DEFINITION : undefined)
         if (!section || s.disabled) return []
         const blocks = resolveBlocks(section, s.blocks).filter((b) => !b.disabled)
         return [{ ...s, settings: resolveSettings(section.settings, s.settings), blocks }]
@@ -419,7 +423,9 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
   if (page.template === 'index' && shop) Object.assign(meta, shop.seo)
 
   const objectOf = (s: ThemeSection): SectionObject => {
-    const definition = theme.definition.sections[s.type]!
+    const definition =
+      theme.definition.sections[s.type] ??
+      (s.type === APP_BLOCK_SECTION_TYPE ? APP_BLOCK_SECTION_DEFINITION : undefined)!
     const blocks = (s.blocks ?? []).map((b) => ({
       id: b.id,
       type: b.type,
@@ -435,8 +441,18 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
       block_order: blocks.map((b) => b.id),
     }
   }
+  const customPageKey =
+    page.template === 'page'
+      ? `page_${page.page.handle.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 58)}`
+      : null
   const renderData: RenderData = {
-    sections: (pageId) => loaded.sections(pageId).map(objectOf),
+    sections: (pageId) => {
+      if (pageId === 'page' && customPageKey) {
+        const custom = loaded.sections(customPageKey)
+        if (custom.length > 0) return custom.map(objectOf)
+      }
+      return loaded.sections(pageId).map(objectOf)
+    },
     section(name) {
       // Global sections live on the page "static" (the editor lists it as such): the one with this id, else the first of
       // this type (a section the merchant added in the editor has an id of its own). One the merchant has not touched, or

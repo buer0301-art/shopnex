@@ -2,8 +2,16 @@
 // published language, each field that has a translation is replaced, and one that has none keeps the record's own text.
 import { htmlToText, sanitizeHtml } from '@shopnex/catalog'
 import { db } from '@shopnex/db'
-import { languageService, optionNameField, optionValueField, type TranslatableResource } from '@shopnex/languages'
-import type { Collection, Page, Product } from '@shopnex/storefront-sdk'
+import {
+  languageService,
+  optionNameField,
+  optionValueField,
+  themeBlockField,
+  themeSectionField,
+  themeSettingField,
+  type TranslatableResource,
+} from '@shopnex/languages'
+import type { Collection, Page, Product, ThemeDocument } from '@shopnex/storefront-sdk'
 import { summarize } from './storefront.mappers'
 
 interface Scope {
@@ -109,3 +117,53 @@ export const translateProduct = async (scope: Scope, product: Product) =>
 export const translateCollection = async (scope: Scope, collection: Collection) =>
   (await translateCollections(scope, [collection]))[0] ?? collection
 export const translatePage = async (scope: Scope, page: Page) => (await translatePages(scope, [page]))[0] ?? page
+
+/** Replaces translated text settings in a theme document for the visitor's published language */
+export async function translateThemeDocument<T extends ThemeDocument | null>(
+  scope: Scope,
+  themeCopyId: string | null | undefined,
+  document: T,
+): Promise<T> {
+  if (!document || !themeCopyId || !scope.language) return document
+  const found = await translationsOf(scope, 'theme', [themeCopyId])
+  const t = found.get(themeCopyId)
+  if (!t) return document
+
+  const applySettings = (
+    settings: ThemeDocument['settings'],
+    keyOf: (id: string) => string,
+  ): ThemeDocument['settings'] => {
+    let changed = false
+    const next = { ...settings }
+    for (const [id, value] of Object.entries(settings)) {
+      if (typeof value !== 'string') continue
+      const translated = t[keyOf(id)]
+      if (translated !== undefined) {
+        next[id] = translated
+        changed = true
+      }
+    }
+    return changed ? next : settings
+  }
+
+  const nextSettings = applySettings(document.settings, themeSettingField)
+  const nextPages: ThemeDocument['pages'] = Object.fromEntries(
+    Object.entries(document.pages).map(([pageId, page]) => [
+      pageId,
+      {
+        sections: page.sections.map((section) => ({
+          ...section,
+          settings: applySettings(section.settings, (id) => themeSectionField(pageId, section.id, id)),
+          ...(section.blocks && {
+            blocks: section.blocks.map((block) => ({
+              ...block,
+              settings: applySettings(block.settings, (id) => themeBlockField(pageId, section.id, block.id, id)),
+            })),
+          }),
+        })),
+      },
+    ]),
+  )
+
+  return { ...document, settings: nextSettings, pages: nextPages } as T
+}

@@ -1,3 +1,4 @@
+import { domainService, hostedCheckoutUrl, isMultiTenant } from '@shopnex/tenancy'
 import { ORPCError } from '@orpc/server'
 import { appService } from '@shopnex/apps'
 import { clientIp } from '@shopnex/auth'
@@ -14,7 +15,6 @@ import { CUSTOMER_TOKEN_HEADER } from '@shopnex/storefront-sdk/constants'
 import { themeService, verifyPreviewToken } from '@shopnex/theme'
 import {
   activeProduct,
-  appUrl,
   fieldsView,
   money,
   paginate,
@@ -37,6 +37,7 @@ import {
   translatePages,
   translateProducts,
   translateProduct,
+  translateThemeDocument,
 } from './storefront.translations'
 
 // The language a request shops in: the published one it asks for, else the shop's own
@@ -49,6 +50,7 @@ export const storefrontRouter = storefront.router({
       id: context.shop.id,
       name: context.shop.name,
       handle: context.shop.slug,
+      primaryDomain: isMultiTenant ? await domainService.primaryDomain(context.shop.id) : null,
       currencyCode: context.shop.currency,
       seo: {
         title: context.shop.seoTitle === '' ? null : context.shop.seoTitle,
@@ -195,12 +197,14 @@ export const storefrontRouter = storefront.router({
       if (copy) {
         const code = await themeService.codeDraft(context.shop.id, copy, db)
         const files = Object.keys(code.files).length ? { copyId: copy.id, version: code.version } : null
-        return { themeId: copy.themeId, document: copy.draft, preview: true, files }
+        const document = await translateThemeDocument(context, copy.id, copy.draft)
+        return { themeId: copy.themeId, document, preview: true, files }
       }
       const live = await themeService.getLive(context.shop.id, db)
+      const document = await translateThemeDocument(context, live?.id, live?.published ?? null)
       return {
         themeId: live?.themeId ?? null,
-        document: live?.published ?? null,
+        document,
         preview: false,
         files: live?.hasFiles ? { copyId: live.id, version: live.filesVersion } : null,
       }
@@ -222,14 +226,18 @@ export const storefrontRouter = storefront.router({
       // Preview: the draft of the library copy the editor is on (a copy of this storefront's theme)
       const copyId = input.previewToken ? verifyPreviewToken(input.previewToken, context.shop.id) : null
       const copy = copyId ? await themeService.get(context.shop.id, copyId, db) : null
-      if (copy?.themeId === input.themeId) return { document: copy.draft, preview: true }
+      if (copy?.themeId === input.themeId) {
+        return { document: await translateThemeDocument(context, copy.id, copy.draft), preview: true }
+      }
       const live = await themeService.getLive(context.shop.id, db)
-      return { document: live?.themeId === input.themeId ? live.published : null, preview: false }
+      const document =
+        live?.themeId === input.themeId ? await translateThemeDocument(context, live.id, live.published) : null
+      return { document, preview: false }
     }),
   },
   cart: {
     create: storefront.cart.create.handler(async ({ input, context }) =>
-      toCart(
+      toCart(context.shop.storefrontUrl,
         await cartService.create(
           context.shop.id,
           context.channelId,
@@ -241,11 +249,11 @@ export const storefrontRouter = storefront.router({
     ),
     get: storefront.cart.get.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.id, languageOf(context), db)
-      return toCart(await cartService.get(context.shop.id, input.id, db))
+      return toCart(context.shop.storefrontUrl, await cartService.get(context.shop.id, input.id, db))
     }),
     linesAdd: storefront.cart.linesAdd.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
-      return toCart(
+      return toCart(context.shop.storefrontUrl,
         await cartService.addLines(
           context.shop.id,
           input.cartId,
@@ -256,7 +264,7 @@ export const storefrontRouter = storefront.router({
     }),
     linesUpdate: storefront.cart.linesUpdate.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
-      return toCart(
+      return toCart(context.shop.storefrontUrl,
         await cartService.updateLines(
           context.shop.id,
           input.cartId,
@@ -267,17 +275,17 @@ export const storefrontRouter = storefront.router({
     }),
     linesRemove: storefront.cart.linesRemove.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
-      return toCart(await cartService.removeLines(context.shop.id, input.cartId, input.lineIds, db))
+      return toCart(context.shop.storefrontUrl, await cartService.removeLines(context.shop.id, input.cartId, input.lineIds, db))
     }),
     discountCodesUpdate: storefront.cart.discountCodesUpdate.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
-      return toCart(
+      return toCart(context.shop.storefrontUrl,
         await cartService.setDiscountCode(context.shop.id, input.cartId, input.discountCodes[0] ?? null, db),
       )
     }),
     customFieldsUpdate: storefront.cart.customFieldsUpdate.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
-      return toCart(await cartService.setCustomFields(context.shop.id, input.cartId, input.customFields, db))
+      return toCart(context.shop.storefrontUrl, await cartService.setCustomFields(context.shop.id, input.cartId, input.customFields, db))
     }),
   },
   customer: {
@@ -398,7 +406,7 @@ export const storefrontRouter = storefront.router({
         cartId,
         { ...buyer, shippingAddress: shippingAddress && checkoutService.toMailingAddress(shippingAddress) },
         // The hosted confirmation page shows the payment's outcome
-        { returnUrl: `${appUrl()}/checkout/${cartId}`, visitorIp: clientIp(context.headers) },
+        { returnUrl: hostedCheckoutUrl(context.shop.storefrontUrl, cartId), visitorIp: clientIp(context.headers) },
         db,
       ),
     ),

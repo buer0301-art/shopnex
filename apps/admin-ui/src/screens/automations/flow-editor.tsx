@@ -35,18 +35,18 @@ import {
   removeStep,
   replaceStep,
   stepProblem,
-  stepText,
   topicLabel,
+  stepText,
   type Draft,
   type Place,
 } from './flow-model'
 import { StepInspector, TriggerInspector } from './flow-inspector'
 import { RunsSheet } from './runs-sheet'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 
 type Automation = Outputs['admin']['automations']['get']
 
 const BACK = { to: '/admin/automations', label: 'Automations' } as const
-
 const toDraft = (a: Automation): Draft => ({
   name: a.name,
   trigger: a.trigger,
@@ -74,6 +74,7 @@ export function FlowEditor({ id }: { id?: string }) {
 }
 
 function Editor({ id, initial }: { id?: string; initial: Draft }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [draft, setDraft] = useState(initial)
@@ -110,26 +111,26 @@ function Editor({ id, initial }: { id?: string; initial: Draft }) {
 
   const save = async () => {
     if (update.isPending || create.isPending) return
-    if (draft.name.trim() === '') return void toast.error('Give the automation a name')
+    if (draft.name.trim() === '') return void toast.error(t('Give the automation a name'))
     const problem = firstProblem(draft)
     if (problem) {
       setSelected(problem.id)
-      return void toast.error(problem.message)
+      return void toast.error(t(problem.message))
     }
     try {
       if (id) {
         const next = await update.mutateAsync({ id, ...draft })
         setDraft(toDraft(next))
         setSaved(toDraft(next))
-        toast.success('Automation saved')
+        toast.success(t('Automation saved'))
       } else {
         const next = await create.mutateAsync(draft)
-        toast.success('Automation created')
+        toast.success(t('Automation created'))
         await navigate({ to: '/admin/automations/$id', params: { id: next.id }, replace: true })
       }
       await queryClient.invalidateQueries({ queryKey: orpc.admin.automations.key() })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save')
+      toast.error(error instanceof Error ? error.message : t('Could not save'))
     }
   }
 
@@ -169,7 +170,7 @@ function Editor({ id, initial }: { id?: string; initial: Draft }) {
             <Input
               id="automation-name"
               value={draft.name}
-              placeholder="Thank customers after a big order"
+              placeholder={t('Thank customers after a big order')}
               autoComplete="off"
               onChange={(e) => patch({ name: e.target.value })}
             />
@@ -214,7 +215,9 @@ function Editor({ id, initial }: { id?: string; initial: Draft }) {
                   setSelected(null)
                 }}
                 confirmRemove={
-                  inBranch > 0 ? `Remove the split and its ${inBranch} step${inBranch === 1 ? '' : 's'}?` : undefined
+                  inBranch > 0
+                    ? t('Remove the split and its {count} step{plural}?', { count: inBranch, plural: inBranch === 1 ? '' : 's' })
+                    : undefined
                 }
               />
             ) : (
@@ -233,6 +236,7 @@ function Editor({ id, initial }: { id?: string; initial: Draft }) {
 }
 
 function DeleteAutomation({ id, name }: { id: string; name: string }) {
+  const { t } = useAdminLocale()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -242,10 +246,10 @@ function DeleteAutomation({ id, name }: { id: string; name: string }) {
     try {
       await remove.mutateAsync({ id })
       await queryClient.invalidateQueries({ queryKey: orpc.admin.automations.key() })
-      toast.success('Automation deleted')
+      toast.success(t('Automation deleted'))
       await navigate(BACK)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete the automation')
+      toast.error(error instanceof Error ? error.message : t('Could not delete the automation'))
       setOpen(false)
     }
   }
@@ -258,7 +262,7 @@ function DeleteAutomation({ id, name }: { id: string; name: string }) {
       <Dialog open={open} onOpenChange={(next) => !remove.isPending && setOpen(next)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete “{name}”?</DialogTitle>
+            <DialogTitle>{t('Delete “{name}”?', { name })}</DialogTitle>
             <DialogDescription>Runs that are still waiting are cancelled. This cannot be undone.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -276,14 +280,15 @@ function DeleteAutomation({ id, name }: { id: string; name: string }) {
 }
 
 function Switch({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
+  const { t } = useAdminLocale()
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{checked ? 'On' : 'Draft'}</span>
+      <span className="text-muted-foreground">{t(checked ? 'On' : 'Draft')}</span>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label="Turn on"
+        aria-label={t('Turn on')}
         onClick={() => onChange(!checked)}
         className={cn(
           'flex h-6 w-11 items-center rounded-full p-0.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -309,10 +314,11 @@ function SentenceChip({
   problem?: string
   onClick: () => void
 }) {
+  const { t } = useAdminLocale()
   return (
     <button
       type="button"
-      title={problem}
+      title={problem ? t(problem) : undefined}
       onClick={onClick}
       className={cn(
         'rounded-md px-2 py-1 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -339,9 +345,10 @@ function Sentence({
   selected: string | null
   onSelect: (id: string | null) => void
 }) {
+  const { locale, t } = useAdminLocale()
   const chip = (s: Step) => (
     <SentenceChip key={s.id} active={selected === s.id} problem={problems.get(s.id)} onClick={() => onSelect(s.id)}>
-      {stepText(s, emailNames)}
+      {stepText(s, emailNames, locale)}
     </SentenceChip>
   )
   const word = (text: string, key: string) => (
@@ -351,15 +358,15 @@ function Sentence({
   )
   return (
     <div className="flex flex-wrap items-center gap-2 leading-tight">
-      {word('When', 'when')}
+      {word(t('When'), 'when')}
       <SentenceChip active={selected === null} onClick={() => onSelect(null)}>
-        {topicLabel(draft.trigger)}
+        {t(topicLabel(draft.trigger))}
       </SentenceChip>
       {draft.conditions.length > 0 && (
         <>
-          {word('and', 'and')}
+          {word(t('and'), 'and')}
           <SentenceChip active={false} onClick={() => onSelect(null)}>
-            {conditionsText(draft.conditions)}
+            {conditionsText(draft.conditions, locale)}
           </SentenceChip>
         </>
       )}
@@ -368,9 +375,9 @@ function Sentence({
           <span key={s.id} className="contents">
             {word('→', `${s.id}-a`)}
             {chip(s)}
-            {s.then.length > 0 && word('then', `${s.id}-t`)}
+            {s.then.length > 0 && word(t('then'), `${s.id}-t`)}
             {s.then.map(chip)}
-            {s.else.length > 0 && word('otherwise', `${s.id}-e`)}
+            {s.else.length > 0 && word(t('otherwise'), `${s.id}-e`)}
             {s.else.map(chip)}
           </span>
         ) : (

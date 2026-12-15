@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Outputs } from '@/lib/orpc'
 import { cn } from 'cn'
+import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
 import {
   OPERATOR_SYMBOLS,
   UNIT_MINUTES,
@@ -133,12 +134,15 @@ function Pick({
   )
 }
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="space-y-2">
-    <div className="text-xs font-medium text-muted-foreground">{title}</div>
-    {children}
-  </div>
-)
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useAdminLocale()
+  return (
+    <div className="space-y-2">
+      <div className="text-xs font-medium text-muted-foreground">{t(title)}</div>
+      {children}
+    </div>
+  )
+}
 
 // ---- Conditions
 
@@ -166,11 +170,12 @@ function ConditionRow({
   onChange: (next: Condition) => void
   onRemove?: () => void
 }) {
+  const { locale, t } = useAdminLocale()
   const field = fields.find((f) => f.path === condition.path)
   const ops = field ? OPERATORS_BY_TYPE[field.type] : ALL_OPERATORS
-  const items = fields.map((f) => ({ value: f.path, label: fieldLabel(f.path) }))
+  const items = fields.map((f) => ({ value: f.path, label: fieldLabel(f.path, locale) }))
   // A path from before the event was changed stays in the list, so the row still shows what it holds
-  if (condition.path && !field) items.unshift({ value: condition.path, label: fieldLabel(condition.path) })
+  if (condition.path && !field) items.unshift({ value: condition.path, label: fieldLabel(condition.path, locale) })
 
   // Choosing another field starts from a comparison and a value that make sense for it
   const choose = (path: string) => {
@@ -199,7 +204,7 @@ function ConditionRow({
         )}
       </div>
       {ready && condition.path && !field && (
-        <p className="text-xs text-destructive">This event has no such field. Pick another, or it never matches.</p>
+        <p className="text-xs text-destructive">{t('This event has no such field. Pick another, or it never matches.')}</p>
       )}
       {condition.path && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Comparison">
@@ -210,7 +215,7 @@ function ConditionRow({
               onClick={() => onChange({ ...condition, op })}
               className="px-2.5 py-1.5"
             >
-              {field?.type === 'number' ? OPERATOR_SYMBOLS[op] : (WORDS[op] ?? OPERATOR_SYMBOLS[op])}
+              {field?.type === 'number' ? OPERATOR_SYMBOLS[op] : t(WORDS[op] ?? OPERATOR_SYMBOLS[op])}
             </Chip>
           ))}
         </div>
@@ -322,6 +327,7 @@ export function TriggerInspector({
   onChange: (patch: Partial<Draft>) => void
 }) {
   return (
+    <LocalizedContent>
     <>
       <div>
         <h2 className="text-base font-semibold">{topicLabel(draft.trigger)}</h2>
@@ -343,6 +349,7 @@ export function TriggerInspector({
         />
       </Section>
     </>
+    </LocalizedContent>
   )
 }
 
@@ -369,6 +376,7 @@ export function StepInspector({
   confirmRemove?: string
 }) {
   return (
+    <LocalizedContent>
     <>
       {step.type === 'wait' && <WaitFields step={step} onChange={onChange} />}
       {step.type === 'branch' && (
@@ -410,6 +418,7 @@ export function StepInspector({
       <div className="flex-1" />
       <RemoveButton onRemove={onRemove} confirm={confirmRemove} />
     </>
+    </LocalizedContent>
   )
 }
 
@@ -445,16 +454,17 @@ function RemoveButton({ onRemove, confirm }: { onRemove: () => void; confirm?: s
 }
 
 function WaitFields({ step, onChange }: { step: Extract<Step, { type: 'wait' }>; onChange: (next: Step) => void }) {
+  const { locale, t } = useAdminLocale()
   const { n, unit } = waitParts(step.minutes)
   const set = (nextN: number, nextUnit: WaitUnit) => onChange({ ...step, minutes: nextN * UNIT_MINUTES[nextUnit] })
   return (
     <>
-      <h2 className="text-base font-semibold">Wait {waitText(step.minutes)}</h2>
-      <Stepper value={n} onChange={(v) => set(v, unit)} label="How long" />
+      <h2 className="text-base font-semibold">{t('Wait for {duration}', { duration: waitText(step.minutes, locale) })}</h2>
+      <Stepper value={n} onChange={(v) => set(v, unit)} label={t('How long')} />
       <div className="flex gap-2" role="group" aria-label="Unit">
         {(['minutes', 'hours', 'days'] as const).map((u) => (
           <Chip key={u} active={unit === u} onClick={() => set(n, u)} className="flex-1 capitalize">
-            {u}
+            {t(u)}
           </Chip>
         ))}
       </div>
@@ -473,18 +483,19 @@ function EmailFields({
   templates: EmailTemplate[] | undefined
   onChange: (next: Step) => void
 }) {
+  const { locale, t } = useAdminLocale()
   // Where the event has an address, offer it: nobody remembers the name of the field
   const addresses = fields.filter((f) => f.type === 'string' && /email/i.test(f.path))
   return (
     <>
-      <h2 className="text-base font-semibold">Send an email</h2>
+      <h2 className="text-base font-semibold">{t('Send an email')}</h2>
       {templates && templates.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          You have no emails yet.{' '}
+          {t('You have no emails yet.')}{' '}
           <Link to="/admin/settings/notifications" className="underline">
-            Write one under Settings → Notifications
+            {t('Write one under Settings → Notifications')}
           </Link>
-          , then pick it here.
+          {t(', then pick it here.')}
         </p>
       ) : (
         <Section title="Which email">
@@ -512,7 +523,7 @@ function EmailFields({
             ))}
           </div>
           <Link to="/admin/settings/notifications" className="text-xs text-muted-foreground underline">
-            Write or edit emails
+            {t('Write or edit emails')}
           </Link>
         </Section>
       )}
@@ -532,12 +543,12 @@ function EmailFields({
                 onClick={() => onChange({ ...step, to: `{{ ${f.path} }}` })}
                 className="px-2.5 py-1.5"
               >
-                {fieldLabel(f.path)}
+                {fieldLabel(f.path, locale)}
               </Chip>
             ))}
           </div>
         )}
-        <p className="text-xs text-muted-foreground">People who opted out are skipped.</p>
+        <p className="text-xs text-muted-foreground">{t('People who opted out are skipped.')}</p>
       </Section>
     </>
   )
@@ -552,6 +563,7 @@ function SetFieldFields({
   customFields: CustomFieldDefinition[] | undefined
   onChange: (next: Step) => void
 }) {
+  const { t } = useAdminLocale()
   const defs = (customFields ?? []).filter((f) => f.resource === step.resource)
   const def = defs.find((f) => f.key === step.key)
   const items = defs.map((f) => ({ value: f.key, label: f.label }))
@@ -560,7 +572,7 @@ function SetFieldFields({
   const start = (d: CustomFieldDefinition | undefined) => (d?.type === 'boolean' ? true : '')
   return (
     <>
-      <h2 className="text-base font-semibold">Set a custom field</h2>
+      <h2 className="text-base font-semibold">{t('Set a custom field')}</h2>
       <div className="flex gap-2" role="group" aria-label="Of the">
         {(['customer', 'order'] as const).map((r) => (
           <Chip
@@ -569,15 +581,15 @@ function SetFieldFields({
             onClick={() => onChange({ ...step, resource: r, key: '', value: '' })}
             className="flex-1 capitalize"
           >
-            {r}
+            {t(r)}
           </Chip>
         ))}
       </div>
       {customFields && defs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No {step.resource} has a custom field yet.{' '}
+          {t('No {resource} has a custom field yet.', { resource: t(step.resource) })}{' '}
           <Link to="/admin/settings/custom-fields" className="underline">
-            Add one under Settings → Custom fields
+            {t('Add one under Settings → Custom fields')}
           </Link>
           .
         </p>
@@ -637,7 +649,7 @@ function SetFieldFields({
         />
       )}
       <p className="text-xs text-muted-foreground">
-        Sets it on the customer or order the event is about. If it already has that value, nothing changes.
+        {t('Sets it on the customer or order the event is about. If it already has that value, nothing changes.')}
       </p>
     </>
   )

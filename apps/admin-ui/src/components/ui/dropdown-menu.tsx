@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -39,7 +40,9 @@ function DropdownMenuContent({
             className,
           )}
           {...props}
-        />
+        >
+          <LocalizedContent>{props.children}</LocalizedContent>
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   )

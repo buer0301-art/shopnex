@@ -1,3 +1,4 @@
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLinkIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -57,11 +58,11 @@ export function AppCatalogCard({ shopId, superAdmin }: { shopId: string; superAd
           <p className="text-destructive">{error.message}</p>
         ) : apps.length === 0 ? (
           <p className="py-6 text-center text-muted-foreground">
-            {data.marketplaceConnected
+            <LocalizedContent>{data.marketplaceConnected
               ? 'No more apps to install.'
               : superAdmin
                 ? 'No more apps to install. Connect this install to the marketplace in Settings to browse more.'
-                : 'No more apps to install. A super admin can connect this install to the marketplace for more.'}
+                : 'No more apps to install. A super admin can connect this install to the marketplace for more.'}</LocalizedContent>
           </p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">

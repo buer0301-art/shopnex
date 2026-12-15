@@ -23,17 +23,26 @@ export {
   addMember,
   ensureDefaultShop,
   getFirstMembership,
+  getEffectiveShopRole,
   canActInShop,
   getShopById,
+  hostedCheckoutUrl,
   listSwitchableShops,
   updateShop,
   withStorefrontUrl,
 } from './shops'
-export { getOpenInvitation, userExists } from './invitations'
-export { createShop, NEW_SHOP_NAME } from './provisioning'
+export { createShop, createPersonalTenant, allocateShopSubdomain, nameSlug, NEW_SHOP_NAME } from './provisioning'
 export * as staffService from './staff'
 export { StaffError, type StaffErrorCode } from './staff'
 export * as platformService from './platform'
 export * as domainService from './domains'
 export { DomainError, challengeHost, type DomainErrorCode } from './domains'
 export { RESERVED_SLUGS, isSubdomainSlug, subdomainSlug, subdomainUrl, type RootDomain } from './subdomains'
+export { assignDefaultTenantOwner, hasShopTenantMembership, isShopActive, isTenantActive } from './tenants'
+export { DEFAULT_TENANT_ID, TENANT_STATUSES, type TenantStatus } from '@shopnex/core/schema'
+export * as tenantService from './tenant-management'
+export { TenantError } from './tenancy.errors'
+export * as platformDomainService from './platform-domains'
+
+export * as teamService from './tenant-team'
+export type { StaffAccess } from './tenant-team'

@@ -1,7 +1,14 @@
 // The shapes of this module's API: what the admin routes accept and answer. Plain Zod, no oRPC or server code, so the
 // admin UI imports the same schemas for its forms.
 import { z } from 'zod'
-import { TRANSLATABLE_RESOURCES } from './languages.schema'
+import {
+  TRANSLATABLE_RESOURCES,
+  themeBlockField,
+  themeSectionField,
+  themeSettingField,
+} from './languages.schema'
+
+export { themeBlockField, themeSectionField, themeSettingField }
 
 /** A language tag's shape once canonical: 2 or 3 letters, then subtags such as a script or a region (fr, pt-BR, zh-Hant) */
 export const LANGUAGE_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/
@@ -92,7 +99,7 @@ export const translationInput = z.object({
   resource: z.enum(TRANSLATABLE_RESOURCES),
   resourceId: z.uuid(),
   language,
-  field: z.string().min(1).max(80),
+  field: z.string().min(1).max(200),
   /** The translated text; an empty text removes the translation */
   value: z.string().max(100_000),
   /** The record's text in the shop's language that this was translated from (its fingerprint is kept to spot later edits) */

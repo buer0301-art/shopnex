@@ -1,0 +1,99 @@
+{
+  "collection": {
+    "all_products": "全部商品",
+    "apply": "应用",
+    "clear_all": "全部清除",
+    "clear_filters": "清除筛选",
+    "collections": "商品分类",
+    "filter_availability": "库存状态",
+    "filter_price": "价格",
+    "filter_product_type": "商品类型",
+    "filter_tag": "标签",
+    "filter_vendor": "品牌/供应商",
+    "filters": "筛选",
+    "first_page": "第一页",
+    "highest_price": "最高价",
+    "in_stock": "有货",
+    "lowest_price": "最低价",
+    "next_page": "下一页",
+    "no_products_found": "未找到商品",
+    "no_products_here_yet": "这里还没有商品",
+    "no_products_match_these_filters": "没有符合当前筛选条件的商品",
+    "price_from": "最低 {{ amount }}",
+    "price_up_to": "最高 {{ amount }}",
+    "remove": "移除",
+    "search_for_something": "请输入搜索关键词",
+    "search_products": "搜索商品",
+    "see_all_products": "查看全部商品",
+    "sort_alphabetical": "按名称 A–Z",
+    "sort_colon": "排序：",
+    "sort_featured": "精选推荐",
+    "sort_latest_arrivals": "最新上架",
+    "sort_price_high_low": "价格从高到低",
+    "sort_price_low_high": "价格从低到高"
+  },
+  "error": {
+    "back_to_home": "返回首页",
+    "page_not_found": "页面未找到",
+    "the_page_youre_looking_for_doesnt": "您访问的页面不存在或已被移动。"
+  },
+  "general": {
+    "account": "账号",
+    "all_of": "全部 {{ title }}",
+    "announcements": "公告",
+    "close_menu": "关闭菜单",
+    "home": "首页",
+    "next_announcement": "下一条公告",
+    "no": "否",
+    "open_menu": "打开菜单",
+    "pause_announcements": "暂停公告轮播",
+    "play_announcements": "播放公告轮播",
+    "previous_announcement": "上一条公告",
+    "products": "商品",
+    "search": "搜索",
+    "yes": "是"
+  },
+  "js": {
+    "cart": {
+      "browse": "浏览商品",
+      "calculated_at_checkout": "结账时计算",
+      "checkout": "去结账",
+      "close": "关闭购物车",
+      "discount": "折扣（{{ code }}）",
+      "empty": "购物车还是空的。",
+      "increase_quantity": "增加数量",
+      "label": "购物车",
+      "not_enough_stock": "库存不足",
+      "open": "打开购物车",
+      "open_count": {
+        "one": "打开购物车，共 {{ count }} 件商品",
+        "other": "打开购物车，共 {{ count }} 件商品"
+      },
+      "reduce_quantity": "减少数量",
+      "remove_item": "移除商品",
+      "shipping_taxes": "运费和税费",
+      "title": "购物车",
+      "total": "总计"
+    },
+    "product": {
+      "add_to_cart": "加入购物车",
+      "option_out_of_stock": "{{ name }} {{ value }}（缺货）",
+      "out_of_stock": "已缺货",
+      "unavailable": "暂不可售"
+    }
+  },
+  "product": {
+    "add_to_cart": "加入购物车",
+    "add_to_cart_button": "加入购物车",
+    "description": "商品描述",
+    "details": "商品详情",
+    "from": "起",
+    "next_image": "下一张图片",
+    "out_of_stock": "已缺货",
+    "previous_image": "上一张图片",
+    "related_products": "相关商品",
+    "select_options": "选择规格",
+    "tags": "标签：",
+    "view_file": "查看文件"
+  }
+}

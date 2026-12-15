@@ -5,6 +5,7 @@ import { OpenAPIGenerator } from '@orpc/openapi'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
 import { router } from '@shopnex/api/router'
 import { PUBLISHABLE_KEY_HEADER } from '@shopnex/storefront-sdk'
+import { localizeOpenApiSpec } from '@shopnex/api/openapi-locales'
 
 const generator = new OpenAPIGenerator({ schemaConverters: [new ZodToJsonSchemaConverter()] })
 
@@ -54,6 +55,8 @@ for (const item of Object.values(spec.paths ?? {})) {
 
 await writeFile('public/openapi.json', JSON.stringify(spec))
 console.log(`Wrote public/openapi.json (${Object.keys(spec.paths ?? {}).length} paths)`)
+await writeFile('public/openapi.zh-CN.json', JSON.stringify(localizeOpenApiSpec(spec, 'zh-CN')))
+console.log('Wrote public/openapi.zh-CN.json')
 
 // Same pinned Scalar build and privacy settings as the API's own /api/v1/docs page
 const SCALAR_SCRIPT = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.73.0/dist/browser/standalone.js'
@@ -80,7 +83,17 @@ await writeFile(
   <body>
     <div id="app"></div>
     <script src="${SCALAR_SCRIPT}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
-    <script>Scalar.createApiReference('#app', ${JSON.stringify(scalarConfig)})</script>
+    <script>
+      const requestedLanguage = new URLSearchParams(location.search).get('lang')
+      const language = requestedLanguage === 'zh-CN' || requestedLanguage !== 'en' && navigator.language.toLowerCase().startsWith('zh')
+        ? 'zh-CN'
+        : 'en'
+      Scalar.createApiReference('#app', {
+        ...${JSON.stringify(scalarConfig)},
+        url: language === 'zh-CN' ? '/openapi.zh-CN.json' : '/openapi.json',
+        localization: { locale: language },
+      })
+    </script>
   </body>
 </html>
 `,

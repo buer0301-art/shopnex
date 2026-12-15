@@ -10,7 +10,7 @@ describe('oauthErrorMessage', () => {
   })
 
   test('says what happened when sign-up is refused or the visitor cancels', () => {
-    assert.match(oauthErrorMessage('unable_to_create_user'), /invitation/)
+    assert.match(oauthErrorMessage('unable_to_create_user'), /Sign-up may be disabled/)
     assert.equal(oauthErrorMessage('access_denied'), 'Sign-in was cancelled.')
   })
 

@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { shopnexSecret } from '@shopnex/db/secrets'
 
 const TTL_SECONDS = 60 * 60
+export const MAX_PREVIEW_TTL_SECONDS = 14 * 24 * 60 * 60
 const LABEL = 'shopnex:theme-preview:v1'
 
 // `copy`: the shop_themes row
@@ -22,8 +23,14 @@ function key() {
 
 const sign = (body: string) => createHmac('sha256', key()).update(body).digest('base64url')
 
-export function createPreviewToken(shopId: string, copyId: string, now = Date.now()) {
-  const expiresAt = new Date(now + TTL_SECONDS * 1000)
+export function createPreviewToken(
+  shopId: string,
+  copyId: string,
+  now = Date.now(),
+  ttlSeconds = TTL_SECONDS,
+) {
+  const clamped = Math.min(Math.max(60, Math.floor(ttlSeconds)), MAX_PREVIEW_TTL_SECONDS)
+  const expiresAt = new Date(now + clamped * 1000)
   const payload: Payload = { shop: shopId, copy: copyId, exp: Math.floor(expiresAt.getTime() / 1000) }
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
   return { token: `${body}.${sign(body)}`, expiresAt }

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { SAVE_BAR_SLOT, useSlot } from '@/components/admin/page-header'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 /**
  * The one Save for an editor page: while the form has changes it is a bar in the middle of the admin's top bar (so the
@@ -44,7 +45,7 @@ export function UnsavedBar({
         slot &&
         createPortal(
           <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-card py-1 pr-1 pl-4 shadow-flyout ring-1 ring-foreground/10">
-            <span className="text-sm font-medium max-sm:hidden">{message}</span>
+            <span className="text-sm font-medium max-sm:hidden"><LocalizedContent>{message}</LocalizedContent></span>
             <Button
               type="button"
               variant="ghost"

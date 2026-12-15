@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { PlusIcon, XIcon } from 'lucide-react'
@@ -103,6 +104,7 @@ function CollectionEditor({ collection }: { collection: Collection }) {
 
 // Membership saves immediately, independent of the form above
 function CollectionProducts({ collectionId }: { collectionId: string }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const members = useQuery(orpc.admin.collections.products.queryOptions({ input: { id: collectionId } }))
@@ -164,7 +166,7 @@ function CollectionProducts({ collectionId }: { collectionId: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">No other products match “{search}”.</p>
+              <p className="text-sm text-muted-foreground">{t('No other products match “{search}”.', { search })}</p>
             ))}
         </div>
 

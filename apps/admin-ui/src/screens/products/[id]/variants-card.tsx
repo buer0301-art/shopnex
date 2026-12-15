@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { ImageIcon, ImagePlusIcon, PlusIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useController, type Control } from 'react-hook-form'
@@ -33,6 +34,7 @@ const variantForm = variantInput.pick({
 const isDefaultOnly = (p: Product) => p.options.length === 0
 
 export function VariantsCard({ product, currency }: { product: Product; currency: string }) {
+  const { t } = useAdminLocale()
   const [editing, setEditing] = useState<Variant | null>(null)
   const [editingOptions, setEditingOptions] = useState(false)
   const queryClient = useQueryClient()
@@ -72,7 +74,7 @@ export function VariantsCard({ product, currency }: { product: Product; currency
       ? []
       : [
           col.accessor('title', {
-            header: 'Variant',
+            header: t('Variant'),
             cell: (c) => (
               <span className="flex items-center gap-2">
                 <VariantThumb url={c.row.original.imageUrl} />
@@ -82,21 +84,21 @@ export function VariantsCard({ product, currency }: { product: Product; currency
           }),
         ]),
     col.accessor('priceCents', {
-      header: 'Price',
+      header: t('Price'),
       cell: (c) => money(c.getValue()),
       meta: { className: 'tabular-nums' },
     }),
     col.accessor('compareAtPriceCents', {
-      header: 'Compare-at',
+      header: t('Compare-at'),
       cell: (c) => <span className="text-muted-foreground">{money(c.getValue())}</span>,
       meta: { className: 'tabular-nums' },
     }),
-    col.accessor('sku', { header: 'SKU', cell: (c) => c.getValue() ?? '—' }),
+    col.accessor('sku', { header: t('SKU'), cell: (c) => c.getValue() ?? '—' }),
     col.accessor('inventoryQuantity', {
-      header: 'Available',
+      header: t('Available'),
       cell: (c) => {
         const qty = c.getValue()
-        if (qty == null) return <span className="text-muted-foreground">Not tracked</span>
+        if (qty == null) return <span className="text-muted-foreground">{t('Not tracked')}</span>
         return <span className={qty <= 0 ? 'text-destructive' : undefined}>{qty}</span>
       },
       meta: { className: 'text-right tabular-nums' },
@@ -107,7 +109,7 @@ export function VariantsCard({ product, currency }: { product: Product; currency
     <Card>
       <CardHeader>
         <CardTitle>
-          {isDefaultOnly(product) ? 'Pricing & inventory' : `Variants (${product.variants.length})`}
+          {isDefaultOnly(product) ? t('Pricing & inventory') : t('Variants ({count})', { count: product.variants.length })}
         </CardTitle>
         <CardAction>
           <Button variant="outline" size="sm" onClick={() => setEditingOptions(true)}>
@@ -142,7 +144,7 @@ export function VariantsCard({ product, currency }: { product: Product; currency
           {editing && (
             <>
               <DialogHeader>
-                <DialogTitle>{isDefaultOnly(product) ? 'Pricing & inventory' : editing.title}</DialogTitle>
+                <DialogTitle>{isDefaultOnly(product) ? t('Pricing & inventory') : editing.title}</DialogTitle>
                 <DialogDescription>{product.title}</DialogDescription>
               </DialogHeader>
               <VariantForm
@@ -174,6 +176,7 @@ function VariantForm({
   currency: string
   onSaved: () => void
 }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const form = useZodForm(variantForm, {
     defaultValues: {
@@ -223,7 +226,7 @@ function VariantForm({
           label="Available"
           nullable
           min={0}
-          placeholder="Not tracked"
+          placeholder={t('Not tracked')}
           description="Leave empty to sell without tracking stock."
         />
         <VariantImagePicker control={form.control} productId={productId} images={images} />

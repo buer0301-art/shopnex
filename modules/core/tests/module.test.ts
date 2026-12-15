@@ -18,9 +18,9 @@ describe('core manifest', () => {
       const schema = (await import(`${root}src/${file}`)) as Record<string, unknown>
       for (const value of Object.values(schema)) if (is(value, PgTable)) exported.add(value)
     }
-    assert.equal(exported.size, 4)
+    assert.equal(exported.size, 5)
     assert.deepEqual(new Set(Object.values(coreModule.tables)), exported)
-    assert.deepEqual(Object.keys(coreModule.tables).sort(), ['apiTokens', 'apps', 'shops', 'user'])
+    assert.deepEqual(Object.keys(coreModule.tables).sort(), ['apiTokens', 'apps', 'shops', 'tenants', 'user'])
   })
 
   test('the name is the folder, and it depends on no module', () => {
@@ -43,6 +43,6 @@ describe('core manifest', () => {
     const names = Object.values(coreModule.tables).map(
       (t) => (t as unknown as { [k: symbol]: string })[Symbol.for('drizzle:Name')],
     )
-    assert.deepEqual(names.sort(), ['api_tokens', 'apps', 'shops', 'user'])
+    assert.deepEqual(names.sort(), ['api_tokens', 'apps', 'shops', 'tenants', 'user'])
   })
 })

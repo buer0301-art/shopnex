@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Settings → AI: built-in AI (Claude or OpenAI) with the shop's own API key. On, it adds ✨ Generate to the product
 // editor; staff review every suggestion before it's saved. Saving checks the key with the provider first.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -54,6 +55,7 @@ export function AiCard() {
 }
 
 function AiForm({ data }: { data: Data }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const form = useZodForm(aiSettingsInput, { defaultValues: toValues(data) })
   const update = useMutation(orpc.admin.aiSettings.update.mutationOptions())
@@ -105,7 +107,7 @@ function AiForm({ data }: { data: Data }) {
           type="password"
           autoComplete="off"
           placeholder={hasKey ? 'Saved (enter a new key to replace it)' : ''}
-          description={`Create one at ${provider.keyHint}. It's stored encrypted.`}
+          description={t("Create one at {location}. It's stored encrypted.", { location: provider.keyHint })}
         />
         <TextField
           control={form.control}
@@ -113,7 +115,10 @@ function AiForm({ data }: { data: Data }) {
           label="Model"
           autoComplete="off"
           placeholder={provider.models[0]}
-          description={`Leave empty for ${provider.models[0]}. Any model your key can use works, e.g. ${provider.models.join(', ')}.`}
+          description={t('Leave empty for {defaultModel}. Any model your key can use works, e.g. {models}.', {
+            defaultModel: provider.models[0] ?? '',
+            models: provider.models.join(', '),
+          })}
         />
         <TextareaField
           control={form.control}

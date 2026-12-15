@@ -1,7 +1,8 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { PlusIcon, UsersIcon } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DataTable, columnHelper } from '@/components/admin/data-table'
 import { useListParams } from '@/components/admin/list-params'
 import { EmptyState } from '@/components/admin/empty-state'
@@ -26,18 +27,20 @@ import { ExportCustomersDialog } from './export-customers'
 type Customer = Outputs['admin']['customers']['list']['items'][number]
 
 const col = columnHelper<Customer>()
-const columns = [
+const columnsFor = (locale: string) => [
   col.accessor('name', { header: 'Name', cell: (c) => c.getValue() ?? '—' }),
   col.accessor('email', { header: 'Email' }),
   col.accessor('phone', { header: 'Phone', cell: (c) => c.getValue() ?? '—' }),
   col.accessor('createdAt', {
     header: 'Added',
-    cell: (c) => formatDate(c.getValue()),
+    cell: (c) => formatDate(c.getValue(), locale),
     meta: { className: 'text-right tabular-nums' },
   }),
 ]
 
 export function CustomerList() {
+  const { t, locale } = useAdminLocale()
+  const columns = useMemo(() => columnsFor(locale), [locale])
   const { page, pageSize, search, range, setPage, setSearch } = useListParams()
   const { data, error, isPending } = useQuery({
     ...orpc.admin.customers.list.queryOptions({ input: { ...range, search: search || undefined } }),
@@ -70,7 +73,7 @@ export function CustomerList() {
         rowLink={(c) => ({ to: '/admin/customers/$id', params: { id: c.id } })}
         isPending={isPending}
         error={error}
-        empty={`No customers match “${search}”.`}
+        empty={t('No customers match “{search}”.', { search })}
         blank={
           search ? undefined : (
             <EmptyState icon={UsersIcon} title="Add your first customer" action={<NewCustomerButton />}>

@@ -1,3 +1,6 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
+import { useRouter } from '@tanstack/react-router'
+import { clearAdminContext } from '@/lib/admin-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -24,32 +27,57 @@ import { orpc, type Outputs } from '@/lib/orpc'
 
 type Domain = Outputs['admin']['domains']['list']['domains'][number]
 
+function useRefreshDomains() {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  return async () => {
+    clearAdminContext(router)
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.admin.domains.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.admin.shop.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.admin.tenants.shops.key() }),
+      router.invalidate(),
+    ])
+  }
+}
+
 export function DomainsCard() {
+  const { locale, t } = useAdminLocale()
+  const refresh = useRefreshDomains()
+  const primary = useMutation(orpc.admin.domains.makePrimary.mutationOptions({
+    onSuccess: async () => { toast.success(t('Primary domain updated')); await refresh() },
+    onError: (error) => toast.error(t(error.message)),
+  }))
   const { data, error, isPending } = useQuery(orpc.admin.domains.list.queryOptions())
 
   const col = columnHelper<Domain>()
   const columns = [
     col.accessor('domain', {
-      header: 'Domain',
+      header: t('Domain'),
       cell: ({ row: { original: d } }) => <span className="font-medium">{d.domain}</span>,
     }),
     col.display({
       id: 'status',
-      header: 'Status',
+      header: t('Status'),
       cell: ({ row: { original: d } }) =>
         d.verified ? (
           <span className="flex items-center gap-2">
-            <Badge variant="secondary">Verified</Badge>
-            <span className="text-xs text-muted-foreground">{formatDate(d.verifiedAt!)}</span>
+            <Badge variant="secondary">{t(d.isPrimary ? 'Primary domain' : 'Verified')}</Badge>
+            <span className="text-xs text-muted-foreground">{formatDate(d.verifiedAt!, locale)}</span>
           </span>
         ) : (
-          <Badge variant="outline">Pending verification</Badge>
+          <Badge variant="outline">{t('Pending')}</Badge>
         ),
     }),
     col.display({
       id: 'actions',
       cell: ({ row: { original: d } }) => (
         <span className="flex justify-end gap-1">
+          {data?.routing && d.verified && !d.isPrimary && (
+            <Button size="sm" variant="outline" disabled={primary.isPending} onClick={() => primary.mutate({ id: d.id })}>
+              {t('Make primary')}
+            </Button>
+          )}
           {!d.verified && <VerifyButton domain={d} />}
           <DeleteDomainButton domain={d} />
         </span>
@@ -61,9 +89,9 @@ export function DomainsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Domains</CardTitle>
+        <CardTitle>{t('Domains')}</CardTitle>
         <CardDescription>
-          Add the address your storefront lives on, create the DNS record shown to prove you own it, then verify.
+          {t('Verify the TXT record and point your CNAME to the platform. Other shop addresses will redirect to the primary domain.')}
         </CardDescription>
         <CardAction>
           <NewDomainButton />
@@ -72,9 +100,7 @@ export function DomainsCard() {
       <CardContent className="space-y-4">
         {data && !data.routing && (
           <p className="rounded-md border bg-muted/50 p-3 text-sm text-muted-foreground">
-            This install serves one shop on every address, so your storefront already answers on any domain that points
-            here. Domains choose the shop per address when the server runs with{' '}
-            <code className="font-mono text-xs">TENANCY_MODE=multi</code>.
+            {t('Single-shop mode serves the same shop at every address.')}
           </p>
         )}
         <DataTable
@@ -83,7 +109,7 @@ export function DomainsCard() {
           getRowId={(d) => d.id}
           isPending={isPending}
           error={error}
-          empty="No domains yet."
+          empty={t('No domains yet.')}
         />
       </CardContent>
     </Card>
@@ -91,18 +117,19 @@ export function DomainsCard() {
 }
 
 function CopyValue({ label, value }: { label: string; value: string }) {
+  const { t } = useAdminLocale()
   return (
     <div className="space-y-1">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium text-muted-foreground">{t(label)}</div>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 font-mono text-xs">{value}</code>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Copy ${label.toLowerCase()}`}
+          aria-label={t('Copy {label}', { label: t(label) })}
           onClick={async () => {
             await navigator.clipboard.writeText(value)
-            toast.success('Copied')
+            toast.success(t('Copied'))
           }}
         >
           <CopyIcon />
@@ -113,6 +140,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
 }
 
 function NewDomainButton() {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   // After adding: the record to create
@@ -146,7 +174,7 @@ function NewDomainButton() {
         {added ? (
           <>
             <DialogHeader>
-              <DialogTitle>Verify {added.domain}</DialogTitle>
+              <DialogTitle>{t('Verify {domain}', { domain: added.domain })}</DialogTitle>
               <DialogDescription>
                 Add this TXT record at your DNS provider, then press Verify on the domain. DNS changes can take a while
                 to show up.
@@ -192,7 +220,8 @@ function NewDomainButton() {
 }
 
 function VerifyButton({ domain }: { domain: Domain }) {
-  const queryClient = useQueryClient()
+  const { t } = useAdminLocale()
+  const refresh = useRefreshDomains()
   const [open, setOpen] = useState(false)
   const verify = useMutation(orpc.admin.domains.verify.mutationOptions())
 
@@ -200,14 +229,14 @@ function VerifyButton({ domain }: { domain: Domain }) {
     try {
       const result = await verify.mutateAsync({ id: domain.id })
       if (result.verified) {
-        await queryClient.invalidateQueries({ queryKey: orpc.admin.domains.key() })
-        toast.success(`${domain.domain} verified`)
+        await refresh()
+        toast.success(t('{domain} verified', { domain: domain.domain }))
         setOpen(false)
       } else {
-        toast.error('We couldn’t find the TXT record yet. DNS changes can take a while; try again shortly.')
+        toast.error(t('We couldn’t find the TXT record yet. DNS changes can take a while; try again shortly.'))
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not verify domain')
+      toast.error(t(error instanceof Error ? error.message : 'Could not verify domain'))
     }
   }
 
@@ -216,7 +245,7 @@ function VerifyButton({ domain }: { domain: Domain }) {
       <DialogTrigger render={<Button variant="outline" size="sm" />}>Verify</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Verify {domain.domain}</DialogTitle>
+          <DialogTitle>{t('Verify {domain}', { domain: domain.domain })}</DialogTitle>
           <DialogDescription>Create this TXT record at your DNS provider, then check it.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -236,18 +265,19 @@ function VerifyButton({ domain }: { domain: Domain }) {
 }
 
 function DeleteDomainButton({ domain }: { domain: Domain }) {
-  const queryClient = useQueryClient()
+  const { t } = useAdminLocale()
+  const refresh = useRefreshDomains()
   const [open, setOpen] = useState(false)
   const remove = useMutation(orpc.admin.domains.delete.mutationOptions())
 
   async function onDelete() {
     try {
       await remove.mutateAsync({ id: domain.id })
-      await queryClient.invalidateQueries({ queryKey: orpc.admin.domains.key() })
-      toast.success('Domain removed')
+      await refresh()
+      toast.success(t('Domain removed'))
       setOpen(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not remove domain')
+      toast.error(t(error instanceof Error ? error.message : 'Could not remove domain'))
     }
   }
 
@@ -256,7 +286,7 @@ function DeleteDomainButton({ domain }: { domain: Domain }) {
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>Remove</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Remove {domain.domain}?</DialogTitle>
+          <DialogTitle>{t('Remove {domain}?', { domain: domain.domain })}</DialogTitle>
           <DialogDescription>
             {domain.verified
               ? 'In multi-shop mode the storefront stops responding on this address right away. You can add it again later, but will need to verify it again.'

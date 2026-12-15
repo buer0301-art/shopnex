@@ -1,6 +1,7 @@
 import { db } from '@shopnex/db'
 import { channelService, storefrontKeyService } from '@shopnex/channels'
-import { ROOT_DOMAIN, isMultiTenant } from './config'
+import { isMultiTenant } from './config'
+import { isPlatformHost, primaryRootDomain } from './platform-domains'
 import {
   ensureDefaultShop,
   getFirstMembership,
@@ -8,16 +9,18 @@ import {
   getMembership,
   getShopByDomain,
   getShopById,
-  getShopBySlug,
+  getShopBySubdomain,
+  withStorefrontUrl,
 } from './shops'
+import { isShopActive, isTenantActive } from './tenants'
 import { subdomainSlug } from './subdomains'
-import { type ShopRole } from './tenancy.schema'
+import { type ShopRole, type TenantRole } from './tenancy.schema'
 import { type Shop } from '@shopnex/core/schema'
 
 export type { ShopRole }
 
 // superAdmin: platform super admin acting in this shop (may not be a member; acts as owner)
-export type AdminTenant = { shop: Shop; role: ShopRole; superAdmin: boolean }
+export type AdminTenant = { shop: Shop; role: ShopRole; tenantRole: TenantRole | null; superAdmin: boolean }
 
 // x-forwarded-host is client-controllable unless a trusted proxy sets it; fine for public
 // storefront reads, but never use it for admin authorization.
@@ -42,16 +45,21 @@ export async function resolveStorefrontShop(headers: Headers): Promise<Storefron
   const key = headers.get(PUBLISHABLE_KEY_HEADER)
   if (key) {
     const found = await storefrontKeyService.shopByKey(key, db)
-    return found ? { ok: true, shop: found.shop, channelId: found.channelId } : { ok: false, reason: 'invalid_key' }
+    return found && (await isShopActive(found.shop))
+      ? { ok: true, shop: await withStorefrontUrl(found.shop), channelId: found.channelId }
+      : { ok: false, reason: 'invalid_key' }
   }
   if (!isMultiTenant) {
     const shop = await ensureDefaultShop()
+    if (!(await isShopActive(shop))) return { ok: false, reason: 'shop_not_found' }
     return { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
   }
   const host = hostOf(headers)
-  const slug = ROOT_DOMAIN ? subdomainSlug(host, ROOT_DOMAIN) : null
-  const shop = slug ? await getShopBySlug(slug) : await getShopByDomain(host)
-  return shop
+  const root = await primaryRootDomain()
+  const slug = root ? subdomainSlug(host, root) : null
+  if (!slug && (await isPlatformHost(host))) return { ok: false, reason: 'shop_not_found' }
+  const shop = slug ? await getShopBySubdomain(slug) : await getShopByDomain(host)
+  return shop && (await isShopActive(shop))
     ? { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
     : { ok: false, reason: 'shop_not_found' }
 }
@@ -71,10 +79,10 @@ export async function resolveAdminShop(input: {
     const shopId = input.activeShopId ?? (await getFirstMembership(input.userId))?.organizationId
     shop = shopId ? await getShopById(shopId) : input.superAdmin ? await getFirstShop() : null
   }
-  if (!shop) return null
+  if (!shop || !(await isTenantActive(shop))) return null
 
-  if (input.superAdmin) return { shop, role: 'owner', superAdmin: true }
+  if (input.superAdmin) return { shop, role: 'owner', tenantRole: 'owner', superAdmin: true }
 
   const member = await getMembership(shop.id, input.userId)
-  return member ? { shop, role: member.role as ShopRole, superAdmin: false } : null
+  return member ? { shop, role: member.role, tenantRole: member.tenantRole, superAdmin: false } : null
 }

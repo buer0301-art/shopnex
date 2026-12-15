@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { GiftIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -29,6 +30,7 @@ function status(card: GiftCard): { label: string; variant: 'default' | 'secondar
 }
 
 export function GiftCardList({ currency }: { currency: string }) {
+  const { locale } = useAdminLocale()
   const { data, error, isPending } = useQuery(orpc.admin.giftCards.list.queryOptions())
   const money = (cents: number) => formatMoney(cents, currency)
 
@@ -59,7 +61,7 @@ export function GiftCardList({ currency }: { currency: string }) {
       header: 'For',
       cell: ({ row: { original: card } }) => card.recipientEmail ?? '',
     }),
-    col.accessor('createdAt', { header: 'Issued', cell: ({ getValue }) => formatDate(getValue()) }),
+    col.accessor('createdAt', { header: 'Issued', cell: ({ getValue }) => formatDate(getValue(), locale) }),
     col.display({
       id: 'actions',
       cell: ({ row: { original: card } }) => <GiftCardDialog card={card} currency={currency} />,

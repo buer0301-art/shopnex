@@ -30,19 +30,41 @@ export function previewPageOptions(definition: ThemeDefinition | null, catalog: 
   return [...declared, ...missing]
 }
 
-export function previewPagePath(page: string, definition: ThemeDefinition | null, catalog: PreviewCatalog): string {
+export function previewPagePath(
+  page: string,
+  definition: ThemeDefinition | null,
+  catalog: PreviewCatalog,
+  targetHandle?: string | null,
+): string {
   if (page === '404') return '/shopnex/theme-editor-404-preview'
-  if (page === 'product') return catalog.products[0] ? `/products/${catalog.products[0].handle}` : '/products'
-  if (page === 'collection') {
-    return catalog.collections[0]
-      ? `/collections/${catalog.collections[0].handle}`
-      : (definition?.pages[page]?.path ?? '/products')
+  if (page === 'product') {
+    const handle = targetHandle && catalog.products.some((p) => p.handle === targetHandle)
+      ? targetHandle
+      : catalog.products[0]?.handle
+    return handle ? `/products/${handle}` : '/products'
   }
-  if (page === 'page') return catalog.pages[0] ? `/pages/${catalog.pages[0].handle}` : '/'
+  if (page === 'collection') {
+    const handle = targetHandle && catalog.collections.some((c) => c.handle === targetHandle)
+      ? targetHandle
+      : catalog.collections[0]?.handle
+    return handle ? `/collections/${handle}` : (definition?.pages[page]?.path ?? '/products')
+  }
+  if (page === 'page') {
+    const handle = targetHandle && catalog.pages.some((p) => p.handle === targetHandle)
+      ? targetHandle
+      : catalog.pages[0]?.handle
+    return handle ? `/pages/${handle}` : '/'
+  }
 
   const declaredPath = definition?.pages[page]?.path
   if (declaredPath) return declaredPath
   return '/'
+}
+
+/** Stable ThemeDocument page key for a custom landing/content page handle (matches SDK Id pattern) */
+export function customPageKey(handle: string): string {
+  const normalized = handle.toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 58)
+  return `page_${normalized}`
 }
 
 export function templatePreviewPage(file: string): string | null {

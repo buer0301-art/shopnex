@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 // Settings → Notifications: the emails ShopNex sends by itself, each with its own Liquid (Edit), and the
 // recent ones with their status.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,6 +23,7 @@ const GROUPS: { audience: Item['audience']; title: string; description: string }
 ]
 
 export function NotificationList() {
+  const { t } = useAdminLocale()
   const settings = useQuery(orpc.admin.email.get.queryOptions())
   const { data, error } = useQuery(orpc.admin.notifications.list.queryOptions())
   return (
@@ -29,7 +31,7 @@ export function NotificationList() {
       {settings.data?.provider === 'off' && (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <span>Email is off, so these aren't sent yet.</span>
+            <span>{t("Email is off, so these aren't sent yet.")}</span>
             <Button size="sm" render={<Link to="/admin/settings/email" />}>
               Set up email
             </Button>
@@ -66,13 +68,14 @@ export function NotificationList() {
 }
 
 function NotificationRow({ item }: { item: Item }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const update = useMutation(orpc.admin.notifications.update.mutationOptions())
   const toggle = async () => {
     try {
       await update.mutateAsync({ notification: item.notification, enabled: !item.enabled })
       await queryClient.invalidateQueries({ queryKey: orpc.admin.notifications.list.queryKey() })
-      toast.success(`${item.title} ${item.enabled ? 'turned off' : 'turned on'}`)
+      toast.success(t(item.enabled ? '{notification} turned off' : '{notification} turned on', { notification: t(item.title) }))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save')
     }
@@ -81,11 +84,11 @@ function NotificationRow({ item }: { item: Item }) {
     <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 font-medium">
-          {item.title}
+          {t(item.title)}
           {item.customized && <Badge variant="secondary">Edited</Badge>}
           {!item.enabled && <Badge variant="outline">Off</Badge>}
         </div>
-        <p className="text-sm text-muted-foreground">{item.description}</p>
+        <p className="text-sm text-muted-foreground">{t(item.description)}</p>
         {item.notification === 'abandoned_cart' && <ReminderDelay />}
       </div>
       <div className="flex gap-1">
@@ -122,16 +125,17 @@ const DELAYS: [minutes: number, label: string][] = [
 // How long a checkout with an email sits untouched before the reminder. Only shoppers who ticked "email me a
 // reminder" at checkout are emailed, and every reminder has an unsubscribe link.
 function ReminderDelay() {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const { data } = useQuery(orpc.admin.notifications.abandonedCartSettings.queryOptions())
   const save = useMutation(orpc.admin.notifications.updateAbandonedCartSettings.mutationOptions())
   if (!data) return null
   const options = DELAYS.some(([m]) => m === data.delayMinutes)
     ? DELAYS
-    : [...DELAYS, [data.delayMinutes, `${data.delayMinutes} minutes`] as [number, string]].sort((a, b) => a[0] - b[0])
+    : [...DELAYS, [data.delayMinutes, t('{count} minutes', { count: data.delayMinutes })] as [number, string]].sort((a, b) => a[0] - b[0])
   return (
     <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-      Send after
+      {t('Send after')}
       <select
         value={data.delayMinutes}
         disabled={save.isPending}
@@ -139,7 +143,7 @@ function ReminderDelay() {
           try {
             await save.mutateAsync({ delayMinutes: Number(e.target.value) })
             await queryClient.invalidateQueries({ queryKey: orpc.admin.notifications.abandonedCartSettings.key() })
-            toast.success('Saved')
+            toast.success(t('Saved'))
           } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Could not save')
           }
@@ -148,11 +152,11 @@ function ReminderDelay() {
       >
         {options.map(([minutes, label]) => (
           <option key={minutes} value={minutes}>
-            {label}
+            {t(label)}
           </option>
         ))}
       </select>
-      without a completed order
+      {t('without a completed order')}
     </label>
   )
 }

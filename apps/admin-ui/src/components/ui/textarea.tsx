@@ -1,10 +1,16 @@
 import * as React from 'react'
 import { cn } from 'cn'
+import { translate } from '@shopnex/admin-i18n'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 
-function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
+function Textarea({ className, placeholder, title, 'aria-label': ariaLabel, ...props }: React.ComponentProps<'textarea'>) {
+  const { locale } = useAdminLocale()
   return (
     <textarea
       data-slot="textarea"
+      placeholder={placeholder ? translate(locale, placeholder) : placeholder}
+      title={title ? translate(locale, title) : title}
+      aria-label={ariaLabel ? translate(locale, ariaLabel) : ariaLabel}
       className={cn(
         'flex field-sizing-content min-h-16 w-full rounded-lg border border-transparent bg-card shadow-field px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
         className,

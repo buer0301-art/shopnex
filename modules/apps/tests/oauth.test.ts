@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import * as fx from './fixtures'
 import { appAuthorizationCodes, appInstallations } from '../src/apps.schema'
-import { apps } from '@shopnex/core/schema'
+import { apps, DEFAULT_TENANT_ID, tenants } from '@shopnex/core/schema'
 
 const { db, eq, appService, SHOP, REDIRECT } = fx
 const { AppError } = await import('../src/apps.errors')
@@ -119,24 +119,24 @@ describe('what an authorize request may ask for', () => {
 
   test('an unknown or delisted app is an invalid client', async () => {
     const a = await fx.newApp()
-    await assert.rejects(appService.validateAuthorizeRequest({ clientId: 'app_nope' }), refused('invalid_client'))
+    await assert.rejects(appService.validateAuthorizeRequest({ shopId: SHOP, clientId: 'app_nope' }), refused('invalid_client'))
     await db.update(apps).set({ delistedAt: new Date() }).where(eq(apps.id, a.app.id))
-    await assert.rejects(appService.validateAuthorizeRequest({ clientId: a.app.clientId }), refused('invalid_client'))
+    await assert.rejects(appService.validateAuthorizeRequest({ shopId: SHOP, clientId: a.app.clientId }), refused('invalid_client'))
   })
 
   test('the redirect must be one the app registered (none given is accepted)', async () => {
     const a = await fx.newApp()
     await assert.rejects(
-      appService.validateAuthorizeRequest({ clientId: a.app.clientId, redirectUri: 'http://evil.example/cb' }),
+      appService.validateAuthorizeRequest({ shopId: SHOP, clientId: a.app.clientId, redirectUri: 'http://evil.example/cb' }),
       refused('invalid_redirect_uri'),
     )
-    assert.ok(await appService.validateAuthorizeRequest({ clientId: a.app.clientId, redirectUri: REDIRECT }))
-    assert.ok(await appService.validateAuthorizeRequest({ clientId: a.app.clientId }))
+    assert.ok(await appService.validateAuthorizeRequest({ shopId: SHOP, clientId: a.app.clientId, redirectUri: REDIRECT }))
+    assert.ok(await appService.validateAuthorizeRequest({ shopId: SHOP, clientId: a.app.clientId }))
   })
 
   test('the scopes must be among the app’s (a write scope covers its read), and none means all of them', async () => {
     const a = await fx.newApp({ scopes: ['read_products', 'write_orders'] })
-    const ask = (scope?: string) => appService.validateAuthorizeRequest({ clientId: a.app.clientId, scope })
+    const ask = (scope?: string) => appService.validateAuthorizeRequest({ shopId: SHOP, clientId: a.app.clientId, scope })
     assert.deepEqual((await ask('read_orders')).scopes, ['read_orders'], 'write_orders covers read_orders')
     assert.deepEqual((await ask('read_products write_orders')).scopes, ['read_products', 'write_orders'])
     assert.deepEqual((await ask()).scopes, a.app.scopes)
@@ -271,6 +271,24 @@ describe('access tokens for the embedded app', () => {
       }),
       refused('invalid_grant'),
     )
+  })
+
+  test('a suspended or archived tenant cannot use an app access token, and restoring it restores access', async () => {
+    const { a, session } = await installed()
+    const token = await appService.exchangeSessionToken({
+      clientId: a.app.clientId,
+      clientAssertion: await a.assertion(),
+      subjectToken: session,
+    })
+    try {
+      for (const status of ['suspended', 'archived'] as const) {
+        await db.update(tenants).set({ status }).where(eq(tenants.id, DEFAULT_TENANT_ID))
+        assert.equal(await appService.resolveAccessToken(token.accessToken), null)
+      }
+    } finally {
+      await db.update(tenants).set({ status: 'active' }).where(eq(tenants.id, DEFAULT_TENANT_ID))
+    }
+    assert.ok(await appService.resolveAccessToken(token.accessToken))
   })
 
   test('a session token for the right app and shop but another installation is refused', async () => {

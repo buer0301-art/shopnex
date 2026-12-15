@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAppsRouteRouteImport } from './routes/admin/apps/route'
+import { Route as AdminChangePasswordRouteImport } from './routes/admin/change-password'
 import { Route as AdminCollectionsRouteRouteImport } from './routes/admin/collections/route'
 import { Route as AdminCustomersRouteRouteImport } from './routes/admin/customers/route'
 import { Route as AdminDiscountsRouteImport } from './routes/admin/discounts'
@@ -22,6 +23,8 @@ import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminOnlineStoreRouteRouteImport } from './routes/admin/online-store/route'
 import { Route as AdminOrdersRouteRouteImport } from './routes/admin/orders/route'
 import { Route as AdminPlatformRouteImport } from './routes/admin/platform'
+import { Route as AdminPlatformEntryRouteImport } from './routes/admin/platform-entry'
+import { Route as AdminPlatformSessionRouteImport } from './routes/admin/platform-session'
 import { Route as AdminProductsRouteRouteImport } from './routes/admin/products/route'
 import { Route as AdminSettingsRouteRouteImport } from './routes/admin/settings/route'
 import { Route as AdminSetupRouteImport } from './routes/admin/setup'
@@ -39,7 +42,6 @@ import { Route as AdminAutomationsNewRouteImport } from './routes/admin/automati
 import { Route as AdminCollectionsIdRouteImport } from './routes/admin/collections/$id'
 import { Route as AdminCollectionsNewRouteImport } from './routes/admin/collections/new'
 import { Route as AdminCustomersIdRouteImport } from './routes/admin/customers/$id'
-import { Route as AdminInviteIdRouteImport } from './routes/admin/invite/$id'
 import { Route as AdminOauthAuthorizeRouteImport } from './routes/admin/oauth/authorize'
 import { Route as AdminOnlineStoreIndexRouteImport } from './routes/admin/online-store/index'
 import { Route as AdminOnlineStoreNavigationRouteRouteImport } from './routes/admin/online-store/navigation/route'
@@ -60,6 +62,7 @@ import { Route as AdminSettingsMarketplaceRouteImport } from './routes/admin/set
 import { Route as AdminSettingsNotificationsRouteRouteImport } from './routes/admin/settings/notifications/route'
 import { Route as AdminSettingsPaymentsRouteImport } from './routes/admin/settings/payments'
 import { Route as AdminSettingsShippingRouteImport } from './routes/admin/settings/shipping'
+import { Route as AdminSettingsShopsRouteImport } from './routes/admin/settings/shops'
 import { Route as AdminSettingsStaffRouteImport } from './routes/admin/settings/staff'
 import { Route as AdminSettingsStorageRouteImport } from './routes/admin/settings/storage'
 import { Route as AdminSettingsStorefrontKeysRouteImport } from './routes/admin/settings/storefront-keys'
@@ -91,6 +94,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAppsRouteRoute = AdminAppsRouteRouteImport.update({
   id: '/apps',
   path: '/apps',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminChangePasswordRoute = AdminChangePasswordRouteImport.update({
+  id: '/change-password',
+  path: '/change-password',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminCollectionsRouteRoute = AdminCollectionsRouteRouteImport.update({
@@ -136,6 +144,16 @@ const AdminOrdersRouteRoute = AdminOrdersRouteRouteImport.update({
 const AdminPlatformRoute = AdminPlatformRouteImport.update({
   id: '/platform',
   path: '/platform',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPlatformEntryRoute = AdminPlatformEntryRouteImport.update({
+  id: '/platform-entry',
+  path: '/platform-entry',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPlatformSessionRoute = AdminPlatformSessionRouteImport.update({
+  id: '/platform-session',
+  path: '/platform-session',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminProductsRouteRoute = AdminProductsRouteRouteImport.update({
@@ -222,11 +240,6 @@ const AdminCustomersIdRoute = AdminCustomersIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => AdminCustomersRouteRoute,
-} as any)
-const AdminInviteIdRoute = AdminInviteIdRouteImport.update({
-  id: '/invite/$id',
-  path: '/invite/$id',
-  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminOauthAuthorizeRoute = AdminOauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
@@ -333,6 +346,11 @@ const AdminSettingsShippingRoute = AdminSettingsShippingRouteImport.update({
   path: '/shipping',
   getParentRoute: () => AdminSettingsRouteRoute,
 } as any)
+const AdminSettingsShopsRoute = AdminSettingsShopsRouteImport.update({
+  id: '/shops',
+  path: '/shops',
+  getParentRoute: () => AdminSettingsRouteRoute,
+} as any)
 const AdminSettingsStaffRoute = AdminSettingsStaffRouteImport.update({
   id: '/staff',
   path: '/staff',
@@ -410,11 +428,14 @@ export interface FileRoutesByFullPath {
   '/admin/orders': typeof AdminOrdersRouteRouteWithChildren
   '/admin/products': typeof AdminProductsRouteRouteWithChildren
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
+  '/admin/change-password': typeof AdminChangePasswordRoute
   '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/import': typeof AdminImportRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/platform': typeof AdminPlatformRoute
+  '/admin/platform-entry': typeof AdminPlatformEntryRoute
+  '/admin/platform-session': typeof AdminPlatformSessionRoute
   '/admin/setup': typeof AdminSetupRoute
   '/admin/signup': typeof AdminSignupRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -433,7 +454,6 @@ export interface FileRoutesByFullPath {
   '/admin/collections/$id': typeof AdminCollectionsIdRoute
   '/admin/collections/new': typeof AdminCollectionsNewRoute
   '/admin/customers/$id': typeof AdminCustomersIdRoute
-  '/admin/invite/$id': typeof AdminInviteIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
@@ -450,6 +470,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/marketplace': typeof AdminSettingsMarketplaceRoute
   '/admin/settings/payments': typeof AdminSettingsPaymentsRoute
   '/admin/settings/shipping': typeof AdminSettingsShippingRoute
+  '/admin/settings/shops': typeof AdminSettingsShopsRoute
   '/admin/settings/staff': typeof AdminSettingsStaffRoute
   '/admin/settings/storage': typeof AdminSettingsStorageRoute
   '/admin/settings/storefront-keys': typeof AdminSettingsStorefrontKeysRoute
@@ -473,11 +494,14 @@ export interface FileRoutesByTo {
   '/admin/orders': typeof AdminOrdersRouteRouteWithChildren
   '/admin/products': typeof AdminProductsRouteRouteWithChildren
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
+  '/admin/change-password': typeof AdminChangePasswordRoute
   '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/import': typeof AdminImportRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/platform': typeof AdminPlatformRoute
+  '/admin/platform-entry': typeof AdminPlatformEntryRoute
+  '/admin/platform-session': typeof AdminPlatformSessionRoute
   '/admin/setup': typeof AdminSetupRoute
   '/admin/signup': typeof AdminSignupRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -496,7 +520,6 @@ export interface FileRoutesByTo {
   '/admin/collections/$id': typeof AdminCollectionsIdRoute
   '/admin/collections/new': typeof AdminCollectionsNewRoute
   '/admin/customers/$id': typeof AdminCustomersIdRoute
-  '/admin/invite/$id': typeof AdminInviteIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
@@ -513,6 +536,7 @@ export interface FileRoutesByTo {
   '/admin/settings/marketplace': typeof AdminSettingsMarketplaceRoute
   '/admin/settings/payments': typeof AdminSettingsPaymentsRoute
   '/admin/settings/shipping': typeof AdminSettingsShippingRoute
+  '/admin/settings/shops': typeof AdminSettingsShopsRoute
   '/admin/settings/staff': typeof AdminSettingsStaffRoute
   '/admin/settings/storage': typeof AdminSettingsStorageRoute
   '/admin/settings/storefront-keys': typeof AdminSettingsStorefrontKeysRoute
@@ -539,11 +563,14 @@ export interface FileRoutesById {
   '/admin/orders': typeof AdminOrdersRouteRouteWithChildren
   '/admin/products': typeof AdminProductsRouteRouteWithChildren
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
+  '/admin/change-password': typeof AdminChangePasswordRoute
   '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/gift-cards': typeof AdminGiftCardsRoute
   '/admin/import': typeof AdminImportRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/platform': typeof AdminPlatformRoute
+  '/admin/platform-entry': typeof AdminPlatformEntryRoute
+  '/admin/platform-session': typeof AdminPlatformSessionRoute
   '/admin/setup': typeof AdminSetupRoute
   '/admin/signup': typeof AdminSignupRoute
   '/admin/staff': typeof AdminStaffRoute
@@ -562,7 +589,6 @@ export interface FileRoutesById {
   '/admin/collections/$id': typeof AdminCollectionsIdRoute
   '/admin/collections/new': typeof AdminCollectionsNewRoute
   '/admin/customers/$id': typeof AdminCustomersIdRoute
-  '/admin/invite/$id': typeof AdminInviteIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
@@ -579,6 +605,7 @@ export interface FileRoutesById {
   '/admin/settings/marketplace': typeof AdminSettingsMarketplaceRoute
   '/admin/settings/payments': typeof AdminSettingsPaymentsRoute
   '/admin/settings/shipping': typeof AdminSettingsShippingRoute
+  '/admin/settings/shops': typeof AdminSettingsShopsRoute
   '/admin/settings/staff': typeof AdminSettingsStaffRoute
   '/admin/settings/storage': typeof AdminSettingsStorageRoute
   '/admin/settings/storefront-keys': typeof AdminSettingsStorefrontKeysRoute
@@ -606,11 +633,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/settings'
+    | '/admin/change-password'
     | '/admin/discounts'
     | '/admin/gift-cards'
     | '/admin/import'
     | '/admin/login'
     | '/admin/platform'
+    | '/admin/platform-entry'
+    | '/admin/platform-session'
     | '/admin/setup'
     | '/admin/signup'
     | '/admin/staff'
@@ -629,7 +659,6 @@ export interface FileRouteTypes {
     | '/admin/collections/$id'
     | '/admin/collections/new'
     | '/admin/customers/$id'
-    | '/admin/invite/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
     | '/admin/orders/new'
@@ -646,6 +675,7 @@ export interface FileRouteTypes {
     | '/admin/settings/marketplace'
     | '/admin/settings/payments'
     | '/admin/settings/shipping'
+    | '/admin/settings/shops'
     | '/admin/settings/staff'
     | '/admin/settings/storage'
     | '/admin/settings/storefront-keys'
@@ -669,11 +699,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/settings'
+    | '/admin/change-password'
     | '/admin/discounts'
     | '/admin/gift-cards'
     | '/admin/import'
     | '/admin/login'
     | '/admin/platform'
+    | '/admin/platform-entry'
+    | '/admin/platform-session'
     | '/admin/setup'
     | '/admin/signup'
     | '/admin/staff'
@@ -692,7 +725,6 @@ export interface FileRouteTypes {
     | '/admin/collections/$id'
     | '/admin/collections/new'
     | '/admin/customers/$id'
-    | '/admin/invite/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
     | '/admin/orders/new'
@@ -709,6 +741,7 @@ export interface FileRouteTypes {
     | '/admin/settings/marketplace'
     | '/admin/settings/payments'
     | '/admin/settings/shipping'
+    | '/admin/settings/shops'
     | '/admin/settings/staff'
     | '/admin/settings/storage'
     | '/admin/settings/storefront-keys'
@@ -734,11 +767,14 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/products'
     | '/admin/settings'
+    | '/admin/change-password'
     | '/admin/discounts'
     | '/admin/gift-cards'
     | '/admin/import'
     | '/admin/login'
     | '/admin/platform'
+    | '/admin/platform-entry'
+    | '/admin/platform-session'
     | '/admin/setup'
     | '/admin/signup'
     | '/admin/staff'
@@ -757,7 +793,6 @@ export interface FileRouteTypes {
     | '/admin/collections/$id'
     | '/admin/collections/new'
     | '/admin/customers/$id'
-    | '/admin/invite/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
     | '/admin/orders/new'
@@ -774,6 +809,7 @@ export interface FileRouteTypes {
     | '/admin/settings/marketplace'
     | '/admin/settings/payments'
     | '/admin/settings/shipping'
+    | '/admin/settings/shops'
     | '/admin/settings/staff'
     | '/admin/settings/storage'
     | '/admin/settings/storefront-keys'
@@ -826,6 +862,13 @@ declare module '@tanstack/react-router' {
       path: '/apps'
       fullPath: '/admin/apps'
       preLoaderRoute: typeof AdminAppsRouteRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/change-password': {
+      id: '/admin/change-password'
+      path: '/change-password'
+      fullPath: '/admin/change-password'
+      preLoaderRoute: typeof AdminChangePasswordRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/collections': {
@@ -889,6 +932,20 @@ declare module '@tanstack/react-router' {
       path: '/platform'
       fullPath: '/admin/platform'
       preLoaderRoute: typeof AdminPlatformRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/platform-entry': {
+      id: '/admin/platform-entry'
+      path: '/platform-entry'
+      fullPath: '/admin/platform-entry'
+      preLoaderRoute: typeof AdminPlatformEntryRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/platform-session': {
+      id: '/admin/platform-session'
+      path: '/platform-session'
+      fullPath: '/admin/platform-session'
+      preLoaderRoute: typeof AdminPlatformSessionRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/products': {
@@ -1009,13 +1066,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/customers/$id'
       preLoaderRoute: typeof AdminCustomersIdRouteImport
       parentRoute: typeof AdminCustomersRouteRoute
-    }
-    '/admin/invite/$id': {
-      id: '/admin/invite/$id'
-      path: '/invite/$id'
-      fullPath: '/admin/invite/$id'
-      preLoaderRoute: typeof AdminInviteIdRouteImport
-      parentRoute: typeof AdminRouteRoute
     }
     '/admin/oauth/authorize': {
       id: '/admin/oauth/authorize'
@@ -1155,6 +1205,13 @@ declare module '@tanstack/react-router' {
       path: '/shipping'
       fullPath: '/admin/settings/shipping'
       preLoaderRoute: typeof AdminSettingsShippingRouteImport
+      parentRoute: typeof AdminSettingsRouteRoute
+    }
+    '/admin/settings/shops': {
+      id: '/admin/settings/shops'
+      path: '/shops'
+      fullPath: '/admin/settings/shops'
+      preLoaderRoute: typeof AdminSettingsShopsRouteImport
       parentRoute: typeof AdminSettingsRouteRoute
     }
     '/admin/settings/staff': {
@@ -1390,6 +1447,7 @@ interface AdminSettingsRouteRouteChildren {
   AdminSettingsMarketplaceRoute: typeof AdminSettingsMarketplaceRoute
   AdminSettingsPaymentsRoute: typeof AdminSettingsPaymentsRoute
   AdminSettingsShippingRoute: typeof AdminSettingsShippingRoute
+  AdminSettingsShopsRoute: typeof AdminSettingsShopsRoute
   AdminSettingsStaffRoute: typeof AdminSettingsStaffRoute
   AdminSettingsStorageRoute: typeof AdminSettingsStorageRoute
   AdminSettingsStorefrontKeysRoute: typeof AdminSettingsStorefrontKeysRoute
@@ -1412,6 +1470,7 @@ const AdminSettingsRouteRouteChildren: AdminSettingsRouteRouteChildren = {
   AdminSettingsMarketplaceRoute: AdminSettingsMarketplaceRoute,
   AdminSettingsPaymentsRoute: AdminSettingsPaymentsRoute,
   AdminSettingsShippingRoute: AdminSettingsShippingRoute,
+  AdminSettingsShopsRoute: AdminSettingsShopsRoute,
   AdminSettingsStaffRoute: AdminSettingsStaffRoute,
   AdminSettingsStorageRoute: AdminSettingsStorageRoute,
   AdminSettingsStorefrontKeysRoute: AdminSettingsStorefrontKeysRoute,
@@ -1430,11 +1489,14 @@ interface AdminRouteRouteChildren {
   AdminOrdersRouteRoute: typeof AdminOrdersRouteRouteWithChildren
   AdminProductsRouteRoute: typeof AdminProductsRouteRouteWithChildren
   AdminSettingsRouteRoute: typeof AdminSettingsRouteRouteWithChildren
+  AdminChangePasswordRoute: typeof AdminChangePasswordRoute
   AdminDiscountsRoute: typeof AdminDiscountsRoute
   AdminGiftCardsRoute: typeof AdminGiftCardsRoute
   AdminImportRoute: typeof AdminImportRoute
   AdminLoginRoute: typeof AdminLoginRoute
   AdminPlatformRoute: typeof AdminPlatformRoute
+  AdminPlatformEntryRoute: typeof AdminPlatformEntryRoute
+  AdminPlatformSessionRoute: typeof AdminPlatformSessionRoute
   AdminSetupRoute: typeof AdminSetupRoute
   AdminSignupRoute: typeof AdminSignupRoute
   AdminStaffRoute: typeof AdminStaffRoute
@@ -1443,7 +1505,6 @@ interface AdminRouteRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminAutomationsIdRoute: typeof AdminAutomationsIdRoute
   AdminAutomationsNewRoute: typeof AdminAutomationsNewRoute
-  AdminInviteIdRoute: typeof AdminInviteIdRoute
   AdminOauthAuthorizeRoute: typeof AdminOauthAuthorizeRoute
   AdminAutomationsIndexRoute: typeof AdminAutomationsIndexRoute
 }
@@ -1456,11 +1517,14 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminOrdersRouteRoute: AdminOrdersRouteRouteWithChildren,
   AdminProductsRouteRoute: AdminProductsRouteRouteWithChildren,
   AdminSettingsRouteRoute: AdminSettingsRouteRouteWithChildren,
+  AdminChangePasswordRoute: AdminChangePasswordRoute,
   AdminDiscountsRoute: AdminDiscountsRoute,
   AdminGiftCardsRoute: AdminGiftCardsRoute,
   AdminImportRoute: AdminImportRoute,
   AdminLoginRoute: AdminLoginRoute,
   AdminPlatformRoute: AdminPlatformRoute,
+  AdminPlatformEntryRoute: AdminPlatformEntryRoute,
+  AdminPlatformSessionRoute: AdminPlatformSessionRoute,
   AdminSetupRoute: AdminSetupRoute,
   AdminSignupRoute: AdminSignupRoute,
   AdminStaffRoute: AdminStaffRoute,
@@ -1469,7 +1533,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   AdminAutomationsIdRoute: AdminAutomationsIdRoute,
   AdminAutomationsNewRoute: AdminAutomationsNewRoute,
-  AdminInviteIdRoute: AdminInviteIdRoute,
   AdminOauthAuthorizeRoute: AdminOauthAuthorizeRoute,
   AdminAutomationsIndexRoute: AdminAutomationsIndexRoute,
 }

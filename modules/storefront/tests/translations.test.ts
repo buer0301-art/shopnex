@@ -7,7 +7,16 @@ import * as fx from './fixtures'
 
 const { db, eq, sf, run, SHOP } = fx
 const { languageService: languages } = await import('@shopnex/languages')
-const { optionNameField, optionValueField, shopLanguages, translations } = await import('@shopnex/languages/schema')
+const {
+  optionNameField,
+  optionValueField,
+  shopLanguages,
+  themeBlockField,
+  themeSectionField,
+  themeSettingField,
+  translations,
+} = await import('@shopnex/languages/schema')
+const { themeService } = await import('@shopnex/theme')
 
 const FR = { [LANGUAGE_HEADER]: 'fr' }
 type Product = { id: string; handle: string; title: string; description: string; descriptionHtml: string }
@@ -30,7 +39,7 @@ after(async () => {
   await wipe()
 })
 
-const translate = (resource: 'product' | 'collection' | 'page', id: string, field: string, value: string) =>
+const translate = (resource: 'product' | 'collection' | 'page' | 'theme', id: string, field: string, value: string) =>
   languages.translate(SHOP, { resource, resourceId: id, language: 'fr', field, value, source: 'source' }, db)
 
 describe('the shop', () => {
@@ -223,5 +232,42 @@ describe('pages', () => {
     await run(sf.cart!.get, { id: cart.id }, { [LANGUAGE_HEADER]: 'de' })
     assert.equal(await stored(cart.id), 'en')
     assert.equal(await stored((await run<{ id: string }>(sf.cart!.create, {})).id), 'en')
+  })
+})
+
+describe('theme', () => {
+  test('translates global, section, and block text settings for published languages', async () => {
+    const doc = {
+      settings: { announcement: 'Free shipping', color_primary: '#111111' },
+      pages: {
+        home: {
+          sections: [
+            {
+              id: 'hero',
+              type: 'hero',
+              settings: { heading: 'Welcome' },
+              blocks: [{ id: 'b1', type: 'slide', settings: { title: 'New season' } }],
+            },
+          ],
+        },
+      },
+    }
+    const created = await themeService.create(SHOP, { themeId: 'ks-bootshop', name: 'Test', draft: doc }, db)
+    await themeService.publish(SHOP, created.id, db)
+
+    await translate('theme', created.id, themeSettingField('announcement'), 'Livraison gratuite')
+    await translate('theme', created.id, themeSectionField('home', 'hero', 'heading'), 'Bienvenue')
+    await translate('theme', created.id, themeBlockField('home', 'hero', 'b1', 'title'), 'Nouvelle saison')
+
+    type CurrentThemeOut = { document: typeof doc | null }
+    const fr = await run<CurrentThemeOut>(sf.theme!.current, {}, FR)
+    assert.equal(fr.document?.settings.announcement, 'Livraison gratuite')
+    assert.equal(fr.document?.settings.color_primary, '#111111')
+    assert.equal(fr.document?.pages.home?.sections[0]?.settings.heading, 'Bienvenue')
+    assert.equal(fr.document?.pages.home?.sections[0]?.blocks?.[0]?.settings.title, 'Nouvelle saison')
+
+    const en = await run<CurrentThemeOut>(sf.theme!.current, {})
+    assert.equal(en.document?.settings.announcement, 'Free shipping')
+    assert.equal(en.document?.pages.home?.sections[0]?.settings.heading, 'Welcome')
   })
 })

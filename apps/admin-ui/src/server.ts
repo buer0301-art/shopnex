@@ -1,4 +1,3 @@
-import type { Conn } from '@shopnex/db'
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
 import { createLogger } from '@shopnex/log'
 

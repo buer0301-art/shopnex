@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useController } from 'react-hook-form'
 import { useId } from 'react'
 import { toast } from 'sonner'
@@ -47,12 +48,6 @@ const productForm = productFields
     // The custom fields as the inputs hold them (text), by key; a field that is not set is absent
     customFields: z.record(z.string(), z.string().optional()),
   })
-
-const statusOptions = [
-  { value: 'active', label: 'Active' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'archived', label: 'Archived' },
-] as const
 
 const back = { to: '/admin/products', label: 'Products' } as const
 
@@ -120,6 +115,7 @@ function ProductEditor({
   definitions: CustomFieldDefinition[]
   currency: string
 }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const descriptionId = useId()
   const form = useZodForm(productForm, { defaultValues: toValues(product, definitions) })
@@ -184,7 +180,7 @@ function ProductEditor({
           <span className="flex items-center gap-3">
             {product.title}
             <Badge variant={product.status === 'active' ? 'default' : 'secondary'} className="capitalize">
-              {product.status}
+              {t(product.status === 'active' ? 'Active' : product.status === 'draft' ? 'Draft' : 'Archived')}
             </Badge>
           </span>
         }
@@ -227,14 +223,18 @@ function ProductEditor({
           <div className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Status</CardTitle>
+                  <CardTitle>{t('Status')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <SelectField
                   control={form.control}
                   name="status"
                   label="Status"
-                  options={statusOptions}
+                  options={[
+                    { value: 'active', label: t('Active') },
+                    { value: 'draft', label: t('Draft') },
+                    { value: 'archived', label: t('Archived') },
+                  ]}
                   description="Only active products are visible on storefronts."
                 />
               </CardContent>

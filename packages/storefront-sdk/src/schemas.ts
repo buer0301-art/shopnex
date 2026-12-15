@@ -49,6 +49,8 @@ export const ConnectionArgs = z.object({
 // ── shop ──────────────────────────────────────────────────────────────────────
 
 export const Shop = z.object({
+  /** Explicitly selected, verified primary hostname for page redirects in multi-shop mode. */
+  primaryDomain: z.string().nullable().optional(),
   id: z.string(),
   name: z.string(),
   handle: z.string(),

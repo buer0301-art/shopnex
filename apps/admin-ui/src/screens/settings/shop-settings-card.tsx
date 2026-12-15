@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -8,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldGroup } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { clearAdminContext } from '@/lib/admin-context'
-import { currencyOptions } from '@/lib/currency'
+import { currencyOptionsIn } from '@/lib/currency'
 import { languageOptions } from '@/lib/languages'
 import { orpc, type Outputs } from '@/lib/orpc'
 
@@ -46,6 +47,7 @@ export function ShopSettingsCard() {
 }
 
 function ShopForm({ shop }: { shop: Shop }) {
+  const { locale, t } = useAdminLocale()
   const router = useRouter()
   const queryClient = useQueryClient()
   const form = useZodForm(shopInput, { defaultValues: toValues(shop) })
@@ -56,7 +58,7 @@ function ShopForm({ shop }: { shop: Shop }) {
       const saved = await update.mutateAsync(values)
       queryClient.setQueryData(orpc.admin.shop.get.queryKey(), saved)
       form.reset(toValues(saved))
-      toast.success('Settings saved')
+      toast.success(t('Settings saved'))
       // The sidebar and header show the shop name (server-rendered)
       clearAdminContext(router)
       router.invalidate()
@@ -76,7 +78,7 @@ function ShopForm({ shop }: { shop: Shop }) {
           name="currency"
           label="Currency"
           description="Existing prices are not converted. Orders already placed keep their currency."
-          options={currencyOptions}
+          options={currencyOptionsIn(locale)}
         />
         <SelectField
           control={form.control}

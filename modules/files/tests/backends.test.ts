@@ -229,3 +229,36 @@ describe('back to the disk', () => {
     assert.equal(objects.has(`/media/${inBucket.key}`), false)
   })
 })
+
+test('platform storage isolates keys and remains readable after switching to a shop bucket', async () => {
+  const config = bucket('shared')
+  const env = {
+    PLATFORM_S3_ENDPOINT: config.endpoint,
+    PLATFORM_S3_BUCKET: config.bucket,
+    PLATFORM_S3_ACCESS_KEY_ID: config.accessKeyId,
+    PLATFORM_S3_SECRET_ACCESS_KEY: 'mock-only',
+    PLATFORM_S3_PUBLIC_URL: config.publicUrl,
+  }
+  Object.assign(process.env, env)
+  try {
+    const settings = await storage.getSettings(SHOP)
+    assert.deepEqual(settings, { provider: 'platform', platformDefault: true, s3: null })
+    const file = await files.upload(SHOP, new File([png], 'test.png'))
+    assert.match(file.key, /^default\/default\/[a-f0-9-]+\.png$/)
+    assert.ok(objects.has('/shared/' + file.key))
+    await storage.useS3(SHOP, bucket('private'))
+    const own = await files.upload(SHOP, new File([png], 'second.png'))
+    assert.ok(objects.has('/private/' + own.key))
+    assert.equal((await files.list(SHOP, { limit: 20, offset: 0 })).find((entry) => entry.id === file.id)?.url, file.url)
+    process.env.PLATFORM_S3_BUCKET = 'changed'
+    await assert.rejects(files.remove(SHOP, file.id), { code: 'STORAGE_FAILED' })
+    process.env.PLATFORM_S3_BUCKET = config.bucket
+    assert.ok(await files.remove(SHOP, file.id))
+    assert.ok(!objects.has('/shared/' + file.key))
+    assert.equal((await storage.useLocal(SHOP)).provider, 'platform')
+    delete process.env.PLATFORM_S3_SECRET_ACCESS_KEY
+    await assert.rejects(files.upload(SHOP, new File([png], 'bad.png')), { code: 'STORAGE_FAILED' })
+  } finally {
+    for (const name of Object.keys(env)) delete process.env[name]
+  }
+})

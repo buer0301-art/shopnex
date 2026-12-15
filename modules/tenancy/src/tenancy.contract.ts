@@ -2,9 +2,11 @@
 // no oRPC or server code.
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
-import { STAFF_ROLES, shopDomains, shopInvitations, shopMembers } from './tenancy.schema'
+import { maxShopsInput } from './platform.contract'
+import { TENANT_ROLES, shopDomains } from './tenancy.schema'
 import { API_SCOPES, CHECKOUT_FIELD_RULES, apiTokens, shops } from '@shopnex/core/schema'
 import { canonicalLanguage } from '@shopnex/languages/contract'
+import { isSubdomainSlug } from './subdomains'
 
 const scopes = z.array(z.enum(API_SCOPES))
 
@@ -64,24 +66,18 @@ export const shopOutput = createSelectSchema(shops).extend({
   storefrontUrlManaged: z.boolean(),
 })
 
-// Shop staff (Admin → Staff)
-export const staffRole = z.enum(STAFF_ROLES)
-export const staffInviteInput = z.object({ email: z.email(), role: staffRole })
-
 export const staffListOutput = z.object({
-  members: z.array(
-    createSelectSchema(shopMembers).omit({ organizationId: true }).extend({ name: z.string(), email: z.string() }),
-  ),
-  invitations: z.array(createSelectSchema(shopInvitations)),
+  members: z.array(z.object({
+    userId: z.string(), name: z.string(), email: z.string(), role: z.enum(TENANT_ROLES), canResetPassword: z.boolean(),
+    access: z.array(z.object({ shopId: z.string(), role: z.string() })),
+  })),
 })
-export const invitationOutput = createSelectSchema(shopInvitations)
-export const memberOutput = createSelectSchema(shopMembers)
 
 // Settings → Domains. Normalised (scheme, path, case) and validated by the tenancy module.
 export const domainInput = z.object({ domain: z.string().trim().min(1).max(300) })
 
 const domainOutput = createSelectSchema(shopDomains)
-  .pick({ id: true, domain: true, verifiedAt: true, createdAt: true })
+  .pick({ id: true, domain: true, isPrimary: true, verifiedAt: true, createdAt: true })
   .extend({
     /** verifiedAt is set */
     verified: z.boolean(),
@@ -103,3 +99,25 @@ export const apiTokenCreatedOutput = apiTokenOutput.extend({ token: z.string() }
 
 /** Deleting something: `{ ok: true }` */
 export const deletedOutput = z.object({ ok: z.boolean() })
+export * from './platform.contract'
+export const tenantCreateInput = z.object({
+  maxShops: maxShopsInput.default(5),
+  requestId: z.uuid(),
+  name: z.string().trim().min(1).max(100),
+  shopName: z.string().trim().min(1).max(100),
+  currency: z.string().refine((code) => CURRENCY_CODES.includes(code), 'Choose a currency'),
+  adminName: z.string().trim().min(1).max(100),
+  adminEmail: z.email().trim().toLowerCase(),
+  subdomain: z.string().refine(isSubdomainSlug, 'Choose a valid shop subdomain').optional(),
+})
+export const tenantShopCreateInput = z.object({
+  tenantId: z.string().min(1),
+  requestId: z.uuid(),
+  name: z.string().trim().min(1).max(100),
+  currency: z.string().refine((code) => CURRENCY_CODES.includes(code), 'Choose a currency'),
+  clone: z.object({
+    sourceShopId: z.string().min(1),
+    themes: z.boolean(), fields: z.boolean(), catalog: z.boolean(),
+  }).refine((options) => options.themes || options.fields || options.catalog, 'Select at least one item to copy').optional(),
+  subdomain: z.string().refine(isSubdomainSlug, 'Choose a valid shop subdomain').optional(),
+})

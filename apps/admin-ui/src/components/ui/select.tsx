@@ -2,6 +2,8 @@ import * as React from 'react'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { cn } from 'cn'
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react'
+import { translate } from '@shopnex/admin-i18n'
+import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
 
 const Select = SelectPrimitive.Root
 
@@ -9,9 +11,15 @@ function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return <SelectPrimitive.Group data-slot="select-group" className={cn('scroll-my-1 p-1', className)} {...props} />
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+function SelectValue({ className, placeholder, ...props }: SelectPrimitive.Value.Props) {
+  const { locale } = useAdminLocale()
   return (
-    <SelectPrimitive.Value data-slot="select-value" className={cn('flex flex-1 text-left', className)} {...props} />
+    <SelectPrimitive.Value
+      data-slot="select-value"
+      className={cn('flex flex-1 text-left', className)}
+      placeholder={typeof placeholder === 'string' ? translate(locale, placeholder) : placeholder}
+      {...props}
+    />
   )
 }
 
@@ -78,13 +86,15 @@ function SelectContent({
   )
 }
 
-function SelectLabel({ className, ...props }: SelectPrimitive.GroupLabel.Props) {
+function SelectLabel({ className, children, ...props }: SelectPrimitive.GroupLabel.Props) {
   return (
     <SelectPrimitive.GroupLabel
       data-slot="select-label"
       className={cn('px-1.5 py-1 text-xs text-muted-foreground', className)}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </SelectPrimitive.GroupLabel>
   )
 }
 
@@ -99,7 +109,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
       {...props}
     >
       <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
-        {children}
+        <LocalizedContent>{children}</LocalizedContent>
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={<span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />}

@@ -435,6 +435,55 @@
       "when": 1796732619121,
       "tag": "0061_checkout_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796880388003,
+      "tag": "0062_tenant_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796881835582,
+      "tag": "0063_temporary_password",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796882548385,
+      "tag": "0064_platform_domain_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796883148470,
+      "tag": "0065_platform_impersonation",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796883884555,
+      "tag": "0066_admin_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797228426025,
+      "tag": "0067_tenant_shop_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797303736009,
+      "tag": "0068_theme_revisions",
+      "breakpoints": true
     }
   ]
 }

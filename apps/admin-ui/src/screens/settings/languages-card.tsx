@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -15,6 +16,7 @@ import { orpc } from '@/lib/orpc'
 const nameOf = (code: string) => languageOptions(code).find((o) => o.value === code)?.label ?? code
 
 export function LanguagesCard() {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
   const languages = useQuery(orpc.admin.languages.list.queryOptions())
   const [adding, setAdding] = useState<string | null>(null)
@@ -66,7 +68,7 @@ export function LanguagesCard() {
                   {nameOf(data!.default)} <Badge variant="secondary">Default</Badge>
                 </span>
                 <Link to="/admin/settings/general" className="text-muted-foreground underline">
-                  Change in General
+                  {t('Change in General')}
                 </Link>
               </li>
               {data!.languages.map((code) => (
@@ -87,12 +89,12 @@ export function LanguagesCard() {
             {data!.languages.length > 0 && (
               <p className="text-sm text-muted-foreground">
                 <Link to="/admin/translations" className="underline">
-                  Translate your products, collections and pages
+                  {t('Translate your products, collections and pages')}
                 </Link>
               </p>
             )}
             {data!.languages.length >= MAX_LANGUAGES ? (
-              <p className="text-sm text-muted-foreground">A shop can publish up to {MAX_LANGUAGES} languages.</p>
+              <p className="text-sm text-muted-foreground">{t('A shop can publish up to {count} languages.', { count: MAX_LANGUAGES })}</p>
             ) : (
               <Field orientation="horizontal">
                 <FieldLabel className="sr-only">Add a language</FieldLabel>

@@ -9,6 +9,7 @@ import {
   resolveBlocks,
   resolveDocument,
   resolveGlobalSections,
+  resolveSettings,
   themeStructure,
   unaccountedRemovals,
   withoutCodeSettings,
@@ -411,5 +412,58 @@ describe('the structure check: what a theme dropped must be accounted for', () =
     assert.deepEqual(unaccountedRemovals(old, theme({ removed: ['sections/hero/settings/image_1'] })), [
       'sections/hero/settings/image_2',
     ])
+  })
+})
+
+describe('extended setting field types (product, product_list, richtext, link_list)', () => {
+  const fields = ThemeDefinition.parse({
+    id: 'ext',
+    name: 'Ext',
+    settings: [
+      { id: 'featured_product', label: 'Product', type: 'product' },
+      { id: 'products', label: 'Products', type: 'product_list', limit: 2 },
+      { id: 'body', label: 'Body', type: 'richtext', default: '<p>Hello</p>' },
+      { id: 'menu', label: 'Menu', type: 'link_list', default: 'main-menu' },
+    ],
+    sections: {},
+    pages: {},
+  }).settings
+
+  test('resolves defaults and keeps valid values', () => {
+    assert.deepEqual(resolveSettings(fields), {
+      featured_product: '',
+      products: [],
+      body: '<p>Hello</p>',
+      menu: 'main-menu',
+    })
+    assert.deepEqual(
+      resolveSettings(fields, {
+        featured_product: 'classic-tee',
+        products: ['classic-tee', 'hoodie'],
+        body: '<p>Updated</p>',
+        menu: 'footer',
+      }),
+      {
+        featured_product: 'classic-tee',
+        products: ['classic-tee', 'hoodie'],
+        body: '<p>Updated</p>',
+        menu: 'footer',
+      },
+    )
+  })
+
+  test('falls back when product_list exceeds its limit or holds non-strings', () => {
+    assert.deepEqual(
+      resolveSettings(fields, {
+        products: ['a', 'b', 'c'],
+      }).products,
+      [],
+    )
+    assert.deepEqual(
+      resolveSettings(fields, {
+        products: 'not-an-array',
+      }).products,
+      [],
+    )
   })
 })

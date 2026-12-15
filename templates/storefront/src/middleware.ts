@@ -2,7 +2,7 @@
 // The host is the Host header the proxy passes on (Caddy keeps the buyer's), never a client-set x-forwarded-host.
 import { defineMiddleware } from 'astro:middleware'
 import { readCountry, readLanguage } from './core/localization'
-import { requestContext } from './core/shopnex'
+import { currentShop, requestContext } from './core/shopnex'
 
 // Multi-tenant: the admin's own host (APP_URL) has no shop, so its front page would be a dead end. Send it to the admin,
 // which is where a visitor there is headed (sign in, or create a shop). Single shop: the storefront owns "/".
@@ -27,6 +27,20 @@ export const onRequest = defineMiddleware((context, next) => {
       country: readCountry(context.cookies),
       language: readLanguage(context.cookies),
     },
-    next,
+    async () => {
+      const { pathname, search, searchParams } = context.url
+      const page = !/^\/(api|_astro|_serverFn|assets|checkout|shopnex|@vite|@fs)(\/|$)/.test(pathname)
+      if (process.env.TENANCY_MODE === 'multi' && context.request.method === 'GET' && page &&
+          host !== adminHost && !searchParams.has('shopnex_preview')) {
+        const shop = await currentShop().catch(() => null)
+        if (shop?.primaryDomain && shop.primaryDomain !== host.split(':')[0]) {
+          const destination = new URL('https://' + shop.primaryDomain)
+          destination.pathname = pathname
+          destination.search = search
+          return context.redirect(destination.href, 301)
+        }
+      }
+      return next()
+    },
   )
 })

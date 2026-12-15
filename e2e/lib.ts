@@ -7,6 +7,8 @@ import { randomBytes } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, or } from 'drizzle-orm'
 import { instanceUrl } from '@shopnex/apps'
 import { checkoutSettings } from '@shopnex/cart'
+import { auth, setActiveShop, withSignUpAllowed } from '@shopnex/auth'
+import { session } from '@shopnex/auth/schema'
 import { db, type Conn } from '@shopnex/db'
 import { paymentMethodService } from '@shopnex/payments'
 import { paymentMethods } from '@shopnex/payments/schema'
@@ -16,8 +18,8 @@ import { storeImports } from '@shopnex/store-import/schema'
 import { discounts, taxRates } from '@shopnex/pricing/schema'
 import { CLIENT_ASSERTION_TYPE, createClientAssertion } from '@shopnex/marketplace-sdk/keys'
 import { storefrontKeyService } from '@shopnex/channels'
-import { createApiToken, getShopById, type ApiScope } from '@shopnex/tenancy'
-import { shopInvitations, shopMembers } from '@shopnex/tenancy/schema'
+import { createApiToken, getShopById, isMultiTenant, type ApiScope } from '@shopnex/tenancy'
+import { shopInvitations, shopMembers, tenantMembers } from '@shopnex/tenancy/schema'
 import { apiTokens, shops, user } from '@shopnex/core/schema'
 import { carts, shippingRates } from '@shopnex/cart/schema'
 import { orders } from '@shopnex/orders/schema'
@@ -201,7 +203,7 @@ export class Fixtures {
     return id
   }
 
-  /** Signs up (the email needs a pending invitation) and returns the session cookie */
+  /** Try public sign-up over HTTP. */
   async signUp(email: string) {
     const r = await authCall('/sign-up/email', { name: 'E2E staff', email, password: PASSWORD })
     if (r.status === 200) this.users.push(r.body.user.id)
@@ -219,37 +221,48 @@ export class Fixtures {
     return `e2e-${label}-${++this.seq}-${this.run}@example.com`
   }
 
-  /**
-   * A signed-in staff account through the real flow: invitation → sign-up → accept.
-   *   owner / admin / member: that role in the shop
-   *   outsider: signed up and signed in, but a member of no shop
-   *   superadmin: platform super admin, a member of no shop
-   */
+  /** Create a fixture using the server provisioning exception, then sign in through the public HTTP API. */
   async account(role: 'owner' | 'admin' | 'member' | 'outsider' | 'superadmin', shopId = SHOP) {
     const email = this.mail(role)
-    const invitationId = await this.invitation(shopId, email, role === 'admin' ? 'admin' : 'member')
-    const signUp = await this.signUp(email)
-    assert.equal(signUp.status, 200, JSON.stringify(signUp.body))
-    const id = signUp.body.user.id as string
-    const cookie = signUp.cookie!
-    if (role === 'outsider' || role === 'superadmin') {
-      await db.update(shopInvitations).set({ status: 'canceled' }).where(eq(shopInvitations.id, invitationId))
-      if (role === 'superadmin') await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, id))
-    } else {
-      const accepted = await authCall('/organization/accept-invitation', { invitationId }, cookie)
-      assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
-      if (role === 'owner') {
-        await db
-          .update(shopMembers)
-          .set({ role: 'owner' })
-          .where(and(eq(shopMembers.organizationId, shopId), eq(shopMembers.userId, id)))
-      }
+    const { user: created } = await withSignUpAllowed(() =>
+      auth.api.signUpEmail({ body: { name: 'E2E staff', email, password: PASSWORD } }),
+    )
+    const id = created.id
+    this.users.push(id)
+    // Keep only the HTTP login session used by the test, not the provisioning session.
+    await db.delete(session).where(eq(session.userId, id))
+    if (role === 'superadmin') await db.update(user).set({ role: 'superadmin' }).where(eq(user.id, id))
+    if (role !== 'superadmin' && role !== 'outsider') {
+      const [shop] = await db.select().from(shops).where(eq(shops.id, shopId))
+      assert.ok(shop)
+      await db
+        .insert(tenantMembers)
+        .values({
+          id: `tm-${id}`,
+          tenantId: shop.tenantId,
+          userId: id,
+          role: role === 'owner' && shopId === SHOP ? 'owner' : 'member',
+        })
+      await db.insert(shopMembers).values({ id: `sm-${id}`, organizationId: shopId, userId: id, role })
     }
+    const signedIn = await authCall('/sign-in/email', { email, password: PASSWORD })
+    assert.equal(signedIn.status, 200)
+    const cookie = signedIn.cookie!
     const [member] = await db
       .select({ id: shopMembers.id })
       .from(shopMembers)
       .where(and(eq(shopMembers.organizationId, shopId), eq(shopMembers.userId, id)))
+    if (isMultiTenant && member) {
+      // A tenant owner can reach every branch. Pin the specific shop this fixture requested.
+      const [current] = await db.select({ id: session.id }).from(session).where(eq(session.userId, id))
+      assert.ok(current)
+      assert.ok(await setActiveShop({ sessionId: current.id, userId: id, superAdmin: false, shopId }))
+    }
     return { id, email, memberId: member?.id as string, headers: { cookie } }
+  }
+
+  trackUser(userId: string) {
+    this.users.push(userId)
   }
 
   /** An order placed outside complete() (cleaned up like the others) */

@@ -1,8 +1,9 @@
 import { configureRpc, createProcedures } from '@shopnex/rpc'
+import { ORPCError } from '@orpc/server'
 import { appService } from '@shopnex/apps'
-import { auth, isSuperAdmin } from '@shopnex/auth'
+import { getAdminSession, resolveAdminSessionShop } from '@shopnex/auth'
 import { hasScope } from '@shopnex/core/scopes'
-import { resolveAdminShop, resolveApiToken } from '@shopnex/tenancy'
+import { resolveApiToken } from '@shopnex/tenancy'
 
 export { createContext, type Context } from '@shopnex/rpc'
 
@@ -10,14 +11,21 @@ export { createContext, type Context } from '@shopnex/rpc'
 // tokens and shops: rpc itself depends on none of them, so a module below auth or tenancy can have routes too.
 declare module '@shopnex/rpc' {
   interface Register {
-    session: NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>
+    session: NonNullable<Awaited<ReturnType<typeof getAdminSession>>>
   }
 }
 
 configureRpc({
-  session: (headers) => auth.api.getSession({ headers }),
-  adminShop: ({ session, user }) =>
-    resolveAdminShop({ userId: user.id, activeShopId: session.activeOrganizationId, superAdmin: isSuperAdmin(user) }),
+  session: async (headers) => {
+    const session = await getAdminSession(headers)
+    if (session?.user.mustChangePassword)
+      throw new ORPCError('FORBIDDEN', {
+        message: 'Change your temporary password first',
+        data: { code: 'PASSWORD_CHANGE_REQUIRED' },
+      })
+    return session
+  },
+  adminShop: resolveAdminSessionShop,
   token: async (bearer) => (await resolveApiToken(bearer)) ?? (await appService.resolveAccessToken(bearer)),
   hasScope,
 })

@@ -18,5 +18,5 @@ export const ROOT_DOMAIN = isMultiTenant
 export const DEFAULT_SHOP_ID = 'default'
 
 // Self-serve demo/SaaS: anyone can create an account and their own shop. Only meaningful in multi mode;
-// otherwise accounts stay invitation-only.
+// otherwise administrators create accounts directly.
 export const isOpenSignup = isMultiTenant && process.env.OPEN_SIGNUP === 'true'

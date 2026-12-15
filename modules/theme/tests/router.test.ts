@@ -184,4 +184,37 @@ describe('the library through the routes', () => {
     )
     assert.ok(!('document' in styles[0]!))
   })
+
+  test('publish records revisions and restoreRevision rolls back; importSettings replaces draft', async () => {
+    const doc = (announcement: string) => ({ settings: { announcement }, pages: {} })
+    const added = await run<{ id: string }>(router.add, { themeId: 'maison', name: 'V1', document: doc('first') })
+    await run(router.publish, { id: added.id, note: 'Initial launch' })
+    await run(router.saveDraft, { id: added.id, document: doc('second') })
+    await run(router.publish, { id: added.id, note: 'Summer update' })
+
+    const revs = await run<{ id: string; note: string | null }[]>(router.revisions, { id: added.id })
+    assert.equal(revs.length, 2)
+    assert.equal(revs[0]!.note, 'Summer update')
+    assert.equal(revs[1]!.note, 'Initial launch')
+
+    // Restore older revision to draft without publishing
+    const restoredDraft = await run<{ draft: { settings: { announcement: string } } }>(router.restoreRevision, {
+      id: added.id,
+      revisionId: revs[1]!.id,
+      publish: false,
+    })
+    assert.equal(restoredDraft.draft.settings.announcement, 'first')
+
+    // Roll back and publish immediately
+    await run(router.restoreRevision, { id: added.id, revisionId: revs[1]!.id, publish: true })
+    const afterRollback = await run<{ published: { settings: { announcement: string } } }>(router.get, { id: added.id })
+    assert.equal(afterRollback.published.settings.announcement, 'first')
+
+    // Import JSON settings into draft
+    const imported = await run<{ draft: { settings: { announcement: string } } }>(router.importSettings, {
+      id: added.id,
+      document: doc('imported-banner'),
+    })
+    assert.equal(imported.draft.settings.announcement, 'imported-banner')
+  })
 })

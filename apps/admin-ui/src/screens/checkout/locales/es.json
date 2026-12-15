@@ -1,5 +1,6 @@
 {
   "title": "Pago",
+  "unavailable": "Esta tienda está cerrada temporalmente. Vuelve a intentarlo más tarde.",
   "gone": "Este pago ya no está disponible.",
   "backTo": "Volver a {{ shop }}",
   "cartEmpty": "Tu carrito está vacío.",
@@ -83,7 +84,8 @@
     "apply": "Aplicar",
     "applying": "Aplicando…",
     "remove": "Quitar",
-    "gone": "Este código ya no se aplica a tu pedido. Quítalo para continuar.",
+    "unavailable": "Esta tienda está cerrada temporalmente. Vuelve a intentarlo más tarde.",
+  "gone": "Este código ya no se aplica a tu pedido. Quítalo para continuar.",
     "balance": "{{ amount }} de saldo",
     "unusable": "nada de este pedido puede usarla",
     "empty": "Introduce un código de descuento o de tarjeta regalo",

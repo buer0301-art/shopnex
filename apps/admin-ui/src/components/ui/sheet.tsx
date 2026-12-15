@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog'
 import { cn } from 'cn'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 import { Button } from '@/components/ui/button'
 import { XIcon } from 'lucide-react'
@@ -56,7 +57,7 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
+        <LocalizedContent>{children}</LocalizedContent>
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
@@ -79,23 +80,27 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return <div data-slot="sheet-footer" className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />
 }
 
-function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
+function SheetTitle({ className, children, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn('font-heading text-base font-medium text-foreground', className)}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </SheetPrimitive.Title>
   )
 }
 
-function SheetDescription({ className, ...props }: SheetPrimitive.Description.Props) {
+function SheetDescription({ className, children, ...props }: SheetPrimitive.Description.Props) {
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
       className={cn('text-sm text-muted-foreground', className)}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </SheetPrimitive.Description>
   )
 }
 

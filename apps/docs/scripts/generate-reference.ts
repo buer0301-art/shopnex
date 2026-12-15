@@ -7,7 +7,6 @@ import {
   API_SCOPES,
   API_SCOPE_DESCRIPTIONS,
   ENV_VARS,
-  INVITATION_EXPIRES_IN_DAYS,
   LOGIN_CODE_ATTEMPTS,
   LOGIN_CODE_LENGTH,
   LOGIN_CODE_TTL_S,
@@ -91,7 +90,6 @@ const reference = {
   modules,
   // Numbers the prose quotes; <Value name="..." /> renders one
   values: {
-    inviteExpiryDays: INVITATION_EXPIRES_IN_DAYS,
     loginCodeLength: LOGIN_CODE_LENGTH,
     loginCodeMinutes: LOGIN_CODE_TTL_S / 60,
     loginCodeAttempts: LOGIN_CODE_ATTEMPTS,

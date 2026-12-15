@@ -1,7 +1,7 @@
 // Who is on a shop's staff and who may change whom, a shop's domains (the database side), and the platform listings for super admins.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
-import { shopDomains, shopInvitations, shopMembers } from '../src/tenancy.schema'
+import { shopDomains, shopMembers } from '../src/tenancy.schema'
 import { user } from '@shopnex/core/schema'
 
 // Set before the modules load: they read these when first imported
@@ -50,70 +50,8 @@ describe('the staff list', () => {
   })
 })
 
-describe('inviting', () => {
-  test('lowercases and trims the address, remembers who invited, and expires in the days given', async () => {
-    const before = Date.now()
-    const inv = await staffService.invite(
-      shopId,
-      ownerActor,
-      { email: '  New.Person@Example.TEST ', role: 'member' },
-      3,
-    )
-    assert.equal(inv.email, 'new.person@example.test')
-    assert.equal(inv.status, 'pending')
-    assert.equal(inv.inviterId, owner.id)
-    assert.match(inv.id, /^[A-Za-z0-9_-]{32}$/)
-    const days = (inv.expiresAt.getTime() - before) / 86_400_000
-    assert.ok(days > 2.99 && days < 3.01, `about 3 days, got ${days}`)
-  })
-
-  test('only an owner or a super admin can invite an admin', async () => {
-    const admin = await fx.user()
-    await fx.member(shopId, admin.id, 'admin')
-    await assert.rejects(
-      staffService.invite(shopId, actor(admin.id, 'admin'), { email: 'a@example.test', role: 'admin' }, 7),
-      refused(StaffError, 'FORBIDDEN'),
-    )
-    await staffService.invite(shopId, actor(admin.id, 'admin'), { email: 'm@example.test', role: 'member' }, 7)
-    await staffService.invite(shopId, ownerActor, { email: 'a@example.test', role: 'admin' }, 7)
-    const boss = await fx.user()
-    await staffService.invite(shopId, actor(boss.id, 'member', true), { email: 'b@example.test', role: 'admin' }, 7)
-  })
-
-  test('someone already on the staff cannot be invited, whatever the case of the address', async () => {
-    const mate = await fx.user({ email: `mate-${fx.unique()}@example.test` })
-    await fx.member(shopId, mate.id, 'member')
-    await assert.rejects(
-      staffService.invite(shopId, ownerActor, { email: mate.email.toUpperCase(), role: 'member' }, 7),
-      refused(StaffError, 'ALREADY_MEMBER'),
-    )
-  })
-
-  test('inviting again cancels the earlier open invitation to that address', async () => {
-    const first = await staffService.invite(shopId, ownerActor, { email: 'again@example.test', role: 'member' }, 7)
-    const second = await staffService.invite(shopId, ownerActor, { email: 'again@example.test', role: 'admin' }, 7)
-    const rows = await db.select().from(shopInvitations).where(eq(shopInvitations.organizationId, shopId))
-    assert.equal(rows.find((r) => r.id === first.id)?.status, 'canceled')
-    assert.equal(rows.find((r) => r.id === second.id)?.status, 'pending')
-  })
-
-  test('the open invitations are the pending ones that have not expired, oldest first; cancelling takes one off', async () => {
-    const a = await fx.invitation(shopId, owner.id, { createdAt: new Date('2026-01-01') })
-    const b = await fx.invitation(shopId, owner.id, { createdAt: new Date('2026-01-02') })
-    await fx.invitation(shopId, owner.id, { expiresAt: new Date(Date.now() - 1000) })
-    await fx.invitation(shopId, owner.id, { status: 'accepted' })
-    assert.deepEqual(
-      (await staffService.listInvitations(shopId)).map((i) => i.id),
-      [a.id, b.id],
-    )
-    assert.equal((await staffService.cancelInvitation(shopId, a.id))?.status, 'canceled')
-    assert.equal(await staffService.cancelInvitation(shopId, a.id), null, 'not twice')
-    assert.equal(await staffService.cancelInvitation((await fx.shop()).id, b.id), null, 'not from another shop')
-    assert.deepEqual(
-      (await staffService.listInvitations(shopId)).map((i) => i.id),
-      [b.id],
-    )
-  })
+test('the staff service no longer exposes invitation operations', () => {
+  for (const operation of ['invite', 'listInvitations', 'cancelInvitation']) assert.equal(operation in staffService, false)
 })
 
 describe('changing a member', () => {

@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { languageOptions } from '@/lib/languages'
 import { client, orpc } from '@/lib/orpc'
 
-export type Resource = 'product' | 'collection' | 'page'
+export type Resource = 'product' | 'collection' | 'page' | 'theme'
 
 /** A field of the record: `html` fields are written in the rich text editor, `text` ones in a line */
 export interface TranslatableField {

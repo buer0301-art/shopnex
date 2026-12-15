@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CheckIcon, XIcon } from 'lucide-react'
@@ -21,6 +22,7 @@ function readDismissed(shopId: string) {
 // "Getting started" on Home. Each item is derived from real data, so it ticks itself off and there is nothing
 // to migrate or keep in sync. Hidden once everything is done or the merchant dismisses it.
 export function GettingStarted({ shopId }: { shopId: string }) {
+  const { t } = useAdminLocale()
   const [dismissed, setDismissed] = useState(() => readDismissed(shopId))
   const payments = useQuery({ ...orpc.admin.paymentMethods.list.queryOptions(), enabled: !dismissed })
   const shipping = useQuery({ ...orpc.admin.shippingRates.list.queryOptions(), enabled: !dismissed })
@@ -74,10 +76,10 @@ export function GettingStarted({ shopId }: { shopId: string }) {
       <CardHeader>
         <CardTitle>Getting started</CardTitle>
         <CardDescription>
-          {doneCount} of {items.length} done. Your shop is ready to sell once these are set up.
+          {t('{done} of {total} done. Your shop is ready to sell once these are set up.', { done: doneCount, total: items.length })}
         </CardDescription>
         <CardAction>
-          <Button variant="ghost" size="icon-sm" aria-label="Hide getting started" onClick={dismiss}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('Hide getting started')} onClick={dismiss}>
             <XIcon />
           </Button>
         </CardAction>
@@ -96,8 +98,8 @@ export function GettingStarted({ shopId }: { shopId: string }) {
                 {item.done && <CheckIcon className="size-3" />}
               </span>
               <div className="min-w-0 flex-1">
-                <div className={cn('font-medium', item.done && 'text-muted-foreground line-through')}>{item.title}</div>
-                {!item.done && <div className="text-sm text-muted-foreground">{item.text}</div>}
+                <div className={cn('font-medium', item.done && 'text-muted-foreground line-through')}>{t(item.title)}</div>
+                {!item.done && <div className="text-sm text-muted-foreground">{t(item.text)}</div>}
               </div>
               {!item.done && (
                 <Button size="sm" variant="outline" render={<Link to={item.to} />}>

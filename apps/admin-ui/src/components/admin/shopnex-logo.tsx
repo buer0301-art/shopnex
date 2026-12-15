@@ -75,7 +75,7 @@ export function ShopnexBadge({ size = 'sm' }: { size?: 'sm' | 'lg' }) {
   )
 }
 
-// Logo and name, shown above the sign-in, setup, invite and app consent cards
+// Logo and name, shown above the sign-in, setup and app consent cards
 export function ShopnexBrand() {
   return (
     <div className="mb-6 flex flex-col items-center gap-3 text-lg font-semibold">

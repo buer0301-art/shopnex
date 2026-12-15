@@ -1,0 +1,74 @@
+{
+  "customer": {
+    "login": {
+      "title": "登录",
+      "intro": "输入您的邮箱，我们将发送登录验证码。无需密码，首次登录将自动为您创建账号。",
+      "email": "邮箱",
+      "sendCode": "发送验证码"
+    },
+    "code": {
+      "title": "查收邮件",
+      "sent": "我们已向 {{ email }} 发送了 6 位验证码，10 分钟内有效。",
+      "label": "验证码",
+      "signIn": "登录",
+      "resend": "重新发送验证码",
+      "wrongAddress": "邮箱填错了？",
+      "startOver": "重新开始"
+    },
+    "account": {
+      "title": "我的账号",
+      "signOut": "退出登录",
+      "orders": "订单",
+      "noOrders": "您还没有下过订单。",
+      "startShopping": "开始购物",
+      "older": "更早的订单",
+      "details": "个人资料",
+      "signedInAs": "当前登录：{{ email }}",
+      "name": "姓名",
+      "phone": "电话",
+      "save": "保存",
+      "saved": "个人资料已保存。"
+    },
+    "orders": {
+      "order": "订单号",
+      "date": "日期",
+      "status": "状态",
+      "total": "总计"
+    },
+    "order": {
+      "title": "订单 #{{ number }}",
+      "placedOn": "下单时间：{{ date }}",
+      "howToPay": "支付方式",
+      "howToPayWith": "支付方式（{{ method }}）",
+      "tracking": "物流追踪",
+      "trackPackage": "查看物流",
+      "items": "商品清单",
+      "subtotal": "小计",
+      "discounts": "优惠折扣",
+      "shipping": "运费",
+      "tax": "税费",
+      "total": "总计",
+      "shippingAddress": "收货地址"
+    },
+    "status": {
+      "pending": "待支付",
+      "authorized": "已授权",
+      "partially_paid": "部分支付",
+      "paid": "已支付",
+      "partially_refunded": "部分退款",
+      "refunded": "已退款",
+      "voided": "已作废",
+      "unfulfilled": "待发货",
+      "partially_fulfilled": "部分发货",
+      "fulfilled": "已发货",
+      "cancelled": "已取消"
+    },
+    "errors": {
+      "invalidCode": "验证码错误或已过期，请核对后重试或重新获取。",
+      "tooMany": "尝试次数过多，请稍后再试。",
+      "unavailable": "当前暂无法登录，请稍后再试。",
+      "invalidEmail": "请输入有效的邮箱地址。",
+      "generic": "发生错误，请稍后再试。"
+    }
+  }
+}

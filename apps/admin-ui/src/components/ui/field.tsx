@@ -4,6 +4,7 @@ import { cn } from 'cn'
 
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { LocalizedContent } from '@shopnex/admin-i18n/react'
 
 function FieldSet({ className, ...props }: React.ComponentProps<'fieldset'>) {
   return (
@@ -21,6 +22,7 @@ function FieldSet({ className, ...props }: React.ComponentProps<'fieldset'>) {
 function FieldLegend({
   className,
   variant = 'legend',
+  children,
   ...props
 }: React.ComponentProps<'legend'> & { variant?: 'legend' | 'label' }) {
   return (
@@ -29,7 +31,9 @@ function FieldLegend({
       data-variant={variant}
       className={cn('mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base', className)}
       {...props}
-    />
+    >
+      <LocalizedContent>{children}</LocalizedContent>
+    </legend>
   )
 }
 
@@ -110,7 +114,9 @@ function FieldTitle({ className, ...props }: React.ComponentProps<'div'>) {
         className,
       )}
       {...props}
-    />
+    >
+      <LocalizedContent>{props.children}</LocalizedContent>
+    </div>
   )
 }
 
@@ -125,7 +131,9 @@ function FieldDescription({ className, ...props }: React.ComponentProps<'p'>) {
         className,
       )}
       {...props}
-    />
+    >
+      <LocalizedContent>{props.children}</LocalizedContent>
+    </p>
   )
 }
 
@@ -149,7 +157,7 @@ function FieldSeparator({
           className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
           data-slot="field-separator-content"
         >
-          {children}
+          <LocalizedContent>{children}</LocalizedContent>
         </span>
       )}
     </div>
@@ -197,7 +205,7 @@ function FieldError({
       className={cn('text-[13px] font-normal text-destructive', className)}
       {...props}
     >
-      {content}
+      <LocalizedContent>{content}</LocalizedContent>
     </div>
   )
 }

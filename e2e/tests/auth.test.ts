@@ -1,10 +1,9 @@
-// Authentication and authorization end to end: sessions, invitation-only sign-up, platform and shop roles,
-// and what an API token may and may not reach. Accounts go through the real flow (invitation → sign-up → accept).
+// HTTP sessions, disabled public sign-up, tenant roles and scoped API tokens.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { eq } from 'drizzle-orm'
 import { db } from '@shopnex/db'
-import { revokeApiToken } from '@shopnex/tenancy'
+import { isMultiTenant, revokeApiToken } from '@shopnex/tenancy'
 import { Fixtures, PASSWORD, SHOP, authCall, call, closeDb, ok, requireApp } from '../lib'
 import { shopInvitations, shopMembers } from '@shopnex/tenancy/schema'
 import { user } from '@shopnex/core/schema'
@@ -77,7 +76,7 @@ describe('sessions', () => {
   })
 })
 
-describe('sign-up is by invitation only', () => {
+describe('closed sign-up', () => {
   test('no invitation, no account', async () => {
     const email = fx.email
     const r = await authCall('/sign-up/email', { name: 'Nobody', email, password: PASSWORD })
@@ -99,11 +98,11 @@ describe('sign-up is by invitation only', () => {
     assert.equal((await authCall('/sign-up/email', { name: 'Gone', email, password: PASSWORD })).status, 403)
   })
 
-  test('the invitation matches the email in any case', async () => {
+  test('a pending invitation cannot enable sign-up', async () => {
     const email = fx.email.replace('e2e-', 'e2e-case-')
     await fx.invitation(SHOP, email.toUpperCase(), 'member')
     const r = await fx.signUp(email)
-    assert.equal(r.status, 200, JSON.stringify(r.body))
+    assert.equal(r.status, 403)
   })
 
   test('accepting needs the invited account: someone else cannot take the invitation', async () => {
@@ -127,21 +126,25 @@ describe('shop roles', () => {
   })
 
   test('every member of the shop reaches the shop-wide admin API', async () => {
-    for (const a of [owner, admin, member, superadmin]) assert.equal(await status(a, '/admin/shop'), 200)
+    for (const a of [owner, admin, member]) assert.equal(await status(a, '/admin/shop'), 200)
+    assert.equal(await status(superadmin, '/admin/shop'), isMultiTenant ? 403 : 200)
   })
 
-  test('settings (staff, tokens, keys) are for owners and admins; members are refused', async () => {
-    for (const path of ['/admin/staff', '/admin/api-tokens', '/admin/storefront-keys']) {
+  test('shop managers control tokens and keys', async () => {
+    for (const path of ['/admin/api-tokens', '/admin/storefront-keys']) {
       assert.equal(await status(member, path), 403, `member ${path}`)
       assert.equal(await status(admin, path), 200, `admin ${path}`)
       assert.equal(await status(owner, path), 200, `owner ${path}`)
-      assert.equal(await status(superadmin, path), 200, `superadmin ${path}`)
+      assert.equal(await status(superadmin, path), isMultiTenant ? 403 : 200, `superadmin ${path}`)
     }
   })
 
-  test('the app registry is for platform super admins only, not even shop owners', async () => {
-    assert.equal(await status(superadmin, '/admin/app-registry'), 200)
-    for (const a of [owner, admin, member]) assert.equal(await status(a, '/admin/app-registry'), 403)
+  test('only tenant managers control staff and private apps in multi mode', async () => {
+    for (const path of ['/admin/staff', '/admin/app-registry']) {
+      assert.equal(await status(owner, path), 200)
+      assert.equal(await status(superadmin, path), isMultiTenant ? 403 : 200)
+      for (const a of [admin, member]) assert.equal(await status(a, path), 403)
+    }
   })
 
   test('members cannot change shop settings', async () => {

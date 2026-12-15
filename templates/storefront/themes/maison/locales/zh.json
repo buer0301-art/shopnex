@@ -1,0 +1,95 @@
+{
+  "cart": {
+    "acquisition_bag": "购物袋",
+    "proceed_to_checkout": "去结账",
+    "shipping_and_taxes_are_calculated_at": "运费和税费将在结账时计算。",
+    "title_bag": "购物袋",
+    "total": "总计"
+  },
+  "collection": {
+    "all_products": "全部商品",
+    "apply": "应用",
+    "clear_all": "全部清除",
+    "clear_filters": "清除筛选",
+    "collection": "系列",
+    "collections": "系列",
+    "filter_availability": "库存状态",
+    "filter_price": "价格",
+    "filter_product_type": "商品类型",
+    "filter_tag": "标签",
+    "filter_vendor": "品牌/供应商",
+    "filters": "筛选",
+    "first_page": "第一页",
+    "grid": "网格",
+    "highest_price": "最高价",
+    "in_stock": "有货",
+    "list": "列表",
+    "lowest_price": "最低价",
+    "next_page": "下一页",
+    "no_products_found": "未找到商品",
+    "no_products_match_these_filters": "没有符合当前筛选条件的商品",
+    "nothing_in_the_archive_yet": "典藏目录暂无商品",
+    "on_this_page": "本页",
+    "price_from": "最低 {{ amount }}",
+    "price_up_to": "最高 {{ amount }}",
+    "remove": "移除",
+    "search_for_something": "请输入搜索关键词",
+    "search_the_archive": "搜索目录",
+    "see_all_products": "查看全部商品",
+    "sort": "排序",
+    "sort_alphabetical": "按名称 A–Z",
+    "sort_featured": "精选推荐",
+    "sort_latest_arrivals": "最新上架",
+    "sort_price_high_low": "价格从高到低",
+    "sort_price_low_high": "价格从低到高",
+    "the_archive": "典藏目录",
+    "the_whole_archive": "查看全部目录 →"
+  },
+  "error": {
+    "back_to_the_house": "返回首页",
+    "error_404": "404 错误",
+    "not_in_the_archive": "未找到该内容",
+    "the_page_youre_looking_for_doesnt": "您访问的页面不存在或已被移动。"
+  },
+  "general": {
+    "account": "账号",
+    "archive": "目录",
+    "bag": "购物袋",
+    "breadcrumb": "面包屑导航",
+    "home": "首页",
+    "main_navigation": "主导航",
+    "no": "否",
+    "search": "搜索",
+    "yes": "是"
+  },
+  "js": {
+    "cart": {
+      "adding": "正在加入…",
+      "empty": "购物袋还是空的，挑选心仪单品加入即可。",
+      "not_enough_stock": "库存不足",
+      "one_fewer": "减少一件",
+      "one_more": "增加一件",
+      "remove": "移除"
+    },
+    "product": {
+      "add_to_bag": "加入购物袋",
+      "available": "有货",
+      "sold_out": "已售罄",
+      "unavailable": "暂不可售"
+    }
+  },
+  "product": {
+    "add_to_bag": "加入购物袋",
+    "also_in_the_archive": "同系列推荐",
+    "availability": "库存状态",
+    "available": "有货",
+    "choose_options": "选择规格",
+    "from": "起",
+    "reference": "编号",
+    "sold_out": "已售罄",
+    "specifications": "规格参数",
+    "the_record": "单品档案",
+    "type": "类型",
+    "view_file": "查看文件"
+  }
+}

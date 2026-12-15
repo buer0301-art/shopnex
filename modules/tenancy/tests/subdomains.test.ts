@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test, { describe } from 'node:test'
-import { isSubdomainSlug, isUnderRoot, parseRootDomain, subdomainSlug, subdomainUrl } from '../src/subdomains'
+import {
+  isSubdomainSlug,
+  isUnderRoot,
+  parseRootDomain,
+  resolvePrimaryRootDomain,
+  subdomainSlug,
+  subdomainUrl,
+} from '../src/subdomains'
 
 const root = parseRootDomain('shopnex.app')!
 
@@ -63,4 +70,32 @@ test('isUnderRoot covers the root and everything below it', () => {
 test('subdomainUrl keeps the protocol and port', () => {
   assert.equal(subdomainUrl('acme', root), 'https://acme.shopnex.app')
   assert.equal(subdomainUrl('acme', parseRootDomain('http://localhost:4321')!), 'http://acme.localhost:4321')
+})
+
+describe('resolvePrimaryRootDomain', () => {
+  test('uses explicit http ROOT_DOMAIN protocol and port in non-production when host matches', () => {
+    assert.deepEqual(resolvePrimaryRootDomain('lvh.me', 'http://lvh.me:4321', 'development'), {
+      host: 'lvh.me',
+      port: '4321',
+      protocol: 'http',
+    })
+  })
+
+  test('stays on https in production, when scheme is omitted, or when host differs', () => {
+    assert.deepEqual(resolvePrimaryRootDomain('lvh.me', 'http://lvh.me:4321', 'production'), {
+      host: 'lvh.me',
+      port: '',
+      protocol: 'https',
+    })
+    assert.deepEqual(resolvePrimaryRootDomain('lvh.me', 'lvh.me:4321', 'development'), {
+      host: 'lvh.me',
+      port: '',
+      protocol: 'https',
+    })
+    assert.deepEqual(resolvePrimaryRootDomain('example.com', 'http://lvh.me:4321', 'development'), {
+      host: 'example.com',
+      port: '',
+      protocol: 'https',
+    })
+  })
 })

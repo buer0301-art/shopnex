@@ -2,6 +2,7 @@
 // editor bumps `reloadKey`; the theme's preview script (`connectThemePreview` from
 // @shopnex/storefront-sdk/theme-preview) reloads in place and keeps its scroll position. A theme that never says "ready" isn't reading the draft: we
 // reload the whole iframe instead and tell the merchant why their changes might not show.
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useEffect, useRef, useState } from 'react'
 import {
   THEME_EDITOR_SOURCE,
@@ -37,7 +38,7 @@ type Props = {
   onPick?: (sectionId: string, blockId?: string) => void
   /** Which page of the storefront to show, e.g. "/collections/all" */
   path?: string
-  device: 'desktop' | 'mobile'
+  device: 'desktop' | 'tablet' | 'mobile'
 }
 
 export function PreviewFrame({
@@ -50,6 +51,7 @@ export function PreviewFrame({
   path = '/',
   device,
 }: Props) {
+  const { t } = useAdminLocale()
   const frame = useRef<HTMLIFrameElement>(null)
   const origin = new URL(storefrontUrl).origin
   const [token, setToken] = useState<string | null>(null)
@@ -122,15 +124,16 @@ export function PreviewFrame({
     <div className="flex h-full flex-col">
       {noBridge && (
         <p className="border-b bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          The storefront isn&apos;t showing your draft. Check that it is connected to this ShopNex (in the bundled
-          template: COMMERCE_PROVIDER=shopnex) and that its theme supports the editor.
+          {t(
+            "The storefront isn't showing your draft. Check that it is connected to this ShopNex (in the bundled template: COMMERCE_PROVIDER=shopnex) and that its theme supports the editor.",
+          )}
         </p>
       )}
       <div className="flex flex-1 justify-center overflow-hidden bg-muted/40 p-3">
         <div
           className={cn(
             'relative h-full overflow-hidden rounded-md border bg-white shadow-sm transition-[width]',
-            device === 'mobile' ? 'w-[390px] max-w-full' : 'w-full',
+            device === 'mobile' ? 'w-[390px] max-w-full' : device === 'tablet' ? 'w-[768px] max-w-full' : 'w-full',
           )}
         >
           {src && (

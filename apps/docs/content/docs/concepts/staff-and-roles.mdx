@@ -1,12 +1,13 @@
 ---
 title: Staff & roles
-description: Invitations, roles and super admins.
+description: Tenant administrators, shop staff and platform access.
 ---
 
-Accounts are invitation-only. The setup wizard creates the first account; everyone else needs a pending invitation. This covers email and OAuth sign-up.
+Platform administrators create tenants and assign owners and administrators. Both roles manage every shop in their tenant, including new ones. The platform sets a shop limit, which defaults to five. Paused shops count towards the limit and remain accessible to staff.
 
-- Invite staff from **Admin → Staff**. Invite links are copied from the admin and expire after <Value name="inviteExpiryDays" /> days.
-- A **super admin** (platform role `superadmin`) can act in every shop without membership and manage users. The setup wizard's account is one.
+In **Settings → Staff**, add someone by name and email and select their role for each shop. Existing accounts keep their password. For new accounts, copy the temporary password before closing the dialog and share it privately. The user must change it at first sign-in.
+
+A tenant administrator can reset the temporary password of staff who belong only to that tenant. This signs them out. Shared accounts and platform administrators must change their own password or contact a platform administrator. Removing staff revokes their access to this tenant and keeps the account and other memberships intact.
 
 ## Roles
 

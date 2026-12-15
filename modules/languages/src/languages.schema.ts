@@ -9,8 +9,9 @@ export const TRANSLATABLE_FIELDS = {
   product: ['title', 'description'],
   collection: ['title', 'description'],
   page: ['title', 'body'],
+  theme: [],
 } as const
-export const TRANSLATABLE_RESOURCES = ['product', 'collection', 'page'] as const
+export const TRANSLATABLE_RESOURCES = ['product', 'collection', 'page', 'theme'] as const
 export type TranslatableResource = (typeof TRANSLATABLE_RESOURCES)[number]
 
 // A product's options are translated like Shopify's: the option's name, and each of its values, by id. Variants are not
@@ -18,11 +19,26 @@ export type TranslatableResource = (typeof TRANSLATABLE_RESOURCES)[number]
 export const optionNameField = (optionId: string) => `option_name:${optionId}`
 export const optionValueField = (valueId: string) => `option_value:${valueId}`
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Theme text settings (Online store → Themes): global setting, page section setting, or section block setting
+export const themeSettingField = (settingId: string) => `setting:${settingId}`
+export const themeSectionField = (pageId: string, sectionId: string, settingId: string) =>
+  `section:${pageId}:${sectionId}:${settingId}`
+export const themeBlockField = (pageId: string, sectionId: string, blockId: string, settingId: string) =>
+  `block:${pageId}:${sectionId}:${blockId}:${settingId}`
 
-/** Whether `field` is one a record of this kind can have translated: a fixed field, or (products) an option name or value */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const THEME_KEY = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Whether `field` is one a record of this kind can have translated: a fixed field, product option, or theme text path */
 export function isTranslatableField(resource: TranslatableResource, field: string) {
   if ((TRANSLATABLE_FIELDS[resource] as readonly string[]).includes(field)) return true
+  if (resource === 'theme') {
+    const parts = field.split(':')
+    if (parts[0] === 'setting' && parts.length === 2) return THEME_KEY.test(parts[1]!)
+    if (parts[0] === 'section' && parts.length === 4) return parts.slice(1).every((part) => THEME_KEY.test(part))
+    if (parts[0] === 'block' && parts.length === 5) return parts.slice(1).every((part) => THEME_KEY.test(part))
+    return false
+  }
   if (resource !== 'product') return false
   const [kind, id, ...rest] = field.split(':')
   return rest.length === 0 && (kind === 'option_name' || kind === 'option_value') && !!id && UUID.test(id)

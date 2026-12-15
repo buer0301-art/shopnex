@@ -48,12 +48,15 @@ export const ai = {
     .output(aiRunOutput)
     .input(aiRunInput)
     .handler(({ input, context }) => {
-      if (context.token && (input.capability === 'page.content' || !hasScope(context.token.scopes, 'read_products'))) {
+      const staffOnly =
+        input.capability === 'page.content' ||
+        input.capability === 'theme.copy' ||
+        input.capability === 'theme.palette'
+      if (context.token && (staffOnly || !hasScope(context.token.scopes, 'read_products'))) {
         throw new ORPCError('FORBIDDEN', {
-          message:
-            input.capability === 'page.content'
-              ? 'Page copy is for staff only'
-              : 'This API token needs the read_products scope',
+          message: staffOnly
+            ? 'This AI capability is for staff only'
+            : 'This API token needs the read_products scope',
         })
       }
       return aiService.run(
@@ -61,7 +64,13 @@ export const ai = {
         {
           capability: input.capability,
           subjectId:
-            'productId' in input ? input.productId : 'collectionId' in input ? input.collectionId : input.pageId,
+            'productId' in input
+              ? input.productId
+              : 'collectionId' in input
+                ? input.collectionId
+                : input.capability === 'page.content'
+                  ? input.pageId
+                  : input.themeId,
           input: input.input,
           providerId: input.providerId,
           userId: context.userId,
