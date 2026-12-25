@@ -1,17 +1,32 @@
 # The bundled apps on their own subdomains of DOMAIN, proxied over the compose network. Imported by the
-# Caddyfile only when DOMAIN is set. An app that isn't running (the cj and shippo profiles are off by default) answers 502.
+# Caddyfile only when DOMAIN is set. An app that isn't running answers 502.
+# Each host imports the active origin / platform wildcard TLS certificate when configured.
 stripe.{$DOMAIN} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$CERTS_DIR:/data/certs}/platform-custom-tls-*.caddy
 	reverse_proxy stripe:4600
 }
 
 cj.{$DOMAIN} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$CERTS_DIR:/data/certs}/platform-custom-tls-*.caddy
 	reverse_proxy cj-dropshipping:4700
 }
 
 shippo.{$DOMAIN} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$CERTS_DIR:/data/certs}/platform-custom-tls-*.caddy
 	reverse_proxy shippo:4900
 }
 
+reviews.{$DOMAIN} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$CERTS_DIR:/data/certs}/platform-custom-tls-*.caddy
+	reverse_proxy reviews:5100
+}
+
 paypal.{$DOMAIN} {
+	import {$SITE_TLS_FILE:no-tls-*.caddy}
+	import {$CERTS_DIR:/data/certs}/platform-custom-tls-*.caddy
 	reverse_proxy paypal:5300
 }

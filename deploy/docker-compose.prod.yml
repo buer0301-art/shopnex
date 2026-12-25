@@ -1,5 +1,7 @@
-# 线上 Oracle ARM64 生产服务器部署模板（配合 .github/workflows/deploy.yml 自动更新）
-# 用法：将本文件复制到服务器的 /data/shopzero/docker-compose.yml，替换尖括号内的真实配置即可。
+# 线上 Oracle ARM64 生产服务器部署模板（主站 + 全部 5 个内置插件）
+# 用法：将本文件复制到服务器的 /data/shopzero/docker-compose.yml，填入数据库地址、域名与 5 个插件私钥。
+# 插件私钥生成命令（可直接在服务器容器里运行，一次生成 5 把不同的 snxk_... 私钥）：
+#   docker exec shopzero node -e "(async()=>{for(const k of ['STRIPE','PAYPAL','REVIEWS','SHIPPO','CJ_DROPSHIPPING']){const p=await crypto.subtle.generateKey('Ed25519',true,['sign']);const d=Buffer.from(await crypto.subtle.exportKey('pkcs8',p.privateKey)).toString('base64url');console.log(k+'_APP_KEY: snxk_'+d)}})()"
 
 name: shopzero
 
@@ -19,9 +21,59 @@ services:
       SHOPNEX_SECRET: <32位以上随机字母数字_务必备份>
       TENANCY_MODE: multi
       OPEN_SIGNUP: "false"
-      DOMAIN: <你的域名.com>
-      ROOT_DOMAIN: <你的域名.com>
-      APP_URL: https://app.<你的域名.com>
-      ADMIN_HOST: app.<你的域名.com>
-      PLATFORM_URL: https://platform.<你的域名.com>
+      DOMAIN: stable-lite.com
+      ROOT_DOMAIN: stable-lite.com
+      APP_URL: https://app.stable-lite.com
+      ADMIN_HOST: app.stable-lite.com
+      PLATFORM_URL: https://platform.stable-lite.com
       CLIENT_IP_HEADER: cf-connecting-ip
+      ORIGIN_TLS_CERT_FILE: /data/certs/origin.pem
+      ORIGIN_TLS_KEY_FILE: /data/certs/origin.key
+      SHOPNEX_BUNDLED_APPS: docker
+
+  stripe:
+    image: ghcr.io/buer0301-art/shopnex/stripe:latest
+    container_name: shopzero-stripe
+    restart: unless-stopped
+    environment:
+      STRIPE_APP_URL: https://stripe.stable-lite.com
+      STRIPE_APP_KEY: <snxk_由上方命令生成的STRIPE私钥>
+
+  paypal:
+    image: ghcr.io/buer0301-art/shopnex/paypal:latest
+    container_name: shopzero-paypal
+    restart: unless-stopped
+    environment:
+      PAYPAL_APP_URL: https://paypal.stable-lite.com
+      PORT: 5300
+      PAYPAL_APP_KEY: <snxk_由上方命令生成的PAYPAL私钥>
+
+  reviews:
+    image: ghcr.io/buer0301-art/shopnex/reviews:latest
+    container_name: shopzero-reviews
+    restart: unless-stopped
+    environment:
+      REVIEWS_APP_URL: https://reviews.stable-lite.com
+      PORT: 5100
+      APP_DATABASE_URL: postgres://<PG用户名>:<PG密码>@<PG服务器IP>:5432/shopzero
+      CLIENT_IP_HEADER: cf-connecting-ip
+      REVIEWS_APP_KEY: <snxk_由上方命令生成的REVIEWS私钥>
+
+  shippo:
+    image: ghcr.io/buer0301-art/shopnex/shippo:latest
+    container_name: shopzero-shippo
+    restart: unless-stopped
+    environment:
+      SHIPPO_APP_URL: https://shippo.stable-lite.com
+      PORT: 4900
+      SHIPPO_APP_KEY: <snxk_由上方命令生成的SHIPPO私钥>
+
+  cj-dropshipping:
+    image: ghcr.io/buer0301-art/shopnex/cj-dropshipping:latest
+    container_name: shopzero-cj
+    restart: unless-stopped
+    environment:
+      CJ_DROPSHIPPING_APP_URL: https://cj.stable-lite.com
+      PORT: 4700
+      APP_DATABASE_URL: postgres://<PG用户名>:<PG密码>@<PG服务器IP>:5432/shopzero
+      CJ_DROPSHIPPING_APP_KEY: <snxk_由上方命令生成的CJ私钥>
