@@ -2,6 +2,9 @@
 
 > 修改本文件并推送到 `product` 分支后，GitHub Actions 会自动读取最上方一条版本号，构建 `linux/arm64` 镜像并部署到线上服务器。
 
+## v1.0.2 (2026-12-25)
+- 修复插件跨架构构建在 Alpine ARM64 QEMU 下的 SIGILL 崩溃问题（build 阶段改用原生 `$BUILDPLATFORM` 编译纯 JS 产物，运行镜像仍为原生 `linux/arm64`）。
+
 ## v1.0.1 (2026-12-25)
 - 启用全部 5 个内置插件（Stripe、PayPal、Reviews、Shippo、CJ Dropshipping）并行 ARM64 自动打包与部署，并让插件子域名复用 15 年通配符 Origin TLS 回源证书。
 
