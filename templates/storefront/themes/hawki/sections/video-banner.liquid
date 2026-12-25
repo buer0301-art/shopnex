@@ -1,0 +1,18 @@
+{%- assign s = section.settings -%}
+<section class="relative overflow-hidden bg-[#101215] text-white">
+  {%- if s.image != blank -%}
+    <img src="{{ s.image | image_url: width: 1600 }}" alt="{{ s.heading }}" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+    <div class="absolute inset-0 bg-black/55"></div>
+  {%- endif %}
+  <div class="relative mx-auto flex min-h-[420px] max-w-[820px] flex-col items-center justify-center gap-5 px-4 py-20 text-center sm:px-6 lg:px-8">
+    {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+    {%- if s.heading != blank %}<h2 class="font-display m-0 text-[34px] text-white md:text-[48px]">{{ s.heading }}</h2>{%- endif %}
+    {%- if s.text != blank %}<p class="m-0 max-w-[52ch] text-[15px] leading-[25px] text-white/80">{{ s.text }}</p>{%- endif %}
+    {%- if s.button_label != blank %}
+      <a href="{{ s.button_link | default: '/products' }}" class="btn mt-2">
+        {% render 'icon', name: 'play', class: 'h-4 w-4' %}
+        {{ s.button_label }}
+      </a>
+    {%- endif %}
+  </div>
+</section>

@@ -1,0 +1,269 @@
+/* Nagai's styles, built to assets/theme.css.
+   Champagne-gold & charcoal fine jewelry aesthetic: sharp lines, editorial serif headings,
+   generous breathing room, and dynamic CSS custom properties overridden in layout/theme.liquid. */
+@import 'tailwindcss' source('../');
+
+@theme {
+  --color-page: #ffffff;
+  --color-ink: #1a1a1a;
+  --color-soft: color-mix(in oklab, var(--color-ink) 64%, transparent);
+  --color-faint: color-mix(in oklab, var(--color-ink) 42%, transparent);
+  --color-line: color-mix(in oklab, var(--color-ink) 12%, transparent);
+  --color-surface: #fbf6ee;
+  --color-photo: #f7f3ed;
+  --color-acc: #eabd83;
+  --color-on-acc: #1a1a1a;
+  --color-sale: #b94a3e;
+  --color-sale-tint: color-mix(in oklab, var(--color-sale) 12%, transparent);
+  --color-star: #d4a156;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Poppins', system-ui, sans-serif;
+}
+
+@layer components {
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.12;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--color-soft);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 1px solid var(--color-acc);
+    background: var(--color-acc);
+    color: var(--color-on-acc);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    padding: 14px 32px;
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease,
+      opacity 0.2s ease;
+  }
+  .btn:hover {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-page);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .btn-line {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 1px solid var(--color-ink);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    padding: 13px 30px;
+    cursor: pointer;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .btn-line:hover {
+    background: var(--color-ink);
+    color: var(--color-page);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-line);
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    padding: 9px 18px;
+    cursor: pointer;
+    transition:
+      border-color 0.18s ease,
+      background 0.18s ease,
+      color 0.18s ease;
+  }
+  .chip:hover {
+    border-color: var(--color-ink);
+  }
+  .chip[aria-pressed='true'] {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: var(--color-page);
+  }
+  .chip[data-unavailable] {
+    text-decoration: line-through;
+    opacity: 0.45;
+  }
+
+  .swatch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line);
+    cursor: pointer;
+  }
+  .swatch svg {
+    display: none;
+    width: 14px;
+    height: 14px;
+    color: #fff;
+    filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.65));
+  }
+  .swatch[aria-pressed='true'] svg {
+    display: block;
+  }
+  .swatch[aria-pressed='true'] {
+    outline: 1.5px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  .swatch[data-unavailable] {
+    opacity: 0.35;
+  }
+
+  .badge-sale {
+    display: inline-flex;
+    align-items: center;
+    background: var(--color-sale-tint);
+    color: var(--color-sale);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    line-height: 1.2;
+  }
+
+  .ico {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .ico-sm {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.anim-fade {
+  animation: fadeIn 0.2s ease both;
+}
+@keyframes slideIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.anim-slide {
+  animation: slideIn 0.24s ease both;
+}
+
+html {
+  overflow-x: clip;
+}
+
+.rte {
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--color-soft);
+}
+.rte > * + * {
+  margin-top: 1em;
+}
+.rte :is(h1, h2, h3, h4) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.2;
+  margin-top: 1.6em;
+}
+.rte h1 {
+  font-size: 32px;
+}
+.rte h2 {
+  font-size: 26px;
+}
+.rte h3 {
+  font-size: 22px;
+}
+.rte a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.rte :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.rte ul {
+  list-style: disc;
+}
+.rte ol {
+  list-style: decimal;
+}
+.rte blockquote {
+  border-left: 2px solid var(--color-acc);
+  padding-left: 1.25em;
+  font-style: italic;
+}
+.rte img {
+  max-width: 100%;
+  height: auto;
+}
+.rte hr {
+  border-color: var(--color-line);
+}

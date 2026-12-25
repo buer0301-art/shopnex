@@ -109,9 +109,10 @@ export function paymentRoutes(deps: PaymentDeps) {
 }
 
 export async function refund(deps: PaymentDeps, shop: ShopContext, request: RefundSessionRequest) {
+  let result: Awaited<ReturnType<Awaited<ReturnType<PaymentDeps['stripeFor']>>['refunds']['create']>>
   try {
     if (!request.payment.externalId) throw new Error('No Stripe payment to refund')
-    const result = await (
+    result = await (
       await deps.stripeFor(shop)
     ).refunds.create(
       {
@@ -127,6 +128,16 @@ export async function refund(deps: PaymentDeps, shop: ShopContext, request: Refu
       },
       { idempotencyKey: `shopnex-refund-${request.id}` },
     )
+  } catch (error) {
+    log.error({ err: error, refundId: request.id }, 'refund failed at Stripe')
+    await shop.payments
+      .reject(request.id, message(error))
+      .catch((e) => log.error({ err: e, refundId: request.id }, 'reject refund failed'))
+    return
+  }
+
+  // Stripe already accepted or paid the refund: never call reject() if reporting back to ShopNex hits a transient error.
+  try {
     if (result.status === 'failed' || result.status === 'canceled') {
       await shop.payments.reject(request.id, `Stripe refund ${result.status}`)
     } else if (result.status === 'succeeded') {
@@ -137,9 +148,6 @@ export async function refund(deps: PaymentDeps, shop: ShopContext, request: Refu
       log.info({ refundId: request.id, stripeRefund: result.id, status: result.status }, 'refund not settled yet')
     }
   } catch (error) {
-    log.error({ err: error, refundId: request.id }, 'refund failed')
-    await shop.payments
-      .reject(request.id, message(error))
-      .catch((e) => log.error({ err: e, refundId: request.id }, 'reject refund failed'))
+    log.error({ err: error, refundId: request.id, stripeRefund: result.id }, 'reporting Stripe refund outcome failed')
   }
 }

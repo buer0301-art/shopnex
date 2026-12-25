@@ -3,22 +3,48 @@ import { z } from 'zod'
 import { db } from '@shopnex/db'
 import { createProcedures } from '@shopnex/rpc'
 import { hasScope } from '@shopnex/core/scopes'
+import { tenantService } from '@shopnex/tenancy'
 import {
   aiAppConfigureInput,
   aiAppConfigureOutput,
   aiCapabilitiesOutput,
+  aiDiagnosisOutput,
+  aiDiagnosisRunInput,
   aiFeedbackOutput,
+  aiMediaBannerInput,
+  aiMediaDetectTextInput,
+  aiMediaDetectTextOutput,
+  aiMediaFileOutput,
+  aiMediaRetouchInput,
+  aiMediaStatusOutput,
+  aiMediaTranslateInput,
   aiRunInput,
   aiRunOutput,
   aiSettingsInput,
   aiSettingsOutput,
+  aiThemeEditCodeInput,
+  aiThemeEditCodeOutput,
+  aiThemeEditPageInput,
+  aiThemeEditPageOutput,
 } from './ai.contract'
 import { AI_FEEDBACK } from './ai.schema'
 import * as aiService from './generations'
+import * as aiDiagnosisService from './diagnosis'
+import * as aiMediaService from './media'
 import * as aiProviderService from './providers'
 import * as aiSettingsService from './builtin'
+import * as aiThemeService from './theme-builder'
 
-const { adminOrToken, aiApp, scoped, shopManager } = createProcedures()
+const { admin, adminOrToken, aiApp, scoped } = createProcedures()
+
+// Tenant-wide AI configuration: restricted strictly to tenant owners and tenant administrators.
+const tenantAiManager = admin.use(async ({ context, next }) => {
+  if ((context.session as { platformImpersonation?: unknown }).platformImpersonation) {
+    throw new ORPCError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
+  }
+  await tenantService.requireActiveManager(context.user.id, context.shop.tenantId, db)
+  return next({ context: { tenantId: context.shop.tenantId } })
+})
 
 // AI apps (see @shopnex/marketplace-sdk/ai): register the capabilities they provide for the shop. App tokens only.
 export const aiAppApi = {
@@ -85,22 +111,90 @@ export const ai = {
     .output(aiFeedbackOutput)
     .input(z.object({ id: z.uuid(), feedback: z.enum(AI_FEEDBACK) }))
     .handler(({ input, context }) => aiService.feedback(context.shop.id, input.id, input.feedback, db)),
+
+  // AI Visual & Media Studio (staff session only: writes files to shop storage)
+  media: {
+    status: admin
+      .route({ method: 'GET', path: '/admin/ai/media/status' })
+      .output(aiMediaStatusOutput)
+      .handler(({ context }) => aiMediaService.status(context.shop.id, db)),
+    retouch: admin
+      .route({ method: 'POST', path: '/admin/ai/media/retouch' })
+      .output(aiMediaFileOutput)
+      .input(aiMediaRetouchInput)
+      .handler(({ input, context }) => aiMediaService.retouch(context.shop.id, input, context.user.id, db)),
+    detectText: admin
+      .route({ method: 'POST', path: '/admin/ai/media/detect-text' })
+      .output(aiMediaDetectTextOutput)
+      .input(aiMediaDetectTextInput)
+      .handler(({ input, context }) => aiMediaService.detectText(context.shop.id, input, db)),
+    translate: admin
+      .route({ method: 'POST', path: '/admin/ai/media/translate' })
+      .output(aiMediaFileOutput)
+      .input(aiMediaTranslateInput)
+      .handler(({ input, context }) => aiMediaService.translateImage(context.shop.id, input, context.user.id, db)),
+    banner: admin
+      .route({ method: 'POST', path: '/admin/ai/media/banner' })
+      .output(aiMediaFileOutput)
+      .input(aiMediaBannerInput)
+      .handler(({ input, context }) => aiMediaService.generateBanner(context.shop.id, input, context.user.id, db)),
+  },
+
+  // AI Theme & Page Builder (staff session only: modifies theme document or code drafts)
+  theme: {
+    editPage: admin
+      .route({ method: 'POST', path: '/admin/ai/theme/edit-page' })
+      .output(aiThemeEditPageOutput)
+      .input(aiThemeEditPageInput)
+      .handler(({ input, context }) => aiThemeService.editPage(context.shop.id, input, context.user.id, db)),
+    editCode: admin
+      .route({ method: 'POST', path: '/admin/ai/theme/edit-code' })
+      .output(aiThemeEditCodeOutput)
+      .input(aiThemeEditCodeInput)
+      .handler(({ input, context }) => aiThemeService.editCode(context.shop.id, input, context.user.id, db)),
+  },
+
+  // AI Store Diagnosis & Growth Doctor
+  diagnosis: {
+    latest: admin
+      .route({ method: 'GET', path: '/admin/ai/diagnosis' })
+      .output(aiDiagnosisOutput)
+      .handler(({ context }) => aiDiagnosisService.latest(context.shop.id, db)),
+    run: admin
+      .route({ method: 'POST', path: '/admin/ai/diagnosis/run' })
+      .input(aiDiagnosisRunInput)
+      .output(aiDiagnosisOutput)
+      .handler(({ input, context }) => aiDiagnosisService.run(context.shop.id, context.user.id, db, input?.locale)),
+  },
 }
 
-// Settings → AI: built-in AI with the shop's own key. Owners and admins only; the key is write-only.
+// Settings → AI: tenant-level AI shared across all shops in the tenant. Tenant owners/admins only; keys are write-only.
 export const aiSettings = {
-  get: shopManager
+  get: tenantAiManager
     .route({ method: 'GET', path: '/admin/ai/settings' })
     .output(aiSettingsOutput)
-    .handler(({ context }) => aiSettingsService.getSettings(context.shop.id, db)),
-  // Checks the key can use the model first and fails if the provider refuses it
-  update: shopManager
+    .handler(({ context }) => aiSettingsService.getSettings(context.tenantId, db)),
+  // Checks the request Base URL & API key can use the model first and fails if the provider refuses it
+  update: tenantAiManager
     .route({ method: 'PUT', path: '/admin/ai/settings' })
     .output(aiSettingsOutput)
     .input(aiSettingsInput)
-    .handler(({ input, context }) => aiSettingsService.save(context.shop.id, input, db)),
-  turnOff: shopManager
+    .handler(async ({ input, context }) => {
+      const result = await aiSettingsService.save(context.tenantId, input, db)
+      await tenantService.recordTenantAudit(db, context.user.id, context.tenantId, 'ai.settings.update', {
+        provider: input.provider,
+        model: result.settings?.model ?? null,
+        baseUrl: result.settings?.baseUrl ?? null,
+        imageProvider: result.settings?.imageProvider ?? null,
+      })
+      return result
+    }),
+  turnOff: tenantAiManager
     .route({ method: 'POST', path: '/admin/ai/settings/off' })
     .output(aiSettingsOutput)
-    .handler(({ context }) => aiSettingsService.turnOff(context.shop.id, db)),
+    .handler(async ({ context }) => {
+      const result = await aiSettingsService.turnOff(context.tenantId, db)
+      await tenantService.recordTenantAudit(db, context.user.id, context.tenantId, 'ai.settings.off', {})
+      return result
+    }),
 }

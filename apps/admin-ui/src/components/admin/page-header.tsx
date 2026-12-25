@@ -56,7 +56,7 @@ export function PageHeader({
         </Link>
       )}
       {back && inBar && <span className="text-muted-foreground/50">/</span>}
-      <h1 className={inBar ? 'truncate text-sm font-medium' : 'text-2xl font-semibold tracking-tight'}>
+      <h1 className={inBar ? 'flex min-w-0 items-center gap-2 truncate text-sm font-medium' : 'text-2xl font-semibold tracking-tight'}>
         <LocalizedContent>{title}</LocalizedContent>
       </h1>
     </>

@@ -1,7 +1,9 @@
 import { LocalizedContent, useAdminLocale } from '@shopnex/admin-i18n/react'
+import { useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { PackageIcon } from 'lucide-react'
 import { useMemo } from 'react'
+import { useOpenOnNew } from '@/hooks/use-open-on-new'
 import { publishedOn } from '@/components/admin/channel-picker'
 import { DataTable, columnHelper } from '@/components/admin/data-table'
 import { useListParams } from '@/components/admin/list-params'
@@ -19,6 +21,7 @@ import { AddSamplesButton } from './add-samples-button'
 import { NewProductButton } from './new-product-button'
 import { ImportProductsDialog } from './import-products'
 import { ExportProductsDialog } from './export-products'
+import { BulkOptimizeDialog } from './bulk-optimize-dialog'
 
 type Product = Outputs['admin']['products']['list']['items'][number]
 
@@ -101,6 +104,8 @@ const columnsFor = (currency: string, channels: { id: string; name: string }[] |
 
 export function ProductList({ currency }: { currency: string }) {
   const { t, locale } = useAdminLocale()
+  const navigate = useNavigate()
+  useOpenOnNew(() => void navigate({ to: '/admin/products/new' }))
   const channels = useQuery(orpc.admin.channels.list.queryOptions())
   const columns = useMemo(() => columnsFor(currency, channels.data, locale), [currency, channels.data, locale])
   const { page, pageSize, search, range, setPage, setSearch } = useListParams()
@@ -121,7 +126,7 @@ export function ProductList({ currency }: { currency: string }) {
           <div className="flex items-center gap-2">
             <ImportProductsDialog currency={currency} />
             <ExportProductsDialog currency={currency} />
-            <NewProductButton currency={currency} />
+            <NewProductButton />
           </div>
         }
       />
@@ -142,7 +147,7 @@ export function ProductList({ currency }: { currency: string }) {
               title="Add your first product"
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <NewProductButton currency={currency} />
+                  <NewProductButton />
                   <AddSamplesButton />
                 </div>
               }
@@ -152,6 +157,9 @@ export function ProductList({ currency }: { currency: string }) {
           )
         }
         pagination={{ page, pageSize, total: data?.total, onPageChange: setPage }}
+        selectionActions={(ids, clearSelection) => (
+          <BulkOptimizeDialog productIds={ids} products={data?.items ?? []} onDone={clearSelection} />
+        )}
         bulkDelete={{
           entity: 'product',
           remove: (ids) => client.admin.products.deleteMany({ ids }),

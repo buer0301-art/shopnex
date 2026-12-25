@@ -1,0 +1,29 @@
+{%- assign img = section.settings.image -%}
+{%- if img == blank -%}{%- assign img = 'hero.jpg' | asset_url -%}{%- endif -%}
+<section class="relative isolate flex min-h-[520px] items-center overflow-hidden bg-surface py-16 lg:min-h-[590px]">
+  <img src="{{ img }}" alt="{{ section.settings.heading }}" class="absolute inset-0 -z-20 h-full w-full object-cover object-right" />
+  <div class="absolute inset-0 -z-10 bg-gradient-to-r from-page/95 via-page/80 to-page/10"></div>
+  <div class="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
+    <div class="max-w-[540px]">
+      {%- if section.settings.eyebrow != blank -%}
+        <span class="eyebrow">{{ section.settings.eyebrow }}</span>
+      {%- endif -%}
+      <h1 class="font-display m-0 mt-3 text-[40px] leading-[1.12] font-semibold text-ink md:text-[58px]">
+        {{ section.settings.heading }}
+      </h1>
+      {%- if section.settings.body != blank -%}
+        <p class="m-0 mt-5 text-[15px] leading-[1.85] text-ink-2 md:text-[16px]">
+          {{ section.settings.body }}
+        </p>
+      {%- endif -%}
+      <div class="mt-8 flex flex-wrap gap-3">
+        {%- if section.settings.button_label != blank -%}
+          <a href="{{ section.settings.button_link | default: '/products' }}" class="btn">{{ section.settings.button_label }}</a>
+        {%- endif -%}
+        {%- if section.settings.secondary_label != blank -%}
+          <a href="{{ section.settings.secondary_link | default: '/products' }}" class="btn-o">{{ section.settings.secondary_label }}</a>
+        {%- endif -%}
+      </div>
+    </div>
+  </div>
+</section>

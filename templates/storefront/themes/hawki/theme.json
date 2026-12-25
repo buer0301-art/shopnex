@@ -1,0 +1,227 @@
+{
+  "id": "hawki",
+  "name": "Hawki",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 140 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Signal red CTAs, telemetry highlights and badges", "group": "Colors", "type": "color", "default": "#e7422f" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#141517" },
+    { "id": "surface_color", "label": "Panel color", "group": "Colors", "type": "color", "default": "#f3f5f4" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#e7422f" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Space Grotesk", "label": "Space Grotesk" },
+        { "value": "MuseoModerno", "label": "MuseoModerno" },
+        { "value": "Outfit", "label": "Outfit" },
+        { "value": "Syne", "label": "Syne" }
+      ],
+      "default": "Space Grotesk"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Inter", "label": "Inter" },
+        { "value": "Open Sans", "label": "Open Sans" },
+        { "value": "DM Sans", "label": "DM Sans" }
+      ],
+      "default": "Inter"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Firmware updates & product launches" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Precision aerial imaging and compact hardware engineered for creators on the move." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "closable", "label": "Allow closing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Text", "type": "text", "default": "Next-generation aerial hardware series now available" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Flagship hardware hero",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Series X Pro" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Precision Flight In Ultra-Light Carbon" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Stabilized 4K aerial optics, folding carbon arms, and intuitive long-range telemetry built for outdoor creators." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/hawki/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Shop flagship" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text", "default": "Explore gear" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url", "default": "/products" }
+      ]
+    },
+    "specs-strip": {
+      "name": "Hardware telemetry strip",
+      "settings": [],
+      "blocks": {
+        "spec": {
+          "name": "Metric",
+          "settings": [
+            { "id": "metric", "label": "Value", "type": "text", "default": "4K 60fps" },
+            { "id": "label", "label": "Label", "type": "text", "default": "Cinema Optics" },
+            { "id": "detail", "label": "Detail", "type": "text", "default": "3-axis stabilized gimbal" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    },
+    "feature-grid": {
+      "name": "Engineering highlights",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Engineered Details" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Built For Demanding Conditions" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Every component tuned for reliability, balance, and packable speed" }
+      ],
+      "blocks": {
+        "feature": {
+          "name": "Feature card",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Foldable Carbon Frame" },
+            { "id": "text", "label": "Description", "type": "textarea", "default": "Locks rigid in seconds and slides cleanly into compact daypacks." }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "video-banner": {
+      "name": "Cinematic demo banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Field Footage" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "See Every Frame Stabilized" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Dual-sensor horizon lock keeps aerial pans steady even across alpine crosswinds." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/hawki/video.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Watch field film" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "featured-collection": {
+      "name": "Featured gear & kits",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Hardware Ecosystem" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Drones, Controllers & Kits" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "count", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 4, "default": 4 },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "View all gear" }
+      ]
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Technical Overview" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": { "name": "Menu column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "menu", "label": "Menu", "type": "link_list" }] },
+        "text": { "name": "Text column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "text", "label": "Text", "type": "textarea" }] }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "closable": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "specs-strip",
+          "type": "specs-strip",
+          "settings": {},
+          "blocks": [
+            { "id": "s1", "type": "spec", "settings": { "metric": "4K 60", "label": "HDR Video", "detail": "1-inch CMOS sensor" } },
+            { "id": "s2", "type": "spec", "settings": { "metric": "42 MIN", "label": "Flight Time", "detail": "Smart high-density cell" } },
+            { "id": "s3", "type": "spec", "settings": { "metric": "12 KM", "label": "HD Link", "detail": "Low-latency telemetry" } },
+            { "id": "s4", "type": "spec", "settings": { "metric": "249 G", "label": "Takeoff Mass", "detail": "Ultra-portable folding build" } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "count": 4 } },
+        { "id": "video-banner", "type": "video-banner", "settings": {} },
+        {
+          "id": "feature-grid",
+          "type": "feature-grid",
+          "settings": {},
+          "blocks": [
+            { "id": "f1", "type": "feature", "settings": { "title": "Omnidirectional Sensing", "text": "Wide-angle vision sensors map obstacles smoothly across tight mountain trails." } },
+            { "id": "f2", "type": "feature", "settings": { "title": "Rapid Fold Chassis", "text": "Deploy from compact carrying case to airborne hover in moments." } },
+            { "id": "f3", "type": "feature", "settings": { "title": "Precision Gimbal Lock", "text": "Three-axis mechanical dampening holds sharp stills in brisk winds." } }
+          ]
+        }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "cobalt_lab": {
+      "name": "Cobalt Lab",
+      "description": "Electric cobalt highlights paired with clean graphite panels",
+      "settings": { "accent_color": "#2563eb", "background_color": "#ffffff", "text_color": "#0f172a", "surface_color": "#f1f5f9", "heading_font": "Outfit", "body_font": "Inter" }
+    },
+    "stealth_amber": {
+      "name": "Stealth Amber",
+      "description": "Industrial amber highlights with crisp technical typography",
+      "settings": { "accent_color": "#d97706", "background_color": "#fafafa", "text_color": "#18181b", "surface_color": "#f4f4f5", "heading_font": "MuseoModerno", "body_font": "Open Sans" }
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { marketplaceThemes, shopThemeRevisions, shopThemes } from './theme.schem
 
 export const themeModule = defineModule({
   name: 'theme',
-  dependsOn: ['core', 'db', 'drafts', 'rpc', 'storefront-sdk'],
+  dependsOn: ['core', 'db', 'drafts', 'rpc', 'storefront-sdk', 'tenancy', 'webhooks'],
   tables: { shopThemes, shopThemeRevisions, marketplaceThemes },
   router: themes,
 })

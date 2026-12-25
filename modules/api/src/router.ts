@@ -2,8 +2,10 @@ import { ORPCError, os } from '@orpc/server'
 import { getAdminPreferences, updateAdminPreferences } from '@shopnex/auth'
 import { adminPreferencesInput, adminPreferencesOutput } from '@shopnex/auth/contract'
 import { automationFields } from './automation-fields'
+import { extensionRouter } from './extension-router'
 import { authed, pub, type Context } from './orpc'
 import { platform, tenantManagement } from './platform-router'
+import { analyticsModule } from '@shopnex/analytics/module'
 import { aiModule } from '@shopnex/ai/module'
 import { cartModule } from '@shopnex/cart/module'
 import { catalogModule } from '@shopnex/catalog/module'
@@ -39,6 +41,8 @@ export const router = {
   oauth: tagged('OAuth').router(appsModule.router.oauth),
   // The app marketplace verifies this instance's URL while connecting
   marketplace: tagged('Marketplace').router(appsModule.router.marketplace),
+  // Browser extension authentication and tenant shop discovery
+  extension: tagged('Admin · Extension').router(extensionRouter),
   platform: tagged('Platform').router(platform),
   admin: {
     me: {
@@ -69,7 +73,11 @@ export const router = {
       ...privacyModule.router.customers,
     }),
     orders: tagged('Admin · Orders').router({ ...ordersModule.router.orders, ...paymentsModule.router.orders }),
-    analytics: tagged('Admin · Analytics').router(ordersModule.router.analytics),
+    analytics: tagged('Admin · Analytics').router({
+      ...ordersModule.router.analytics,
+      ...analyticsModule.router.analytics,
+    }),
+    tracking: tagged('Admin · Tracking').router(analyticsModule.router.tracking),
     discounts: tagged('Admin · Discounts').router(pricingModule.router.discounts),
     giftCards: tagged('Admin · Gift cards').router(giftCardsModule.router.giftCards),
     storeImport: tagged('Admin · Store import').router(storeImportModule.router.storeImport),

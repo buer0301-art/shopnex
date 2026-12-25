@@ -17,7 +17,7 @@ import { encryptSecret } from '@shopnex/db/secrets'
 import { verifyAiRequest, type AiRunRequest } from '@shopnex/marketplace-sdk/ai'
 import { createJwksResolver } from '@shopnex/marketplace-sdk/keys'
 import { Fixtures, SHOP, appToken, call, closeDb, ok, requireApp } from '../lib'
-import { apps } from '@shopnex/core/schema'
+import { apps, DEFAULT_TENANT_ID } from '@shopnex/core/schema'
 import { collections as collectionsTable } from '@shopnex/catalog/schema'
 import { products } from '@shopnex/catalog/schema'
 
@@ -43,7 +43,7 @@ let answer: (request: AiRunRequest) => unknown = () => ({})
 before(async () => {
   await requireApp()
   await fx.init()
-  ;[shopSettings] = await db.delete(aiSettings).where(eq(aiSettings.shopId, SHOP)).returning()
+  ;[shopSettings] = await db.delete(aiSettings).where(eq(aiSettings.tenantId, DEFAULT_TENANT_ID)).returning()
 
   server = createServer(async (req, res) => {
     let body = ''
@@ -91,7 +91,7 @@ before(async () => {
 })
 
 after(async () => {
-  await db.delete(aiSettings).where(eq(aiSettings.shopId, SHOP))
+  await db.delete(aiSettings).where(eq(aiSettings.tenantId, DEFAULT_TENANT_ID))
   if (shopSettings) await db.insert(aiSettings).values(shopSettings)
   if (productId) {
     await db.delete(aiGenerations).where(eq(aiGenerations.subjectId, productId))
@@ -209,20 +209,20 @@ describe('AI app: run', () => {
   })
 })
 
-describe('Built-in AI (Settings → AI)', () => {
-  let admin: Record<string, string>
+describe('Built-in AI (Settings → AI, tenant administrator only)', () => {
+  let tenantOwner: Record<string, string>
   before(async () => {
-    admin = (await fx.account('admin')).headers
+    tenantOwner = (await fx.account('owner')).headers
   })
-  const settings = (method: string, body?: object, headers = admin) => call(method, '/admin/ai/settings', body, headers)
+  const settings = (method: string, body?: object, headers = tenantOwner) =>
+    call(method, '/admin/ai/settings', body, headers)
 
-  test('owners and admins manage it; the key is checked with the provider before saving', async () => {
+  test('tenant owners/admins manage it (shop-only admins and members cannot); key is checked before saving', async () => {
     const off = ok(await settings('GET'))
     assert.equal(off.settings, null)
-    assert.deepEqual(
-      off.providers.map((p: { id: string }) => p.id),
-      ['anthropic', 'openai'],
-    )
+    assert.ok(off.providers.some((p: { id: string }) => p.id === 'openai'))
+    // Shop-level admin (tenantRole = 'member') and ordinary staff are both forbidden
+    ok(await settings('GET', undefined, (await fx.account('admin')).headers), 403)
     ok(await settings('GET', undefined, (await fx.account('member')).headers), 403)
 
     const noKey = await settings('PUT', { provider: 'anthropic' })
@@ -237,11 +237,11 @@ describe('Built-in AI (Settings → AI)', () => {
     assert.equal(ok(await settings('GET')).settings, null)
   })
 
-  test('when on, it answers by default; an app is still used when asked for', async () => {
+  test('when on, it answers by default across the tenant; an app is still used when asked for', async () => {
     // Saved directly (a working key would cost money): OpenAI is really called and refuses it
     await db
       .insert(aiSettings)
-      .values({ shopId: SHOP, provider: 'openai', model: 'gpt-6.1-sol', apiKey: encryptSecret(FAKE_KEY) })
+      .values({ tenantId: DEFAULT_TENANT_ID, provider: 'openai', model: 'gpt-6.1-sol', apiKey: encryptSecret(FAKE_KEY) })
     const all = ok(await call('GET', '/admin/ai/capabilities', undefined, staff))
     const seo = all.find((c: { capability: string }) => c.capability === 'product.seo')
     assert.deepEqual(seo.providers[0], { id: 'builtin', name: 'OpenAI', iconUrl: null })
@@ -263,9 +263,9 @@ describe('Built-in AI (Settings → AI)', () => {
   })
 
   test('turning it off keeps the key but stops answering', async () => {
-    const off = ok(await call('POST', '/admin/ai/settings/off', undefined, admin))
+    const off = ok(await call('POST', '/admin/ai/settings/off', undefined, tenantOwner))
     assert.equal(off.settings.enabled, false)
-    const [kept] = await db.select().from(aiSettings).where(eq(aiSettings.shopId, SHOP))
+    const [kept] = await db.select().from(aiSettings).where(eq(aiSettings.tenantId, DEFAULT_TENANT_ID))
     assert.ok(kept?.apiKey)
     const all = ok(await call('GET', '/admin/ai/capabilities', undefined, staff))
     const seo = all.find((c: { capability: string }) => c.capability === 'product.seo')

@@ -61,8 +61,8 @@ export const storage = {
     .output(storageSettingsOutput)
     .input(storageInput)
     .handler(({ input, context }) =>
-      input.provider === 'local'
-        ? storageService.useLocal(context.shop.id, db)
+      input.provider === 'platform' || input.provider === 'local'
+        ? storageService.usePlatformDefault(context.shop.id, db)
         : storageService.useS3(
             context.shop.id,
             { ...input.s3, secretAccessKey: keepSaved(input.s3.secretAccessKey) },

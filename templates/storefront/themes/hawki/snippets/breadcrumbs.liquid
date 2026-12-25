@@ -1,0 +1,9 @@
+<nav aria-label="{{ 'general.breadcrumb' | t }}" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-5 text-[12px] tracking-[0.1em] text-soft uppercase">
+  <a href="/" class="transition hover:text-ink">{{ 'general.home' | t }}</a>
+  {% render 'icon', name: 'chevron-right', class: 'ico-sm' %}
+  {%- if parent %}
+    <a href="{{ parent.url }}" class="transition hover:text-ink">{{ parent.title }}</a>
+    {% render 'icon', name: 'chevron-right', class: 'ico-sm' %}
+  {%- endif %}
+  <span class="text-ink">{{ current }}</span>
+</nav>

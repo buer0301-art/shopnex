@@ -1,7 +1,8 @@
 // Admin API scopes as staff see them: one access level per resource (write_x includes read_x). `grant` is what the
 // consent screen says for write access when "View and change {label}" would not fit (there is nothing to view).
-export const SCOPE_RESOURCES: readonly { key: string; label: string; hint: string; grant?: string }[] = [
+export const SCOPE_RESOURCES: readonly { key: string; label: string; hint: string; grant?: string; readOnly?: boolean }[] = [
   { key: 'products', label: 'Products', hint: 'Products, variants, stock and collections' },
+  { key: 'analytics', label: 'Analytics', hint: 'Storefront traffic, funnel and behavior analytics', readOnly: true },
   { key: 'orders', label: 'Orders', hint: 'Orders, payments and fulfillments' },
   { key: 'customers', label: 'Customers', hint: 'Customer names, emails and phones' },
   { key: 'discounts', label: 'Discounts', hint: 'Discount codes and their usage' },

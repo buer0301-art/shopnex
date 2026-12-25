@@ -3,6 +3,7 @@ import { Resolver } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import tls from 'node:tls'
 import { domainToASCII } from 'node:url'
+import { getEffectiveEdgeSettings } from './platform-settings'
 import { ROOT_TLDS } from './root-tlds'
 import { TenantError } from './tenancy.errors'
 import { isPrivateAddress } from '@shopnex/webhooks/network'
@@ -54,7 +55,7 @@ export async function lookupPublicAddresses(host: string) {
 
 export async function checkWildcardDns(rootDomain: string) {
   const host = `shopnex-check-${randomUUID().slice(0, 8)}.${rootDomain}`
-  const ingress = process.env.PLATFORM_PUBLIC_INGRESS?.trim()
+  const { publicIngress: ingress } = await getEffectiveEdgeSettings()
   const result = { host, expected: [] as string[], actual: [] as string[], error: null as string | null }
   if (!ingress) return { ...result, error: 'PLATFORM_PUBLIC_INGRESS is not configured' }
   try {
@@ -68,19 +69,27 @@ export async function checkWildcardDns(rootDomain: string) {
   return result
 }
 
-export async function checkWildcardSsl(rootDomain: string) {
-  const host = `shopnex-check-${randomUUID().slice(0, 8)}.${rootDomain}`
+export async function probeHostSsl(host: string): Promise<{ expiresAt: Date; issuer: string | null }> {
   const [address] = await lookupPublicAddresses(host)
   if (!address || isPrivateAddress(address)) throw new Error('The certificate host must resolve to a public address')
-  return new Promise<Date>((resolve, reject) => {
+  return new Promise<{ expiresAt: Date; issuer: string | null }>((resolve, reject) => {
     const socket = tls.connect({ host: address, port: 443, servername: host, rejectUnauthorized: true })
     socket.setTimeout(6000, () => socket.destroy(new Error('TLS connection timed out')))
     socket.once('error', reject)
     socket.once('secureConnect', () => {
-      const expires = new Date(socket.getPeerCertificate().valid_to)
+      const peer = socket.getPeerCertificate()
+      const expires = new Date(peer.valid_to)
+      const rawIssuer = peer.issuer?.O ?? peer.issuer?.CN ?? null
+      const issuer = Array.isArray(rawIssuer) ? (rawIssuer[0] ?? null) : (rawIssuer ?? null)
       socket.end()
       if (Number.isNaN(expires.getTime())) reject(new Error('Certificate expiry is unavailable'))
-      else resolve(expires)
+      else resolve({ expiresAt: expires, issuer })
     })
   })
+}
+
+export async function checkWildcardSsl(rootDomain: string) {
+  const host = `shopnex-check-${randomUUID().slice(0, 8)}.${rootDomain}`
+  const { expiresAt } = await probeHostSsl(host)
+  return expiresAt
 }

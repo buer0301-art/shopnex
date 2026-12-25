@@ -27,6 +27,7 @@ export async function buildThemes({ watch = false } = {}) {
   const { themes } = JSON.parse(readFileSync(join(themesDir, 'index.json'), 'utf8'))
   const scripts = [
     { name: 'preview', entry: join(root, 'src/runtime/preview.ts'), out: join(root, 'built/preview.js') },
+    { name: 'tracker', entry: join(root, 'src/runtime/tracker.ts'), out: join(root, 'built/tracker.js') },
     { name: 'consent', entry: join(root, 'src/runtime/consent.ts'), out: join(root, 'built/consent.js') },
   ]
   const styles = []

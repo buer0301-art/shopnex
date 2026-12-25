@@ -1,0 +1,54 @@
+{%- comment -%}
+  Alternating editorial story rows (text left / photo right, then photo left / text right),
+  mirroring Catozo's clean pet-care journal layout without requiring a separate blog module.
+{%- endcomment -%}
+{%- assign s = section.settings -%}
+{%- if section.blocks.size > 0 %}
+  <section class="mx-auto max-w-[1140px] px-4 py-14 md:py-20 sm:px-6 lg:px-8">
+    {%- if s.heading != blank %}
+      <div class="mb-12 text-center">
+        <h2 class="font-display m-0 text-[30px] md:text-[38px]">{{ s.heading }}</h2>
+        {%- if s.subheading != blank %}
+          <p class="mt-2 mb-0 text-[14px] text-soft">{{ s.subheading }}</p>
+        {%- endif %}
+      </div>
+    {%- endif %}
+
+    <div class="flex flex-col gap-10 md:gap-14">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        {%- assign even = forloop.index0 | modulo: 2 -%}
+        <article {{ block.shopify_attributes }} class="grid items-center gap-8 md:grid-cols-2 md:gap-12">
+          <div class="flex flex-col items-start gap-4 {% if even == 1 %}md:order-2{% endif %}">
+            {%- if b.eyebrow != blank %}
+              <span class="text-[12px] font-bold tracking-[0.14em] text-secondary uppercase">{{ b.eyebrow }}</span>
+            {%- endif %}
+            {%- if b.title != blank %}
+              <h3 class="font-display m-0 text-[24px] md:text-[30px]">{{ b.title }}</h3>
+            {%- endif %}
+            {%- if b.text != blank %}
+              <p class="m-0 text-[15px] leading-[25px] text-soft">{{ b.text }}</p>
+            {%- endif %}
+            {%- if b.button_label != blank %}
+              <a href="{{ b.link | default: '/products' }}" class="btn-line mt-1">{{ b.button_label }}</a>
+            {%- endif %}
+          </div>
+          <div class="relative aspect-[16/10] overflow-hidden rounded-2xl bg-photo {% if even == 1 %}md:order-1{% endif %}">
+            {%- if b.image != blank -%}
+              <img
+                src="{{ b.image | image_url: width: 1000 }}"
+                alt="{{ b.title }}"
+                class="h-full w-full object-cover"
+                loading="lazy"
+              />
+            {%- else -%}
+              <div class="flex h-full w-full items-center justify-center bg-[linear-gradient(135deg,var(--color-surface),color-mix(in_oklab,var(--color-secondary)_14%,var(--color-surface)))]">
+                {% render 'icon', name: 'paw', class: 'h-12 w-12 text-secondary/40' %}
+              </div>
+            {%- endif %}
+          </div>
+        </article>
+      {%- endfor %}
+    </div>
+  </section>
+{%- endif %}

@@ -34,7 +34,7 @@ export function SetupForm({ importUrl }: { importUrl?: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome to ShopNex</CardTitle>
+        <CardTitle>Welcome to ShopZero</CardTitle>
         <CardDescription>Create the owner account. Next you'll name your shop and pick its currency.</CardDescription>
       </CardHeader>
       <CardContent>

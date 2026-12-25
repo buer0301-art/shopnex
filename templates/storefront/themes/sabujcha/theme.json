@@ -1,0 +1,238 @@
+{
+  "id": "sabujcha",
+  "name": "Sabujcha",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 130 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Ceremonial matcha green CTAs and badges", "group": "Colors", "type": "color", "default": "#519f10" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#22261e" },
+    { "id": "surface_color", "label": "Panel color", "group": "Colors", "type": "color", "default": "#f5f7f2" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#c94c2e" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Playfair Display", "label": "Playfair Display" },
+        { "value": "Cormorant Garamond", "label": "Cormorant Garamond" },
+        { "value": "Fraunces", "label": "Fraunces" },
+        { "value": "Libre Baskerville", "label": "Libre Baskerville" }
+      ],
+      "default": "Playfair Display"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Lora", "label": "Lora" },
+        { "value": "Work Sans", "label": "Work Sans" },
+        { "value": "DM Sans", "label": "DM Sans" }
+      ],
+      "default": "Lora"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Seasonal harvests and steeping journals" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Single-origin first-flush matcha, mountain oolongs, and hand-thrown stoneware crafted for daily tea rituals." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "dismissible", "label": "Allow dismissing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Message", "type": "text", "default": "Spring Uji ceremonial first-harvest tins are freshly stone-milled" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "First-Flush Harvest" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Pure Shade-Grown Ceremonial Matcha" },
+        { "id": "body", "label": "Subheading", "type": "textarea", "default": "Slowly granite-milled from young spring leaves harvested on misty family-tended hills for vibrant umami sweetness." },
+        { "id": "image", "label": "Hero background image", "type": "image", "default": "/shopnex/assets/sabujcha/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Shop Tea Harvest" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text", "default": "Explore Teaware" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url", "default": "/products?sort=latest-desc" }
+      ]
+    },
+    "category-highlights": {
+      "name": "Tea origin highlights",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Curated Origins" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Explore By Leaf & Craft" }
+      ],
+      "blocks": {
+        "origin": {
+          "name": "Origin",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Ceremonial Matcha" },
+            { "id": "text", "label": "Description", "type": "text", "default": "Shade-grown tencha stone-milled in small batches." },
+            { "id": "cta", "label": "CTA", "type": "text", "default": "Shop Matcha" },
+            { "id": "link", "label": "Link", "type": "url", "default": "/products" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Small-Batch Selection" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Seasonal Teas & Stoneware" },
+        { "id": "subtitle", "label": "Subtitle", "type": "text", "default": "Direct-trade loose leaf harvests and hand-finished brewing vessels." },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "products_to_show", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 2, "default": 8 },
+        { "id": "show_view_all", "label": "Show view all button", "type": "checkbox", "default": true },
+        { "id": "view_all_label", "label": "Button label", "type": "text", "default": "View Full Apothecary" }
+      ]
+    },
+    "video-banner": {
+      "name": "Steeping craft banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "The Tea Ritual" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "From Morning Mist To Quiet Cup" },
+        { "id": "body", "label": "Description", "type": "textarea", "default": "Watch how our partner tea masters steam, roll, and fire every harvest to preserve delicate sweet aromatics." },
+        { "id": "image", "label": "Cover image", "type": "image", "default": "/shopnex/assets/sabujcha/video.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Discover Our Farms" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "testimonials": {
+      "name": "Tasting notes & reviews",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Community Notes" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Loved By Daily Tea Drinkers" }
+      ],
+      "blocks": {
+        "review": {
+          "name": "Review",
+          "settings": [
+            { "id": "quote", "label": "Quote", "type": "textarea" },
+            { "id": "author", "label": "Author", "type": "text" },
+            { "id": "role", "label": "Role", "type": "text" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "brand-logos": {
+      "name": "Certifications & origins",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Harvested Across Heritage Tea Gardens" }
+      ],
+      "blocks": {
+        "logo": {
+          "name": "Origin",
+          "settings": [{ "id": "name", "label": "Name", "type": "text" }]
+        }
+      },
+      "max_blocks": 6
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Grown Without Shortcuts" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": { "name": "Menu column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "menu", "label": "Menu", "type": "link_list" }] },
+        "text": { "name": "Text column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "text", "label": "Text", "type": "textarea" }] }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "dismissible": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "category-highlights",
+          "type": "category-highlights",
+          "settings": {},
+          "blocks": [
+            { "id": "o1", "type": "origin", "settings": { "title": "Ceremonial Matcha", "text": "Vibrant emerald umami milled slowly on granite wheels.", "cta": "Shop Matcha", "link": "/products" } },
+            { "id": "o2", "type": "origin", "settings": { "title": "High-Mountain Oolong", "text": "Orchid aroma and honeyed finish from cool mist slopes.", "cta": "Shop Oolong", "link": "/products" } },
+            { "id": "o3", "type": "origin", "settings": { "title": "Botanical Infusions", "text": "Caffeine-free chamomile, yuzu peel, and roasted barley.", "cta": "Shop Herbals", "link": "/products" } },
+            { "id": "o4", "type": "origin", "settings": { "title": "Artisan Teaware", "text": "Hand-thrown kyusu pots, bamboo whisks, and stoneware cups.", "cta": "Shop Teaware", "link": "/products" } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "products_to_show": 8 } },
+        { "id": "video-banner", "type": "video-banner", "settings": {} },
+        { "id": "testimonials", "type": "testimonials", "settings": {}, "blocks": [] },
+        { "id": "brand-logos", "type": "brand-logos", "settings": {}, "blocks": [] }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "oolong_amber": {
+      "name": "Oolong Amber",
+      "description": "Roasted amber highlights on warm parchment surfaces",
+      "settings": { "accent_color": "#a86b2d", "background_color": "#fcfaf5", "text_color": "#2b231b", "surface_color": "#f4efe6", "heading_font": "Cormorant Garamond", "body_font": "Work Sans" }
+    },
+    "zen_charcoal": {
+      "name": "Zen Charcoal",
+      "description": "Deep forest sage with crisp charcoal inks and Fraunces display",
+      "settings": { "accent_color": "#3d6b52", "background_color": "#ffffff", "text_color": "#1d211f", "surface_color": "#f2f4f3", "heading_font": "Fraunces", "body_font": "DM Sans" }
+    }
+  }
+}

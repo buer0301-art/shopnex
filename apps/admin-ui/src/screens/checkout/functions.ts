@@ -1,6 +1,9 @@
 import { publicFn } from '@/lib/server-fn'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
+import { analyticsService } from '@shopnex/analytics'
+import type { Cart } from '@shopnex/cart/schema'
+import type { CheckoutPixelEvent } from '@shopnex/storefront-sdk/pixels'
 import { CartError, carrierService, cartService, checkoutService, type CheckoutInput } from '@shopnex/cart'
 import { clientIp } from '@shopnex/auth'
 import { abandonedCartService } from '@shopnex/email'
@@ -26,6 +29,20 @@ const sayFor = async (shopId: string | undefined, language: string | undefined) 
 import { createLogger } from '@shopnex/log'
 
 const log = createLogger('checkout')
+
+async function checkoutTracking(cart: Cart) {
+  const consent = cart.analyticsContext?.consent
+  if (!consent || (!consent.analytics && !consent.marketing)) return null
+  try {
+    const tracking = await analyticsService.publicSettings(cart.shopId, db)
+    if (!(consent.analytics && tracking.ga4MeasurementId) &&
+        !(consent.marketing && (tracking.metaPixelId || tracking.tiktokPixelId))) return null
+    return { tracking, consent }
+  } catch (err) {
+    log.error({ err, shopId: cart.shopId }, 'Could not load checkout tracking settings')
+    return null
+  }
+}
 
 const tokenValidator = (token: string) => token
 
@@ -74,12 +91,14 @@ export const getCheckout = publicFn({ method: 'GET' })
             storefrontUrl: shop.storefrontUrl,
             branding,
             order,
+            tracking: order.financialStatus === 'paid' && !order.cancelledAt ? await checkoutTracking(found) : null,
             // Payments app orders: the latest attempt (null for manual methods)
             payment: payment && { status: payment.status, error: payment.errorMessage },
           }
         : null
     }
     const cart = await cartService.view(found, db)
+    if (cart.lines.length) await analyticsService.beginCheckout(found, cart.currency, db)
     const [options, tax, offerReminder] = await Promise.all([
       checkoutService.options(found.shopId, cart.subtotalCents, db),
       checkoutService.taxContext(found.shopId, db),
@@ -103,6 +122,14 @@ export const getCheckout = publicFn({ method: 'GET' })
       tax,
       defaultCountry,
       offerReminder,
+      tracking: cart.lines.length ? await checkoutTracking(found) : null,
+      checkoutPixel: {
+        name: 'begin_checkout',
+        id: found.id,
+        currency: cart.currency,
+        totalMinor: cart.totalCents,
+        items: cart.lines.map((line) => ({ id: line.productId, quantity: line.quantity, unitMinor: line.unitPriceCents })),
+      } satisfies CheckoutPixelEvent,
       // Built here, once: Intl names and their order differ between this server and the browser, and a
       // list the browser computes itself fails hydration, which throws away what the buyer already typed
       countries,

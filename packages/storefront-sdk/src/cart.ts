@@ -2,27 +2,27 @@
 // small; no zod/oRPC) and nanostores a theme's scripts and islands can subscribe to. The cart id stays in
 // localStorage; checkout is ShopNex's hosted page (`cart.checkoutUrl`).
 import { atom } from 'nanostores'
-import { API_BASE_PATH, PUBLISHABLE_KEY_HEADER } from './constants'
+import { ANALYTICS_CONTEXT_HEADER, API_BASE_PATH, PUBLISHABLE_KEY_HEADER } from './constants'
 import type { StorefrontOutputs } from './contract'
 
 export type Cart = StorefrontOutputs['cart']['get']
 export type CartLine = Cart['lines'][number]
 
-export const $cart = atom<Cart | null>(null)
+export const $cart = /* @__PURE__ */ atom<Cart | null>(null)
 /** False until the saved cart was loaded */
-export const $cartReady = atom(false)
-export const $cartOpen = atom(false)
+export const $cartReady = /* @__PURE__ */ atom(false)
+export const $cartOpen = /* @__PURE__ */ atom(false)
 /** The last failed cart action's message, for the theme to show */
-export const $cartError = atom<string | null>(null)
+export const $cartError = /* @__PURE__ */ atom<string | null>(null)
 
 export function reportCartError(error: unknown) {
   $cartError.set(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
 }
 
-const CART_KEY = 'shopnex-cart'
+export const CART_KEY = 'shopnex-cart'
 
 // From the meta tags the storefront puts in every page's head (`{{ content_for_header }}`)
-function config() {
+export function storefrontBrowserConfig() {
   const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content
   return { baseUrl: meta('shopnex-url') ?? '', publishableKey: meta('shopnex-key') || null }
 }
@@ -37,10 +37,12 @@ class CartError extends Error {
 }
 
 async function call(method: string, path: string, body?: unknown): Promise<Cart> {
-  const { baseUrl, publishableKey } = config()
+  const { baseUrl, publishableKey } = storefrontBrowserConfig()
+  const tracking = method === 'POST' || method === 'PATCH' ? globalThis.window?.__shopnexAnalyticsHeader?.() : null
   const res = await fetch(`${baseUrl.replace(/\/$/, '')}${API_BASE_PATH}${path}`, {
     method,
     headers: {
+      ...(tracking ? { [ANALYTICS_CONTEXT_HEADER]: tracking } : {}),
       ...(body ? { 'content-type': 'application/json' } : {}),
       ...(publishableKey ? { [PUBLISHABLE_KEY_HEADER]: publishableKey } : {}),
     },
@@ -85,6 +87,22 @@ export function loadCart() {
   return loading
 }
 
+export type CartChange = {
+  eventType: 'add_to_cart' | 'remove_from_cart'
+  line: CartLine
+  quantity: number
+}
+
+declare global {
+  interface Window {
+    __shopnexAnalyticsHeader?: () => string | null
+  }
+}
+
+function cartChanged(eventType: CartChange['eventType'], line: CartLine, quantity: number) {
+  globalThis.window?.dispatchEvent(new CustomEvent<CartChange>('shopnex:cart-change', { detail: { eventType, line, quantity } }))
+}
+
 export async function addToCart(merchandiseId: string, quantity = 1) {
   await loadCart()
   const lines = [{ merchandiseId, quantity }]
@@ -103,6 +121,11 @@ export async function addToCart(merchandiseId: string, quantity = 1) {
       throw error
     }
   }
+  const updated = $cart.get()
+  const added = updated?.lines.find((line) => line.merchandise?.id === merchandiseId)
+  const prior = updated?.id === current?.id ? current?.lines.find((line) => line.merchandise?.id === merchandiseId) : null
+  const change = (added?.quantity ?? 0) - (prior?.quantity ?? 0)
+  if (added && change > 0) cartChanged('add_to_cart', added, change)
   $cartOpen.set(true)
 }
 
@@ -134,9 +157,14 @@ export async function setCartCustomFields(customFields: Record<string, string | 
 export async function setLineQuantity(lineId: string, quantity: number) {
   const cart = $cart.get()
   if (!cart) return
+  const before = cart.lines.find((line) => line.id === lineId)
   save(
     await call('PATCH', `/storefront/carts/${encodeURIComponent(cart.id)}/lines`, {
       lines: [{ id: lineId, quantity }],
     }),
   )
+  if (!before) return
+  const after = $cart.get()?.lines.find((line) => line.id === lineId)
+  const change = (after?.quantity ?? 0) - before.quantity
+  if (change) cartChanged(change > 0 ? 'add_to_cart' : 'remove_from_cart', after ?? before, Math.abs(change))
 }

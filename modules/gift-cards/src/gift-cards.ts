@@ -227,6 +227,27 @@ export async function refund(tx: Conn, shopId: string, id: string, amountCents: 
   return record(tx, shopId, id, 'refund', amountCents, { orderId })
 }
 
+// Partial refund settled: claw back any unspent card balance exceeding the net gift-card money still retained on the order.
+export async function clawbackPurchased(tx: Conn, shopId: string, orderId: string, maxRetainedCents: number) {
+  const cards = await tx
+    .select({ id: giftCards.id, balanceCents: giftCards.balanceCents })
+    .from(giftCards)
+    .where(and(eq(giftCards.shopId, shopId), eq(giftCards.purchaseOrderId, orderId), eq(giftCards.active, true)))
+  const totalBalance = cards.reduce((sum, c) => sum + c.balanceCents, 0)
+  let excess = Math.max(0, totalBalance - Math.max(0, maxRetainedCents))
+  for (const card of cards) {
+    if (excess <= 0) break
+    const take = Math.min(card.balanceCents, excess)
+    if (take > 0) {
+      await record(tx, shopId, card.id, 'revoke', -take, {
+        orderId,
+        note: 'The order that bought this gift card was partially refunded',
+      })
+      excess -= take
+    }
+  }
+}
+
 // The order that bought cards was refunded in full: they stop being spendable and what is left on them is taken back. What was
 // already spent can't be: it stays in the card's history for staff, who see the order was refunded.
 export async function revokePurchased(tx: Conn, shopId: string, orderId: string) {

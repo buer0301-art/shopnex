@@ -16,12 +16,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'ShopNex Admin' },
+      { title: 'ShopZero Admin' },
       { name: 'darkreader-lock', content: 'true' },
       // Imported images (products, collections, descriptions) stay on the old store, and many refuse another site's Referer
       { name: 'referrer', content: 'same-origin' },
     ],
-    links: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+    links: [
+      { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+      { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+    ],
   }),
   component: RootComponent,
 })

@@ -1,0 +1,18 @@
+{%- assign s = section.settings -%}
+<section class="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 md:py-22 lg:px-8">
+  <div class="mb-12 flex flex-col items-center gap-2 text-center">
+    {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+    {%- if s.heading != blank %}<h2 class="font-display m-0 text-[32px] md:text-[42px]">{{ s.heading }}</h2>{%- endif %}
+    {%- if s.subheading != blank %}<p class="m-0 max-w-[54ch] text-[14px] text-soft">{{ s.subheading }}</p>{%- endif %}
+  </div>
+  <div class="grid gap-6 md:grid-cols-3">
+    {%- for block in section.blocks %}
+      {%- assign b = block.settings -%}
+      <div {{ block.shopify_attributes }} class="flex flex-col gap-3 rounded-xl border border-line bg-surface p-7">
+        <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-ink font-display text-[14px] text-white">0{{ forloop.index }}</span>
+        {%- if b.title != blank %}<h3 class="font-display m-0 text-[20px]">{{ b.title }}</h3>{%- endif %}
+        {%- if b.text != blank %}<p class="m-0 text-[14px] leading-[23px] text-soft">{{ b.text }}</p>{%- endif %}
+      </div>
+    {%- endfor %}
+  </div>
+</section>

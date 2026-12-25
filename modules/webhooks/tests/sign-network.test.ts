@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { describe, test } from 'node:test'
-import { assertPublicHost, publicFetch } from '../src/network'
+import { assertPublicHost, publicFetch, storefrontFetch } from '../src/network'
 import { generateSecret, sign, signedHeaders } from '../src/sign'
 
 describe('signing', () => {
@@ -60,8 +60,19 @@ describe('assertPublicHost', () => {
       await assert.rejects(refused(host), /private network address/, host)
   })
 
-  test('refuses the same in IPv6, including an IPv4 address written as IPv6', async () => {
-    for (const host of ['[::1]', '[fc00::1]', '[fe80::1]', '[::ffff:127.0.0.1]', '[::ffff:10.0.0.1]'])
+  test('refuses the same in IPv6, including dotted and hex IPv4-mapped, compatible, NAT64 and 6to4 forms', async () => {
+    for (const host of [
+      '[::1]',
+      '[fc00::1]',
+      '[fe80::1]',
+      '[::ffff:127.0.0.1]',
+      '[::ffff:10.0.0.1]',
+      '[::ffff:a9fe:a9fe]',
+      '[::ffff:7f00:1]',
+      '[::a9fe:a9fe]',
+      '[64:ff9b::a00:1]',
+      '[2002:7f00:1::]',
+    ])
       await assert.rejects(refused(host), /private network address/, host)
   })
 
@@ -73,6 +84,21 @@ describe('assertPublicHost', () => {
     await refused('8.8.8.8')
     await refused('[2606:4700:4700::1111]')
     await refused('172.32.0.1')
+  })
+
+  test('blocks 198.18.0.0/15 by default and allows it only when ALLOW_FAKE_IP_PROXY=true', async () => {
+    const prev = process.env.ALLOW_FAKE_IP_PROXY
+    delete process.env.ALLOW_FAKE_IP_PROXY
+    try {
+      await assert.rejects(refused('198.18.1.217'), /private network address/)
+      process.env.ALLOW_FAKE_IP_PROXY = 'true'
+      await refused('198.18.1.217')
+      await assert.rejects(refused('127.0.0.1'), /private network address/)
+      await assert.rejects(refused('169.254.169.254'), /private network address/)
+    } finally {
+      if (prev === undefined) delete process.env.ALLOW_FAKE_IP_PROXY
+      else process.env.ALLOW_FAKE_IP_PROXY = prev
+    }
   })
 })
 
@@ -86,5 +112,44 @@ describe('publicFetch', () => {
 
   test('only http and https', async () => {
     await assert.rejects(publicFetch('file:///etc/passwd'), /not supported/)
+  })
+})
+
+describe('storefrontFetch', () => {
+  test('still blocks untrusted private custom domains in multi-tenant mode while allowing operator ROOT_DOMAIN subdomains', async () => {
+    const prevMode = process.env.TENANCY_MODE
+    const prevRoot = process.env.ROOT_DOMAIN
+    const prevStorefront = process.env.STOREFRONT_URL
+    try {
+      process.env.TENANCY_MODE = 'multi'
+      process.env.ROOT_DOMAIN = 'http://lvh.me:4321'
+      process.env.STOREFRONT_URL = 'http://localhost:4321'
+
+      // Untrusted private host must still be rejected by SSRF protection
+      await assert.rejects(storefrontFetch('http://127.0.0.1:4321/shopnex/themes.json'), /private network/)
+      // Wrong port on ROOT_DOMAIN must still be rejected
+      await assert.rejects(storefrontFetch('http://my-shop.lvh.me:9999/shopnex/themes.json'), /private network/)
+      // Matching ROOT_DOMAIN subdomain bypasses publicFetch private-IP block (fails only with connection error if port closed)
+      const originalFetch = globalThis.fetch
+      let fetchedUrl = ''
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        fetchedUrl = String(input)
+        return new Response('{"ok":true}', { status: 200 })
+      }) as typeof fetch
+      try {
+        const res = await storefrontFetch('http://my-shop.lvh.me:4321/shopnex/themes.json')
+        assert.equal(res.status, 200)
+        assert.equal(fetchedUrl, 'http://my-shop.lvh.me:4321/shopnex/themes.json')
+      } finally {
+        globalThis.fetch = originalFetch
+      }
+    } finally {
+      if (prevMode === undefined) delete process.env.TENANCY_MODE
+      else process.env.TENANCY_MODE = prevMode
+      if (prevRoot === undefined) delete process.env.ROOT_DOMAIN
+      else process.env.ROOT_DOMAIN = prevRoot
+      if (prevStorefront === undefined) delete process.env.STOREFRONT_URL
+      else process.env.STOREFRONT_URL = prevStorefront
+    }
   })
 })

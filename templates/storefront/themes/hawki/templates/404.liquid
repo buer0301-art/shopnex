@@ -1,0 +1,8 @@
+<main class="mx-auto flex max-w-[1280px] flex-col items-center gap-5 px-4 py-28 text-center sm:px-6 lg:px-8">
+  <span class="eyebrow">404</span>
+  <h1 class="font-display m-0 text-[40px] md:text-[56px]">{{ 'error.this_page_isnt_here' | t }}</h1>
+  <div class="h-px w-16 bg-acc"></div>
+  <p class="m-0 max-w-[46ch] text-[15px] text-soft">{{ 'error.the_page_youre_looking_for_doesnt' | t }}</p>
+  <a href="/products" class="btn mt-3">{{ 'error.keep_shopping' | t }}</a>
+</main>
+{% sections 'not_found' %}

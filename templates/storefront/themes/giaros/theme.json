@@ -1,0 +1,256 @@
+{
+  "id": "giaros",
+  "name": "Giaros",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 140 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Coral-orange highlights, prices and hover buttons", "group": "Colors", "type": "color", "default": "#fe7250" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#111111" },
+    { "id": "surface_color", "label": "Panel color", "group": "Colors", "type": "color", "default": "#f7f7f7" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#e63946" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Jost", "label": "Jost" },
+        { "value": "Playfair Display", "label": "Playfair Display" },
+        { "value": "Syne", "label": "Syne" },
+        { "value": "Plus Jakarta Sans", "label": "Plus Jakarta Sans" }
+      ],
+      "default": "Jost"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Jost", "label": "Jost" },
+        { "value": "DM Sans", "label": "DM Sans" },
+        { "value": "Inter", "label": "Inter" }
+      ],
+      "default": "Jost"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Runway editions & private invitations" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Sophisticated simplicity crafted for modern architectural footwear and accessories." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "closable", "label": "Allow closing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Text", "type": "text", "default": "Autumn sculptural footwear collection" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Runway hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Style Destination" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Latest Collection" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Sculpted silhouettes engineered with supple leather and balanced poise for day-to-evening dressing." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/giaros/hero.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop now" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "category-strip": {
+      "name": "4-column silhouette strip",
+      "settings": [{ "id": "heading", "label": "Heading", "type": "text" }],
+      "blocks": {
+        "category": {
+          "name": "Silhouette",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Pointed Heels" },
+            { "id": "text", "label": "Description", "type": "textarea", "default": "Architectural lines cut for crisp modern tailoring." },
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "collection", "label": "Collection", "type": "collection" },
+            { "id": "link", "label": "Custom link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Signature Styles" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Curated footwear favorites this season" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "count", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 4, "default": 8 },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "View all footwear" }
+      ]
+    },
+    "countdown-banner": {
+      "name": "Countdown spotlight banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Seasonal Edit" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Private Archive Event" },
+        { "id": "end_date", "label": "Countdown target (ISO date)", "type": "text", "placeholder": "2026-12-31T23:59:59Z" },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/giaros/countdown.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop now" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "editorial-rows": {
+      "name": "Editorial story rows",
+      "settings": [],
+      "blocks": {
+        "row": {
+          "name": "Editorial story",
+          "settings": [
+            { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Editorial" },
+            { "id": "title", "label": "Title", "type": "text", "default": "Architectural Poise" },
+            { "id": "text", "label": "Summary", "type": "textarea", "default": "How balanced heel geometry and cushioned insoles reshape evening comfort." },
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "button_label", "label": "Button label", "type": "text", "default": "Read more" },
+            { "id": "link", "label": "Link", "type": "url", "default": "/products" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "instagram-strip": {
+      "name": "Lookbook gallery strip",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Style Gallery" },
+        { "id": "handle", "label": "Social handle", "type": "text" }
+      ],
+      "blocks": {
+        "photo": {
+          "name": "Photo",
+          "settings": [
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "caption", "label": "Alt text", "type": "text" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 10
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Design Ethos" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": { "name": "Menu column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "menu", "label": "Menu", "type": "link_list" }] },
+        "text": { "name": "Text column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "text", "label": "Text", "type": "textarea" }] }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "closable": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "category-strip",
+          "type": "category-strip",
+          "settings": {},
+          "blocks": [
+            { "id": "c1", "type": "category", "settings": { "title": "Pointed Pumps", "text": "Sharp silhouettes crafted for tailored looks.", "image": "/shopnex/assets/giaros/cat-1.jpg" } },
+            { "id": "c2", "type": "category", "settings": { "title": "Sculpted Heels", "text": "Minimalist suede with architectural balance.", "image": "/shopnex/assets/giaros/cat-2.jpg" } },
+            { "id": "c3", "type": "category", "settings": { "title": "Ankle Boots", "text": "Sleek leather boots built for city evenings.", "image": "/shopnex/assets/giaros/cat-3.jpg" } },
+            { "id": "c4", "type": "category", "settings": { "title": "Runway Edits", "text": "Statement pairings from the studio lookbook.", "image": "/shopnex/assets/giaros/editorial-1.jpg" } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "count": 8 } },
+        { "id": "countdown-banner", "type": "countdown-banner", "settings": {} },
+        {
+          "id": "editorial-rows",
+          "type": "editorial-rows",
+          "settings": {},
+          "blocks": [
+            { "id": "e1", "type": "row", "settings": { "eyebrow": "Craftsmanship", "title": "Sculptural Poise for Every Step", "text": "Balanced arch support and Italian-style lasts deliver confident stature from gallery openings to late dinners.", "image": "/shopnex/assets/giaros/editorial-1.jpg", "button_label": "Read more" } },
+            { "id": "e2", "type": "row", "settings": { "eyebrow": "Styling Notes", "title": "Minimal Lines, Effortless Contrast", "text": "Pair glossy patent pumps with relaxed neutral tailoring for clean monochrome impact.", "image": "/shopnex/assets/giaros/hero.jpg", "button_label": "Explore collection" } }
+          ]
+        },
+        {
+          "id": "instagram-strip",
+          "type": "instagram-strip",
+          "settings": {},
+          "blocks": [
+            { "id": "i1", "type": "photo", "settings": { "caption": "Look 1", "image": "/shopnex/assets/giaros/cat-1.jpg" } },
+            { "id": "i2", "type": "photo", "settings": { "caption": "Look 2", "image": "/shopnex/assets/giaros/editorial-1.jpg" } },
+            { "id": "i3", "type": "photo", "settings": { "caption": "Look 3", "image": "/shopnex/assets/giaros/cat-2.jpg" } },
+            { "id": "i4", "type": "photo", "settings": { "caption": "Look 4", "image": "/shopnex/assets/giaros/countdown.jpg" } },
+            { "id": "i5", "type": "photo", "settings": { "caption": "Look 5", "image": "/shopnex/assets/giaros/cat-3.jpg" } }
+          ]
+        }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "noir_crimson": {
+      "name": "Noir Crimson",
+      "description": "High-contrast obsidian with crimson runway accents",
+      "settings": { "accent_color": "#b91c1c", "background_color": "#ffffff", "text_color": "#0d0d0d", "surface_color": "#f5f5f5", "heading_font": "Syne", "body_font": "Inter" }
+    },
+    "champagne_sand": {
+      "name": "Champagne Sand",
+      "description": "Warm sand bronze tones paired with editorial serif titles",
+      "settings": { "accent_color": "#a67c52", "background_color": "#fdfcfa", "text_color": "#1c1917", "surface_color": "#f5f1eb", "heading_font": "Playfair Display", "body_font": "DM Sans" }
+    }
+  }
+}

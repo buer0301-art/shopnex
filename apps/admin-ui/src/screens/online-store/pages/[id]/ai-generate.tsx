@@ -1,7 +1,7 @@
 // ✨ Generate for pages: a draft of About, FAQ, shipping and the like from what the shop sells and the facts staff give.
 // "Use" puts the draft into the page form as an unsaved change.
 import { AI_LENGTHS, AI_PAGE_KINDS, AI_TONES, aiCapabilities } from '@shopnex/marketplace-sdk/ai'
-import { AiDialog, options } from '@/components/admin/ai-dialog'
+import { AiDialog, options, sanitizePreviewHtml } from '@/components/admin/ai-dialog'
 import { SelectField, TextareaField, useZodForm } from '@/components/admin/form'
 
 const pageInput = aiCapabilities['page.content'].input
@@ -61,11 +61,11 @@ export function GeneratePage({
           <p className="text-base font-semibold">{output.title}</p>
           <div
             className="[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:font-semibold [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:font-semibold [&_em]:italic"
-            dangerouslySetInnerHTML={{ __html: output.bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(output.bodyHtml) }}
           />
         </>
       )}
-      onUse={onUse}
+      onUse={(output) => onUse({ ...output, bodyHtml: sanitizePreviewHtml(output.bodyHtml) })}
     />
   )
 }

@@ -7,8 +7,18 @@ import type { AiCollection, AiProduct, AiRunRequest } from '@shopnex/marketplace
 export interface Settings {
   provider: AiBuiltinProvider
   model: string
+  baseUrl?: string | null
   /** How the shop sounds, applied to everything written for it */
   brandVoice: string
+}
+
+export interface StructuredPrompt<T = unknown> {
+  name: string
+  system?: string
+  schema: z.ZodType<T>
+  text: string
+  maxTokens: number
+  images?: string[]
 }
 
 /** A failure staff should read as is (bad key, rate limit, refusal…) */
@@ -76,6 +86,42 @@ const classifySchema = z.object({
   collections: z.array(z.string()).describe('Handles of the listed collections the product belongs in; none if unsure'),
 })
 
+const productTitleSchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        style: z.enum(['seo', 'conversion', 'brand']),
+        title: z.string().describe('Clean, compelling product title (40 to 90 characters), zero keyword stuffing'),
+        rationale: z.string().describe('One brief sentence explaining why this title converts or ranks well'),
+      }),
+    )
+    .describe('Exactly 3 distinct candidates: one seo, one conversion, one brand'),
+})
+
+const productOptimizeFullSchema = z.object({
+  title: z.string().describe('Clean, conversion-focused product title without wholesale keyword stuffing'),
+  slug: z.string().describe('Clean lowercase hyphenated URL slug, e.g. "merino-wool-travel-hoodie"'),
+  descriptionHtml: z
+    .string()
+    .describe(
+      'Structured HTML product description (<p>, <ul>, <li>, <strong>, <em>): lead hook paragraph + 3-5 scannable benefit bullets + care/fit summary. No headings, no prices.',
+    ),
+  seo: seoSchema,
+  productType: z.string().describe('Concise product type, preferring existing shop types'),
+  tags: z.array(z.string()).describe('4 to 8 relevant lowercase search tags'),
+  collections: z.array(z.string()).describe('Matching handles from the shop catalog collections list only'),
+  complianceWarnings: z
+    .array(
+      z.object({
+        term: z.string().describe('Risky term found in original title/description'),
+        category: z.enum(['trademark', 'medical_claim', 'prohibited_claim']),
+        reason: z.string().describe('Why this term risks ad rejection, chargebacks or IP infringement'),
+        safeReplacement: z.string().describe('Safe, compliant phrasing used instead'),
+      }),
+    )
+    .describe('Empty array when clean; list any third-party brand trademarks or illegal medical/cure claims'),
+})
+
 const pageSchema = z.object({
   title: z.string().describe('The page title, e.g. "Shipping & returns"'),
   bodyHtml: z
@@ -104,6 +150,8 @@ const MAX_TOKENS = {
   'product.seo': 2048,
   'product.image_alt': 3072,
   'product.classify': 2048,
+  'product.title': 2048,
+  'product.optimize_full': 6144,
   'collection.description': 4096,
   'collection.seo': 2048,
   'page.content': 8192,
@@ -214,6 +262,45 @@ export function prompt(request: AiRunRequest, settings: Settings) {
           `Product types in use: ${JSON.stringify(catalog?.productTypes ?? [])}\n` +
           `Tags in use: ${JSON.stringify(catalog?.tags ?? [])}` +
           `\n\nProduct:\n${productFacts(request.subject.product)}`,
+      )
+    }
+    case 'product.title': {
+      const { tone = 'neutral', targetKeywords, instructions } = request.input
+      return base(
+        'product_title',
+        productTitleSchema,
+        `${shop}Optimize this product's title into 3 distinct high-performing candidates (styles: "seo", "conversion", "brand"). ` +
+          `Eliminate wholesale spam/keyword stuffing (e.g. "2026 Hot New Cheap..."), keep real product attributes, ` +
+          `and match the language of the product. Tone: ${tone}.` +
+          (targetKeywords ? `\nTarget search keywords: ${targetKeywords}` : '') +
+          voice(settings) +
+          staff(instructions) +
+          `\n\nProduct:\n${productFacts(request.subject.product)}`,
+      )
+    }
+    case 'product.optimize_full': {
+      const { tone = 'neutral', targetKeywords, instructions } = request.input
+      const catalog = request.shop.catalog
+      const primaryImage = request.subject.product.images[0]?.url
+      return base(
+        'product_optimize_full',
+        productOptimizeFullSchema,
+        `${shop}Perform a comprehensive DTC e-commerce listing optimization and compliance audit for this product. ` +
+          `Tone: ${tone}.\n` +
+          `1. Rewrite the title to remove wholesale keyword stuffing while preserving core search intent.\n` +
+          `2. Create a clean lowercase hyphenated English/Latin URL slug.\n` +
+          `3. Write a high-converting scannable HTML description (<p>, <ul>, <li>, <strong>, <em>).\n` +
+          `4. Write an SEO page title (<=60 chars) and meta description (140-160 chars).\n` +
+          `5. Classify productType, tags, and matching collection handles from the shop catalog below.\n` +
+          `6. Audit the original text for third-party brand trademarks, unverified medical/cure claims, or ad-policy violations; report them in complianceWarnings and replace them with compliant phrasing in your generated copy.` +
+          (targetKeywords ? `\nTarget search keywords: ${targetKeywords}` : '') +
+          voice(settings) +
+          staff(instructions) +
+          `\n\nThe shop's catalog:\nCollections: ${JSON.stringify(catalog?.collections ?? [])}\n` +
+          `Product types in use: ${JSON.stringify(catalog?.productTypes ?? [])}\n` +
+          `Tags in use: ${JSON.stringify(catalog?.tags ?? [])}` +
+          `\n\nProduct:\n${productFacts(request.subject.product)}`,
+        primaryImage ? [primaryImage] : [],
       )
     }
     case 'collection.description': {

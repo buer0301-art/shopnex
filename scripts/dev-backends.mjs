@@ -8,7 +8,9 @@ const root = fileURLToPath(new URL('../apps/', import.meta.url))
 const require = createRequire(join(root, 'admin-ui/package.json'))
 const { createServer } = await import(pathToFileURL(require.resolve('vite')))
 const servers = []
-for (const [name, port, path] of [['admin-ui', 3000, '/api/v1/health'], ['platform-ui', 3001, '/login']]) {
+const adminPort = Number(new URL(process.env.APP_URL || 'http://localhost:3100').port || 3100)
+const platformPort = Number(new URL(process.env.PLATFORM_URL || 'http://localhost:3101').port || 3101)
+for (const [name, port, path] of [['admin-ui', adminPort, '/api/v1/health'], ['platform-ui', platformPort, '/login']]) {
   const project = join(root, name)
   const server = await createServer({
     root: project,

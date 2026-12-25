@@ -1,5 +1,6 @@
 // Business logic only — no HTTP / oRPC / Hono imports in this module.
 // Carts are scoped by shopId; the token alone is never enough to touch another shop's cart.
+import type { CartAnalyticsContext } from '@shopnex/storefront-sdk/analytics'
 import { randomBytes } from 'node:crypto'
 import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { variantService } from '@shopnex/catalog'
@@ -246,11 +247,12 @@ export async function create(
   conn: Conn,
   lines: LineInput[] = [],
   language: string | null = null,
+  analyticsContext?: CartAnalyticsContext | null,
 ) {
   return conn.transaction(async (tx) => {
     const [cart] = await tx
       .insert(carts)
-      .values({ shopId, channelId, token: newToken(), language, expiresAt: expiry() })
+      .values({ shopId, channelId, token: newToken(), language, analyticsContext, expiresAt: expiry() })
       .returning()
     if (lines.length) await setLines(tx, cart!, mergeAdds([], lines))
     return view(cart!, tx)
@@ -278,17 +280,35 @@ export async function get(shopId: string, token: string, conn: Conn) {
   return view(cart, conn)
 }
 
+/** Sync the current storefront session, or revoke tracking even after the cart is completed. */
+export async function setAnalyticsContext(
+  shopId: string,
+  token: string,
+  context: CartAnalyticsContext | null,
+  conn: Conn,
+) {
+  await conn.update(carts).set({ analyticsContext: context }).where(
+    and(eq(carts.shopId, shopId), eq(carts.token, token), gt(carts.expiresAt, new Date()),
+      context ? eq(carts.status, 'active') : undefined),
+  )
+}
+
 // Adds to existing quantities
-export async function addLines(shopId: string, token: string, lines: LineInput[], conn: Conn) {
+export async function addLines(
+  shopId: string, token: string, lines: LineInput[], conn: Conn, analyticsContext?: CartAnalyticsContext | null,
+) {
   return conn.transaction(async (tx) => {
     const cart = await requireActive(shopId, token, tx)
     await setLines(tx, cart, mergeAdds(await currentLines(tx, cart.id), lines))
+    if (analyticsContext !== undefined) await setAnalyticsContext(shopId, token, analyticsContext, tx)
     return view(cart, tx)
   })
 }
 
 // Sets quantities by line id; 0 removes the line
-export async function updateLines(shopId: string, token: string, updates: LineUpdate[], conn: Conn) {
+export async function updateLines(
+  shopId: string, token: string, updates: LineUpdate[], conn: Conn, analyticsContext?: CartAnalyticsContext | null,
+) {
   return conn.transaction(async (tx) => {
     const cart = await requireActive(shopId, token, tx)
     const lines = await resolveLineIds(
@@ -301,6 +321,7 @@ export async function updateLines(shopId: string, token: string, updates: LineUp
       cart,
       updates.map((u) => ({ variantId: lines.get(u.lineId)!.variantId, quantity: u.quantity })),
     )
+    if (analyticsContext !== undefined) await setAnalyticsContext(shopId, token, analyticsContext, tx)
     return view(cart, tx)
   })
 }

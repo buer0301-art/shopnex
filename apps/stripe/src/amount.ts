@@ -2,6 +2,8 @@
 
 // ISK and UGX are zero-decimal currencies that Stripe still takes as two-decimal values ending in 00 (500 for ISK 5)
 const TWO_DECIMAL_ON_STRIPE = new Set(['ISK', 'UGX'])
+// Stripe requires HUF and TWD charges to be whole major units (ending in 00)
+const WHOLE_UNITS_ON_STRIPE = new Set(['HUF', 'TWD'])
 // Stripe takes these in thousandths and requires the last digit to be 0
 const WHOLE_HUNDREDTHS_ON_STRIPE = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND'])
 
@@ -12,6 +14,9 @@ const digitsOf = (currency: string) =>
 export function toStripeAmount(minor: number, currency: string) {
   const code = currency.toUpperCase()
   if (TWO_DECIMAL_ON_STRIPE.has(code)) return minor * 100
+  if (WHOLE_UNITS_ON_STRIPE.has(code) && minor % 100 !== 0) {
+    throw new Error(`Stripe takes ${code} amounts in whole units: ${minor / 10 ** digitsOf(code)} cannot be charged`)
+  }
   if (WHOLE_HUNDREDTHS_ON_STRIPE.has(code) && minor % 10 !== 0) {
     throw new Error(
       `Stripe takes ${code} amounts in multiples of 0.010: ${minor / 10 ** digitsOf(code)} cannot be charged`,

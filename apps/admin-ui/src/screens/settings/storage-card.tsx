@@ -1,8 +1,8 @@
 import { useAdminLocale } from '@shopnex/admin-i18n/react'
-// Settings → Storage: where uploaded images go. The server's disk by default, or any S3-compatible bucket;
+// Settings → Storage: where uploaded images go. Platform-configured storage by default, or any S3-compatible bucket;
 // presets only prefill the form with each provider's endpoint and URL formats.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckIcon, CloudIcon, HardDriveIcon, ServerIcon, XIcon } from 'lucide-react'
+import { CheckIcon, CloudIcon, ServerIcon, XIcon } from 'lucide-react'
 import { siBackblaze, siCloudflare, siDigitalocean, siMinio } from 'simple-icons'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -119,8 +119,8 @@ const presets: Record<Preset, PresetInfo> = {
   },
 }
 
-const providerOptions: { value: 'local' | Preset; label: string; icon: ProviderIcon }[] = [
-  { value: 'local', label: 'This server’s disk', icon: HardDriveIcon },
+const providerOptions: { value: 'platform' | Preset; label: string; icon: ProviderIcon }[] = [
+  { value: 'platform', label: 'Platform storage', icon: CloudIcon },
   ...Object.entries(presets).map(([value, p]) => ({ value: value as Preset, label: p.label, icon: p.icon })),
 ]
 
@@ -149,13 +149,14 @@ const stepLabels: Record<TestResult['steps'][number]['step'], string> = {
 }
 
 export function StorageCard() {
+  const { t } = useAdminLocale()
   const { data: settings, error } = useQuery(orpc.admin.storage.get.queryOptions())
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Storage</CardTitle>
+        <CardTitle>{t('Storage')}</CardTitle>
         <CardDescription>
-          Where uploaded images are kept. Changing it only affects new uploads; existing files stay where they are.
+          {t('Where uploaded images are kept. Changing it only affects new uploads; existing files stay where they are.')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -174,11 +175,9 @@ export function StorageCard() {
 function StorageForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient()
   const { t } = useAdminLocale()
-  const initialProvider = settings.provider === 'platform' ? 'local' : settings.provider
-  const [provider, setProvider] = useState(initialProvider)
-  const options = settings.platformDefault
-    ? providerOptions.map((item) => item.value === 'local' ? { ...item, label: t('Platform storage'), icon: CloudIcon } : item)
-    : providerOptions
+  const initialProvider = settings.provider === 's3' ? 's3' : 'platform'
+  const [provider, setProvider] = useState<'platform' | 's3'>(initialProvider)
+  const options = providerOptions.map((item) => ({ ...item, label: t(item.label) }))
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const form = useZodForm(s3Input, { defaultValues: toValues(settings) })
   const update = useMutation(orpc.admin.storage.update.mutationOptions())
@@ -224,51 +223,51 @@ function StorageForm({ settings }: { settings: Settings }) {
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      saved(await update.mutateAsync({ provider: 's3', s3: values }), 'New uploads go to your bucket')
+      saved(await update.mutateAsync({ provider: 's3', s3: values }), t('New uploads go to your bucket'))
       setTestResult(null)
     } catch (error) {
       setServerError(form, error)
     }
   })
 
-  const switchToDisk = async () => {
+  const switchToPlatform = async () => {
     try {
-      saved(await update.mutateAsync({ provider: 'local' }), t(settings.platformDefault ? 'New uploads use platform storage' : 'New uploads go to this server’s disk'))
+      saved(await update.mutateAsync({ provider: 'platform' }), t('New uploads use platform storage'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save')
+      toast.error(error instanceof Error ? error.message : t('Could not save'))
     }
   }
 
-  const chosen = provider === 'local' ? 'local' : form.watch('preset')
-  const choose = (value: 'local' | Preset) => {
-    if (value === 'local') return setProvider('local')
+  const chosen = provider === 'platform' ? 'platform' : form.watch('preset')
+  const choose = (value: 'platform' | Preset) => {
+    if (value === 'platform') return setProvider('platform')
     setProvider('s3')
     if (value !== form.getValues('preset')) applyPreset(value)
   }
 
   const providerPicker = (
     <Field>
-      <FieldLabel>Store files on</FieldLabel>
+      <FieldLabel>{t('Store files on')}</FieldLabel>
       <ProviderPicker options={options} value={chosen} onChange={choose} />
       <FieldDescription>
-        {provider === 'local'
-          ? settings.platformDefault ? t('New uploads use the shared platform bucket in a separate folder for this shop.') : 'Simple, and fine for one server. Back up the files folder along with the database.'
-          : `${preset.help} Images load straight from the bucket or its CDN.`}
+        {provider === 'platform'
+          ? t('New uploads use the platform-configured storage service, isolated by tenant and shop.')
+          : `${t(preset.help)} ${t('Images load straight from the bucket or its CDN.')}`}
       </FieldDescription>
     </Field>
   )
 
-  if (provider === 'local') {
+  if (provider === 'platform') {
     return (
       <FieldGroup>
         {providerPicker}
-        {initialProvider !== 'local' && (
+        {initialProvider !== 'platform' && (
           <Field orientation="horizontal" className="justify-end">
             <Button type="button" variant="ghost" onClick={() => setProvider(initialProvider)}>
-              Cancel
+              {t('Cancel')}
             </Button>
-            <Button type="button" disabled={update.isPending} onClick={() => void switchToDisk()}>
-              {update.isPending ? 'Saving…' : 'Save'}
+            <Button type="button" disabled={update.isPending} onClick={() => void switchToPlatform()}>
+              {update.isPending ? t('Saving…') : t('Save')}
             </Button>
           </Field>
         )}
@@ -283,11 +282,11 @@ function StorageForm({ settings }: { settings: Settings }) {
     <form onSubmit={onSubmit} noValidate>
       <FieldGroup>
         {providerPicker}
-        <TextField control={form.control} name="bucket" label="Bucket" autoComplete="off" />
+        <TextField control={form.control} name="bucket" label={t('Bucket')} autoComplete="off" />
         <TextField
           control={form.control}
           name="endpoint"
-          label="Endpoint"
+          label={t('Endpoint')}
           type="url"
           disabled={endpointLocked}
           placeholder={preset.endpointPlaceholder}
@@ -296,43 +295,43 @@ function StorageForm({ settings }: { settings: Settings }) {
         <TextField
           control={form.control}
           name="region"
-          label="Region"
+          label={t('Region')}
           autoComplete="off"
           disabled={locked('region')}
           onValueChange={changeRegion}
         />
-        <TextField control={form.control} name="accessKeyId" label="Access key ID" autoComplete="off" />
+        <TextField control={form.control} name="accessKeyId" label={t('Access key ID')} autoComplete="off" />
         <TextField
           control={form.control}
           name="secretAccessKey"
-          label="Secret access key"
+          label={t('Secret access key')}
           type="password"
           autoComplete="new-password"
-          placeholder={hasSecret ? 'Saved. Leave empty to keep it' : undefined}
-          description="Stored encrypted. It's never shown again."
+          placeholder={hasSecret ? t('Saved. Leave empty to keep it') : undefined}
+          description={t("Stored encrypted. It's never shown again.")}
         />
         <TextField
           control={form.control}
           name="publicUrl"
-          label="Public URL"
+          label={t('Public URL')}
           type="url"
           placeholder={preset.publicUrlPlaceholder}
-          description="Where customers' browsers load images from: the bucket's public address or a CDN in front of it."
+          description={t("Where customers' browsers load images from: the bucket's public address or a CDN in front of it.")}
           autoComplete="off"
         />
         <CheckboxField
           control={form.control}
           name="forcePathStyle"
-          label="Use path-style URLs ({endpoint}/{bucket})"
+          label={t('Use path-style URLs ({endpoint}/{bucket})')}
           disabled={locked('forcePathStyle')}
-          description="Needed by MinIO and most self-hosted services."
+          description={t('Needed by MinIO and most self-hosted services.')}
         />
         <CheckboxField
           control={form.control}
           name="publicAcl"
-          label="Mark each uploaded file as public (public-read ACL)"
+          label={t('Mark each uploaded file as public (public-read ACL)')}
           disabled={locked('publicAcl')}
-          description="For services that make files public one by one, like Spaces. Leave off when the bucket itself is public."
+          description={t('For services that make files public one by one, like Spaces. Leave off when the bucket itself is public.')}
         />
 
         {testResult && (
@@ -345,7 +344,7 @@ function StorageForm({ settings }: { settings: Settings }) {
                   <XIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
                 )}
                 <span>
-                  {stepLabels[s.step]}
+                  {t(stepLabels[s.step] ?? s.step)}
                   {s.error && <span className="block text-muted-foreground">{s.error}</span>}
                 </span>
               </li>
@@ -365,14 +364,14 @@ function StorageForm({ settings }: { settings: Settings }) {
                 setTestResult(null)
               }}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
           )}
           <Button type="button" variant="outline" disabled={busy} onClick={() => void runTest()}>
-            {test.isPending ? 'Testing…' : 'Test connection'}
+            {test.isPending ? t('Testing…') : t('Test connection')}
           </Button>
           <Button type="submit" disabled={busy || (settings.provider === 's3' && !isDirty)}>
-            {isSubmitting ? 'Testing and saving…' : 'Save'}
+            {isSubmitting ? t('Testing and saving…') : t('Save')}
           </Button>
         </Field>
       </FieldGroup>

@@ -44,9 +44,17 @@ export function LocalizedContent({ children }: { children: ReactNode }) {
 export function LanguageSelect({ onChange, disabled }: { onChange: (locale: Locale) => void; disabled?: boolean }) {
   const { locale, t } = useAdminLocale()
   return (
-    <select aria-label={t('Language')} value={locale} disabled={disabled} onChange={(event) => {
-      onChange(event.currentTarget.value === 'zh-CN' ? 'zh-CN' : 'en')
-    }}>
+    <select
+      key={locale}
+      aria-label={t('Language')}
+      autoComplete="off"
+      value={locale}
+      disabled={disabled}
+      style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+      onChange={(event) => {
+        onChange(event.currentTarget.value === 'zh-CN' ? 'zh-CN' : 'en')
+      }}
+    >
       <option value="en" lang="en">English</option>
       <option value="zh-CN" lang="zh-CN">简体中文</option>
     </select>

@@ -1,0 +1,23 @@
+{%- assign img = section.settings.image -%}
+{%- if img == blank -%}{%- assign img = 'video.jpg' | asset_url -%}{%- endif -%}
+<section class="relative isolate overflow-hidden bg-[#1e2618] py-24 text-white lg:py-28">
+  <img src="{{ img }}" alt="{{ section.settings.heading }}" loading="lazy" class="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+  <div class="absolute inset-0 -z-10 bg-gradient-to-r from-[#172011]/85 via-[#172011]/55 to-[#172011]/30"></div>
+  <div class="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+    <div class="lg:col-span-7">
+      {%- if section.settings.eyebrow != blank -%}<span class="eyebrow text-[#a8df6e]">{{ section.settings.eyebrow }}</span>{%- endif -%}
+      <h2 class="font-display m-0 mt-3 text-[34px] leading-[1.16] font-semibold text-white md:text-[46px]">{{ section.settings.heading }}</h2>
+      {%- if section.settings.body != blank -%}<p class="m-0 mt-4 max-w-[540px] text-[15px] leading-[1.8] text-white/80">{{ section.settings.body }}</p>{%- endif -%}
+      {%- if section.settings.button_label != blank -%}
+        <div class="mt-8">
+          <a href="{{ section.settings.button_link | default: '/products' }}" class="btn">{{ section.settings.button_label }}</a>
+        </div>
+      {%- endif -%}
+    </div>
+    <div class="flex lg:col-span-5 lg:justify-end">
+      <a href="{{ section.settings.button_link | default: '/products' }}" aria-label="{{ section.settings.heading }}" class="flex h-20 w-20 items-center justify-center rounded-full border-2 border-white/75 bg-acc/90 text-white shadow-xl transition hover:scale-105 hover:bg-acc">
+        <svg viewBox="0 0 24 24" class="ml-1 h-8 w-8 fill-current"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      </a>
+    </div>
+  </div>
+</section>

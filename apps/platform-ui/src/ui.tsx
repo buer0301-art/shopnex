@@ -15,8 +15,99 @@ import { errorMessage } from './rpc-client'
 import { useToast } from './toast'
 
 export const tenantStatuses = { active: 'Active', suspended: 'Suspended', archived: 'Archived' } as const
+export const tenantFilterStatuses = {
+  active: 'Active',
+  expiring: 'Expiring',
+  expired: 'Expired',
+  suspended: 'Suspended',
+  archived: 'Archived',
+} as const
 export const shopStatuses = { active: 'Open for business', paused: 'Paused' } as const
 export const roles = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const
+
+export const VALIDITY_PERIOD_GROUPS = [
+  {
+    groupLabel: 'Trial period',
+    options: [{ value: '15d', label: '15 days' }],
+  },
+  {
+    groupLabel: 'Monthly (1–6 months)',
+    options: [
+      { value: '1m', label: '1 month' },
+      { value: '2m', label: '2 months' },
+      { value: '3m', label: '3 months' },
+      { value: '4m', label: '4 months' },
+      { value: '5m', label: '5 months' },
+      { value: '6m', label: '6 months' },
+    ],
+  },
+  {
+    groupLabel: 'Yearly (1–5 years)',
+    options: [
+      { value: '1y', label: '1 year' },
+      { value: '2y', label: '2 years' },
+      { value: '3y', label: '3 years' },
+      { value: '4y', label: '4 years' },
+      { value: '5y', label: '5 years' },
+    ],
+  },
+  {
+    groupLabel: 'Long-term',
+    options: [{ value: 'permanent', label: 'Permanent (no expiry)' }],
+  },
+] as const
+
+export type ValidityPeriodValue = (typeof VALIDITY_PERIOD_GROUPS)[number]['options'][number]['value']
+
+const EXPIRING_SOON_MS = 7 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export function isExpiredAt(expiresAt: Date | string | null | undefined, now = Date.now()): boolean {
+  if (!expiresAt) return false
+  return new Date(expiresAt).getTime() <= now
+}
+
+export function isExpiringSoonAt(
+  status: keyof typeof tenantStatuses,
+  expiresAt: Date | string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (status !== 'active' || !expiresAt) return false
+  const remaining = new Date(expiresAt).getTime() - now
+  return remaining > 0 && remaining <= EXPIRING_SOON_MS
+}
+
+function addMonthsUtc(base: Date, months: number): Date {
+  const total = base.getUTCFullYear() * 12 + base.getUTCMonth() + months
+  const year = Math.floor(total / 12)
+  const month = total % 12
+  const maxDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      Math.min(base.getUTCDate(), maxDay),
+      base.getUTCHours(),
+      base.getUTCMinutes(),
+      base.getUTCSeconds(),
+      base.getUTCMilliseconds(),
+    ),
+  )
+}
+
+export function previewTenantExpiry(
+  currentExpiresAt: Date | string | null | undefined,
+  period: ValidityPeriodValue,
+  mode: 'extend' | 'reset' = 'extend',
+  now = new Date(),
+): Date | null {
+  if (period === 'permanent') return null
+  const current = currentExpiresAt ? new Date(currentExpiresAt) : null
+  const anchor = mode === 'extend' && current && current.getTime() > now.getTime() ? current : now
+  if (period === '15d') return new Date(anchor.getTime() + 15 * DAY_MS)
+  if (period.endsWith('m')) return addMonthsUtc(anchor, Number.parseInt(period.slice(0, -1), 10))
+  return addMonthsUtc(anchor, Number.parseInt(period.slice(0, -1), 10) * 12)
+}
 
 export type BadgeTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent'
 
@@ -31,7 +122,7 @@ export function Badge({ tone = 'neutral', dot = false, children }: { tone?: Badg
 
 const statusTone = (value: string): BadgeTone => {
   if (value === 'active' || value === 'verified' || value === 'valid') return 'success'
-  if (value === 'suspended' || value === 'banned' || value === 'failed') return 'danger'
+  if (value === 'suspended' || value === 'banned' || value === 'failed' || value === 'expired') return 'danger'
   if (value === 'pending' || value === 'expiring' || value === 'paused') return 'warning'
   return 'neutral'
 }
@@ -42,6 +133,88 @@ export function Status({ value, label }: { value: string; label: string }) {
     <Badge tone={statusTone(value)} dot>
       {t(label)}
     </Badge>
+  )
+}
+
+export function TenantStatusBadge({
+  status,
+  expiresAt,
+}: {
+  status: keyof typeof tenantStatuses
+  expiresAt?: Date | string | null
+}) {
+  if (status === 'active' && isExpiredAt(expiresAt)) {
+    return <Status value="expired" label="Expired" />
+  }
+  if (isExpiringSoonAt(status, expiresAt)) {
+    return <Status value="expiring" label="Expiring" />
+  }
+  return <Status value={status} label={tenantStatuses[status]} />
+}
+
+export function TenantExpiryCell({
+  status,
+  expiresAt,
+}: {
+  status: keyof typeof tenantStatuses
+  expiresAt?: Date | string | null
+}) {
+  const { t, date } = useAdminLocale()
+  if (!expiresAt) return <span className="muted">{t('Permanent (no expiry)')}</span>
+  const target = new Date(expiresAt)
+  const diffDays = Math.ceil((target.getTime() - Date.now()) / DAY_MS)
+  return (
+    <div>
+      <div className="nowrap">{date(target)}</div>
+      {status !== 'archived' && (
+        <div className="cell-sub">
+          {diffDays <= 0
+            ? t('Expired')
+            : diffDays <= 30
+              ? t('{days} days left', { days: diffDays })
+              : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ValidityPeriodSelect({
+  name = 'validityPeriod',
+  value,
+  defaultValue = '1y',
+  onChange,
+  hint,
+}: {
+  name?: string
+  value?: ValidityPeriodValue
+  defaultValue?: ValidityPeriodValue
+  onChange?: (next: ValidityPeriodValue) => void
+  hint?: string
+}) {
+  const { t } = useAdminLocale()
+  return (
+    <label className="field">
+      <span className="field-label">{t('Validity period')}</span>
+      <select
+        name={name}
+        value={value}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        onChange={onChange ? (e) => onChange(e.currentTarget.value as ValidityPeriodValue) : undefined}
+        required
+      >
+        {VALIDITY_PERIOD_GROUPS.map((group) => (
+          <optgroup key={group.groupLabel} label={t(group.groupLabel)}>
+            {group.options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {t(opt.label)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
   )
 }
 
@@ -142,11 +315,21 @@ export function QuotaBar({ used, max }: { used: number; max: number }) {
 export function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode }) {
   const { t } = useAdminLocale()
   const dialog = useRef<HTMLDialogElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     const el = dialog.current
     if (!el) return
     if (!el.open) el.showModal()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('keydown', onKeyDown)
       if (el.open) el.close()
     }
   }, [])
@@ -197,11 +380,23 @@ export function ConfirmDialog({
 }) {
   const { t } = useAdminLocale()
   const dialog = useRef<HTMLDialogElement>(null)
+  const onCancelRef = useRef(onCancel)
+  onCancelRef.current = onCancel
+  const pendingRef = useRef(pending)
+  pendingRef.current = pending
   useEffect(() => {
     const el = dialog.current
     if (!el) return
     if (!el.open) el.showModal()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (!pendingRef.current) onCancelRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('keydown', onKeyDown)
       if (el.open) el.close()
     }
   }, [])

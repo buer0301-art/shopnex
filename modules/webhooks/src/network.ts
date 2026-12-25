@@ -13,23 +13,59 @@ for (const [net, prefix] of [
   ['127.0.0.0', 8],
   ['169.254.0.0', 16], // includes cloud metadata (169.254.169.254)
   ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
   ['192.168.0.0', 16],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
 ] as const) {
   privateRanges.addSubnet(net, prefix, 'ipv4')
 }
+// RFC 2544 benchmark range (also used by local TUN/Fake-IP proxies such as Clash/Surge).
+// Blocked by default; only opt-in via ALLOW_FAKE_IP_PROXY=true in local development.
+const fakeIpRanges = new BlockList()
+fakeIpRanges.addSubnet('198.18.0.0', 15, 'ipv4')
 for (const [net, prefix] of [
   ['::', 128],
   ['::1', 128],
+  ['64:ff9b::', 96], // NAT64
+  ['64:ff9b:1::', 48],
+  ['100::', 64], // Discard-Only
+  ['2001::', 32], // Teredo
+  ['2002::', 16], // 6to4
   ['fc00::', 7],
   ['fe80::', 10],
+  ['ff00::', 8],
 ] as const) {
   privateRanges.addSubnet(net, prefix, 'ipv6')
 }
 
+function extractMappedIpv4(address: string): string | null {
+  const clean = address.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? ''
+  const dotted = /^::(?:ffff:)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i.exec(clean)?.[1]
+  if (dotted && isIP(dotted) === 4) return dotted
+  const hex = /^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(clean)
+  if (hex?.[1] && hex[2]) {
+    const hi = Number.parseInt(hex[1], 16)
+    const lo = Number.parseInt(hex[2], 16)
+    return `${String((hi >> 8) & 0xff)}.${String(hi & 0xff)}.${String((lo >> 8) & 0xff)}.${String(lo & 0xff)}`
+  }
+  return null
+}
+
+function isPrivateIpv4(address: string) {
+  if (privateRanges.check(address, 'ipv4')) return true
+  if (process.env.ALLOW_FAKE_IP_PROXY !== 'true' && fakeIpRanges.check(address, 'ipv4')) return true
+  return false
+}
+
 export function isPrivateAddress(address: string) {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1]
-  if (mapped) return privateRanges.check(mapped, 'ipv4')
-  return privateRanges.check(address, isIP(address) === 6 ? 'ipv6' : 'ipv4')
+  const clean = address.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? ''
+  const mapped = extractMappedIpv4(clean)
+  if (mapped) return isPrivateIpv4(mapped)
+  const family = isIP(clean)
+  if (family === 6) return privateRanges.check(clean, 'ipv6')
+  if (family === 4) return isPrivateIpv4(clean)
+  return true
 }
 
 /** The addresses of the host; throws when any of them is on a private network */
@@ -58,12 +94,19 @@ const MAX_BODY_BYTES = 64 * 1024
  */
 export async function publicFetch(
   input: URL | string,
-  init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
+  init: {
+    method?: string
+    headers?: Record<string, string>
+    body?: string
+    signal?: AbortSignal
+    maxBodyBytes?: number
+  } = {},
 ): Promise<Response> {
   const url = new URL(input)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${url.protocol} is not supported`)
   const pinned = (await publicAddresses(url))[0]
   if (!pinned) throw new Error(`${url.hostname} did not resolve`)
+  const cap = init.maxBodyBytes ?? MAX_BODY_BYTES
   return new Promise<Response>((resolve, reject) => {
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
@@ -81,29 +124,88 @@ export async function publicFetch(
       (res) => {
         const chunks: Buffer[] = []
         let size = 0
-        res.on('data', (chunk: Buffer) => {
-          if (size >= MAX_BODY_BYTES) return
-          chunks.push(chunk)
-          size += chunk.length
-        })
-        res.on('error', reject)
-        res.on('end', () => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
           const headers = new Headers()
           for (const [k, v] of Object.entries(res.headers)) {
             for (const value of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, value)
           }
           const status = res.statusCode ?? 0
           resolve(
-            new Response(BODYLESS.has(status) ? null : Buffer.concat(chunks).subarray(0, MAX_BODY_BYTES), {
+            new Response(BODYLESS.has(status) ? null : Buffer.concat(chunks).subarray(0, cap), {
               status,
               statusText: res.statusMessage,
               headers,
             }),
           )
+        }
+        res.on('data', (chunk: Buffer) => {
+          if (size < cap) {
+            chunks.push(chunk)
+            size += chunk.length
+          }
+          if (size >= cap) {
+            finish()
+            res.destroy()
+          }
         })
+        res.on('error', (err) => {
+          if (!settled) {
+            settled = true
+            reject(err)
+          }
+        })
+        res.on('end', finish)
       },
     )
     request.on('error', reject)
     request.end(init.body)
   })
+}
+
+function isTrustedRootSubdomain(url: URL, rawRootDomain: string | undefined): boolean {
+  const value = rawRootDomain?.trim()
+  if (!value) return false
+  const hasScheme = /^https?:\/\//i.test(value)
+  let root: URL
+  try {
+    root = new URL(hasScheme ? value : `https://${value}`)
+  } catch {
+    return false
+  }
+  const host = url.hostname.toLowerCase()
+  const rootHost = root.hostname.toLowerCase()
+  const hostMatches = host === rootHost || host.endsWith(`.${rootHost}`)
+  if (!hostMatches) return false
+  if (hasScheme) return url.protocol === root.protocol && url.port === root.port
+  return url.protocol === 'http:' || url.protocol === 'https:'
+}
+
+/**
+ * Fetches a shop's storefront resource safely: allows the operator-configured internal `STOREFRONT_URL` origin
+ * and subdomains under the operator-configured `ROOT_DOMAIN` (with redirects disabled), while routing untrusted
+ * custom domains in multi-tenant mode through `publicFetch`.
+ */
+export async function storefrontFetch(
+  input: URL | string,
+  init: { cache?: RequestCache; signal?: AbortSignal; maxBodyBytes?: number } = {},
+): Promise<Response> {
+  const url = new URL(input)
+  const configured = process.env.STOREFRONT_URL?.trim()
+  const trustedOrigin = (() => {
+    if (!configured) return null
+    try {
+      return new URL(configured).origin
+    } catch {
+      return null
+    }
+  })()
+  const trustedPlatformHost =
+    (trustedOrigin !== null && url.origin === trustedOrigin) || isTrustedRootSubdomain(url, process.env.ROOT_DOMAIN)
+  if (process.env.TENANCY_MODE !== 'multi' || trustedPlatformHost) {
+    return fetch(url, { cache: init.cache, redirect: 'error', signal: init.signal })
+  }
+  return publicFetch(url, { signal: init.signal, maxBodyBytes: init.maxBodyBytes ?? 2 * 1024 * 1024 })
 }

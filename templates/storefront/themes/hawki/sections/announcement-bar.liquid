@@ -1,0 +1,15 @@
+{%- assign s = section.settings -%}
+{%- capture signature -%}{%- for block in section.blocks %}{{ block.settings.text }}|{{ block.settings.link }}|{% endfor -%}{%- endcapture -%}
+{%- assign signature = signature | strip -%}
+{%- if section.blocks.size > 0 %}
+  <div data-announcement="{{ signature }}" data-speed="{{ s.speed | default: 5 }}" aria-label="{{ 'general.announcements' | t }}" class="relative bg-acc px-10 py-2 text-center text-[11px] font-bold tracking-[0.14em] text-on-acc uppercase">
+    {%- for block in section.blocks %}
+      <div {{ block.shopify_attributes }} data-announcement-slide {% unless forloop.first %}hidden{% endunless %} class="mx-auto max-w-[1280px]">
+        {%- if block.settings.link != blank -%}<a href="{{ block.settings.link }}" class="underline underline-offset-4">{{ block.settings.text }}</a>{%- else -%}<span>{{ block.settings.text }}</span>{%- endif -%}
+      </div>
+    {%- endfor %}
+    {%- if s.closable %}
+      <button type="button" data-announcement-close aria-label="{{ 'general.close' | t }}" class="absolute top-1/2 right-4 -translate-y-1/2 cursor-pointer text-on-acc/80 hover:text-on-acc">{% render 'icon', name: 'close', class: 'ico-sm' %}</button>
+    {%- endif %}
+  </div>
+{%- endif %}

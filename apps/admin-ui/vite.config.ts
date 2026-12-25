@@ -10,8 +10,8 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, appDir, ''))
   return {
     envDir: appDir,
-    server: { port: 3000, allowedHosts: ['.lvh.me'] },
-    ssr: { external: ['pg'] },
+    server: { host: '127.0.0.1', port: 3100, allowedHosts: ['.lvh.me'] },
+    ssr: { external: ['pg', 'sharp'] },
     resolve: {
       tsconfigPaths: true,
       alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }],

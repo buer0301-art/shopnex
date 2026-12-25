@@ -10,7 +10,7 @@ import {
   impersonationToken,
   setActiveShop,
 } from '@shopnex/auth'
-import { isMultiTenant, isOpenSignup, listSwitchableShops } from '@shopnex/tenancy'
+import { isMultiTenant, isOpenSignup, listExpiredUserTenants, listSwitchableShops } from '@shopnex/tenancy'
 import { headerLanguages, resolveLocale } from '@shopnex/admin-i18n'
 
 export const getSocialProviders = publicFn({ method: 'GET' }).handler(() => enabledSocialProviders)
@@ -54,7 +54,18 @@ export const getAdminContext = publicFn({ method: 'GET' }).handler(async () => {
     session: { platformImpersonation: current.session.platformImpersonation },
   } : null
   const tenant = current ? await resolveAdminSessionShop(current) : null
-  return { setupComplete, openSignup, multiTenant: isMultiTenant, session, tenant, locale, platformUrl, invalidImpersonation }
+  const expiredTenants = current && !tenant ? await listExpiredUserTenants(current.user.id) : []
+  return {
+    setupComplete,
+    openSignup,
+    multiTenant: isMultiTenant,
+    session,
+    tenant,
+    expiredTenants,
+    locale,
+    platformUrl,
+    invalidImpersonation,
+  }
 })
 
 export const getSetupStatus = publicFn({ method: 'GET' }).handler(async () => isSetupComplete())

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@orpc/server": "catalog:",
+    "@shopnex/catalog": "workspace:*",
     "@shopnex/channels": "workspace:*",
     "@shopnex/content": "workspace:*",
     "@shopnex/core": "workspace:*",
@@ -25,6 +26,7 @@
     "@shopnex/kit": "workspace:*",
     "@shopnex/log": "workspace:*",
     "@shopnex/rpc": "workspace:*",
+    "@shopnex/storefront-sdk": "workspace:*",
     "@shopnex/webhooks": "workspace:*",
     "drizzle-orm": "catalog:",
     "drizzle-zod": "^0.8.3",

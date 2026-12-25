@@ -1,0 +1,57 @@
+{%- assign s = section.settings -%}
+{%- assign shown = false -%}
+{%- for block in section.blocks -%}
+  {%- if block.settings.quote != blank or block.settings.author != blank -%}
+    {%- assign shown = true -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- if shown or request.design_mode %}
+  <section data-carousel class="bg-surface py-16 md:py-24">
+    <div class="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+      <div class="mb-10 flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          {%- if s.eyebrow != blank %}
+            <span class="eyebrow">{{ s.eyebrow }}</span>
+          {%- endif %}
+          {%- if s.heading != blank %}
+            <h2 class="font-display m-0 text-[34px] md:text-[44px]">{{ s.heading }}</h2>
+          {%- endif %}
+        </div>
+        {%- if section.blocks.size > 3 %}
+          <div class="flex gap-2">
+            <button type="button" data-carousel-prev aria-label="Previous" class="flex h-10 w-10 cursor-pointer items-center justify-center border border-line bg-page transition hover:border-ink">
+              {% render 'icon', name: 'arrow-left', class: 'ico-sm' %}
+            </button>
+            <button type="button" data-carousel-next aria-label="Next" class="flex h-10 w-10 cursor-pointer items-center justify-center border border-line bg-page transition hover:border-ink">
+              {% render 'icon', name: 'arrow-right', class: 'ico-sm' %}
+            </button>
+          </div>
+        {%- endif %}
+      </div>
+
+      <div data-carousel-track class="no-scrollbar flex snap-x snap-mandatory gap-6 overflow-x-auto pb-2 md:grid md:grid-cols-3 md:overflow-visible">
+        {%- for block in section.blocks %}
+          {%- assign b = block.settings -%}
+          {%- if b.quote != blank or b.author != blank or request.design_mode %}
+            <figure {{ block.shopify_attributes }} class="m-0 flex w-[84vw] flex-none snap-start flex-col gap-4 border border-line bg-page p-7 md:w-auto">
+              <div class="flex gap-1 text-star">
+                {%- for i in (1..5) %}{% render 'icon', name: 'star', class: 'h-4 w-4' %}{% endfor -%}
+              </div>
+              {%- if b.quote != blank %}
+                <blockquote class="m-0 flex-1 text-[14px] leading-[24px] text-soft">“{{ b.quote }}”</blockquote>
+              {%- endif %}
+              {%- if b.author != blank %}
+                <figcaption class="border-t border-line pt-4">
+                  <div class="font-display text-[20px] text-ink">{{ b.author }}</div>
+                  {%- if b.role != blank %}
+                    <div class="text-[11px] tracking-[0.14em] text-faint uppercase">{{ b.role }}</div>
+                  {%- endif %}
+                </figcaption>
+              {%- endif %}
+            </figure>
+          {%- endif %}
+        {%- endfor %}
+      </div>
+    </div>
+  </section>
+{%- endif %}

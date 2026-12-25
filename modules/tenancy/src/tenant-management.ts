@@ -1,16 +1,49 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, or, sql } from 'drizzle-orm'
-import { DEFAULT_TENANT_ID, shops, tenants, user, type TenantStatus, type ShopStatus } from '@shopnex/core/schema'
+import { and, asc, count, desc, eq, getTableColumns, gt, ilike, inArray, isNotNull, lte, or, sql } from 'drizzle-orm'
+import {
+  DEFAULT_TENANT_ID,
+  TENANT_EXPIRING_SOON_MS,
+  activeTenantCondition,
+  isTenantExpired,
+  resolveNextTenantExpiry,
+  shops,
+  tenants,
+  user,
+  type TenantRenewMode,
+  type TenantStatus,
+  type TenantValidityPeriod,
+  type ShopStatus,
+} from '@shopnex/core/schema'
 import { db, type Conn } from '@shopnex/db'
+import type { TenantListFilter } from './platform.contract'
 import { adminAuditLogs, shopMembers, tenantMembers, type ShopRole } from './tenancy.schema'
 import { TenantError } from './tenancy.errors'
 import { withStorefrontUrl } from './shops'
 import { isMultiTenant } from './config'
 import { likePattern } from './platform'
+import { invalidateStorefrontResolutionCache } from './resolution-cache'
 import { allocateShopSubdomain, createShop } from './provisioning'
+import { applyTemplateForNewShop } from './shop-templates'
 
 type TenantRole = typeof tenantMembers.$inferSelect.role
-type Paging = { limit: number; offset: number; search?: string; status?: TenantStatus }
+type Paging = { limit: number; offset: number; search?: string; status?: TenantListFilter }
+
+export function tenantFilterCondition(status?: TenantListFilter, now = new Date()) {
+  if (!status) return undefined
+  if (status === 'active') return activeTenantCondition(now)
+  if (status === 'expiring') {
+    return and(
+      eq(tenants.status, 'active'),
+      isNotNull(tenants.expiresAt),
+      gt(tenants.expiresAt, now),
+      lte(tenants.expiresAt, new Date(now.getTime() + TENANT_EXPIRING_SOON_MS)),
+    )
+  }
+  if (status === 'expired') {
+    return and(eq(tenants.status, 'active'), isNotNull(tenants.expiresAt), lte(tenants.expiresAt, now))
+  }
+  return eq(tenants.status, status)
+}
 
 export async function requirePlatformAdmin(actorUserId: string, conn: Conn = db) {
   const [actor] = await conn.select({ role: user.role, banned: user.banned }).from(user).where(eq(user.id, actorUserId))
@@ -21,7 +54,9 @@ export async function requirePlatformAdmin(actorUserId: string, conn: Conn = db)
 export async function requireActiveManager(actorUserId: string, tenantId: string, tx: Conn = db, lock = false) {
   const query = tx.select().from(tenants).where(eq(tenants.id, tenantId))
   const [tenant] = await (lock ? query.for('update') : query)
-  if (!tenant || tenant.status !== 'active') throw new TenantError('FORBIDDEN', 'Tenant is unavailable')
+  if (!tenant || tenant.status !== 'active' || isTenantExpired(tenant)) {
+    throw new TenantError('FORBIDDEN', 'Tenant is unavailable')
+  }
   const [actor] = await tx.select({ role: user.role, banned: user.banned, tenantRole: tenantMembers.role })
     .from(user)
     .leftJoin(tenantMembers, and(eq(tenantMembers.userId, user.id), eq(tenantMembers.tenantId, tenantId)))
@@ -41,7 +76,14 @@ export async function managedShops(actorUserId: string, tenantId: string) {
 export async function createTenantShop(
   actorUserId: string,
   tenantId: string,
-  input: { requestId: string; name: string; currency: string; subdomain?: string; clone?: { sourceShopId: string } },
+  input: {
+    requestId: string
+    name: string
+    currency: string
+    subdomain?: string
+    clone?: { sourceShopId: string }
+    templateId?: string | null
+  },
   copy?: (tx: Conn, sourceShopId: string, newShopId: string) => Promise<void>,
 ) {
   if (!isMultiTenant) throw new TenantError('FORBIDDEN', 'Multiple shops are disabled')
@@ -62,9 +104,20 @@ export async function createTenantShop(
     }
     const subdomain = await allocateShopSubdomain(input.name, input.requestId, input.subdomain, tx)
     const shop = await createShop({ name: input.name, currency: input.currency, id: input.requestId, tenantId, subdomain, ownerId: actorUserId }, tx)
-    if (input.clone && copy) await copy(tx, input.clone.sourceShopId, shop.id)
-    await recordTenantAudit(tx, actorUserId, tenantId, 'tenant.shop.create', { shopId: shop.id, ownerUserId: actorUserId, clone: input.clone })
-    return shop
+    let appliedTemplateId: string | null = null
+    if (input.clone && copy) {
+      await copy(tx, input.clone.sourceShopId, shop.id)
+    } else {
+      appliedTemplateId = await applyTemplateForNewShop(tx, shop.id, input.templateId)
+    }
+    await recordTenantAudit(tx, actorUserId, tenantId, 'tenant.shop.create', {
+      shopId: shop.id,
+      ownerUserId: actorUserId,
+      clone: input.clone,
+      ...(appliedTemplateId ? { templateId: appliedTemplateId } : {}),
+    })
+    invalidateStorefrontResolutionCache()
+    return appliedTemplateId ? { ...shop, templateId: appliedTemplateId } : shop
   })
 }
 
@@ -75,6 +128,7 @@ export async function changeShopStatus(actorUserId: string, tenantId: string, sh
       .where(and(eq(shops.id, shopId), eq(shops.tenantId, tenantId))).returning()
     if (!shop) throw new TenantError('NOT_FOUND', 'Tenant shop not found')
     await recordTenantAudit(tx, actorUserId, tenantId, 'tenant.shop.status', { shopId, status })
+    invalidateStorefrontResolutionCache()
     return shop
   })
 }
@@ -94,7 +148,7 @@ export async function requireTenantManager(actorUserId: string, tenantId: string
     .from(tenantMembers)
     .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
     .where(
-      and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, actorUserId), eq(tenants.status, 'active')),
+      and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, actorUserId), activeTenantCondition()),
     )
   if (!member || member.role === 'member') throw new TenantError('FORBIDDEN', 'Tenant owner or admin required')
 }
@@ -103,7 +157,7 @@ export async function listTenants(input: Paging) {
   const term = input.search ? likePattern(input.search) : undefined
   const where = and(
     term ? or(ilike(tenants.name, term), ilike(tenants.slug, term)) : undefined,
-    input.status ? eq(tenants.status, input.status) : undefined,
+    tenantFilterCondition(input.status),
   )
   const [items, [total]] = await Promise.all([
     db
@@ -156,6 +210,39 @@ export async function updateTenant(actorUserId: string, id: string, name: string
   })
 }
 
+export async function renewTenant(
+  actorUserId: string,
+  input: { tenantId: string; validityPeriod: TenantValidityPeriod; mode?: TenantRenewMode; note?: string },
+) {
+  const mode = input.mode ?? 'extend'
+  const note = input.note?.trim() || undefined
+  return db.transaction(async (tx) => {
+    await requirePlatformAdmin(actorUserId, tx)
+    await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, input.tenantId)).for('update')
+    const tenant = await getTenant(input.tenantId, tx)
+    if (tenant.status === 'archived') {
+      throw new TenantError('CONFLICT', 'Restore the archived tenant before extending validity')
+    }
+    const now = new Date()
+    const expiresAt = resolveNextTenantExpiry(tenant.expiresAt, input.validityPeriod, mode, now)
+    const [updated] = await tx
+      .update(tenants)
+      .set({ expiresAt, updatedAt: now })
+      .where(eq(tenants.id, input.tenantId))
+      .returning()
+    if (!updated) throw new TenantError('NOT_FOUND', 'Tenant not found')
+    await recordTenantAudit(tx, actorUserId, input.tenantId, 'tenant.renew', {
+      validityPeriod: input.validityPeriod,
+      mode,
+      previousExpiresAt: tenant.expiresAt ? tenant.expiresAt.toISOString() : null,
+      expiresAt: expiresAt ? expiresAt.toISOString() : null,
+      ...(note ? { note } : {}),
+    })
+    invalidateStorefrontResolutionCache()
+    return updated
+  })
+}
+
 export async function changeTenantStatus(
   actorUserId: string,
   id: string,
@@ -191,6 +278,7 @@ export async function changeTenantStatus(
       .where(eq(tenants.id, id))
       .returning()
     await recordTenantAudit(tx, actorUserId, id, `tenant.${action}`, { previousStatus: tenant.status, status })
+    invalidateStorefrontResolutionCache()
     return updated!
   })
 }

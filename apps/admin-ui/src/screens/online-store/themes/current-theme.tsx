@@ -68,7 +68,7 @@ export function CurrentTheme({ storefront, storefrontError }: Props) {
       ) : !current ? (
         <Card>
           <CardContent className="text-sm text-muted-foreground">
-            {t('No theme yet. It’s added when ShopNex can reach your storefront.')}
+            {t('No theme yet. It’s added when ShopZero can reach your storefront.')}
           </CardContent>
         </Card>
       ) : (

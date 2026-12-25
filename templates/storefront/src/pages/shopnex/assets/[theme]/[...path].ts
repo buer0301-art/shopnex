@@ -3,8 +3,10 @@
 // are cached for an hour, then served stale while the CDN refetches, instead of revalidating on every request.
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
+import { THEME_PREVIEW_PARAM } from '@shopnex/storefront-sdk'
 import type { APIRoute } from 'astro'
-import { findTheme } from '../../../../core/theme'
+import { editedAssetHash } from '../../../../core/liquid'
+import { findTheme, loadEditedAsset } from '../../../../core/theme'
 
 const types: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
@@ -25,11 +27,35 @@ const types: Record<string, string> = {
 
 export const GET: APIRoute = async ({ params, url }) => {
   const theme = findTheme(params.theme ?? '')
-  const type = types[extname(params.path ?? '').toLowerCase()]
+  const ext = extname(params.path ?? '').toLowerCase()
+  const type = types[ext]
   if (!theme || !type || !params.path) return new Response('Not found', { status: 404 })
   const assets = join(theme.dir, 'assets')
   const file = resolve(assets, params.path)
   if (!file.startsWith(assets + sep)) return new Response('Not found', { status: 404 })
+  const relPath = file.slice(assets.length + sep.length).split(sep).join('/')
+
+  // Code-editor overrides only apply to CSS and JS assets (ThemeFilePath)
+  if (ext === '.css' || ext === '.js') {
+    const edited = await loadEditedAsset(theme.id, relPath, url)
+    if (edited) {
+      const version = url.searchParams.get('v')
+      const cacheControl =
+        import.meta.env.DEV || edited.preview || url.searchParams.has(THEME_PREVIEW_PARAM)
+          ? 'private, no-store'
+          : version && version === editedAssetHash(edited.source)
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=60'
+      return new Response(edited.source, {
+        headers: {
+          'content-type': type,
+          'cache-control': cacheControl,
+          vary: 'Host',
+        },
+      })
+    }
+  }
+
   try {
     return new Response(await readFile(file), {
       headers: {
@@ -39,6 +65,7 @@ export const GET: APIRoute = async ({ params, url }) => {
           : url.searchParams.has('v')
             ? 'public, max-age=31536000, immutable'
             : 'public, max-age=3600, stale-while-revalidate=86400',
+        ...(ext === '.css' || ext === '.js' ? { vary: 'Host' } : {}),
       },
     })
   } catch {

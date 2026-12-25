@@ -1,15 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import {
   AlertCircleIcon,
   CheckIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  LockIcon,
   PlusIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
+  UploadIcon,
 } from 'lucide-react'
 import { client, errorMessage, type Input, type Output } from '@/rpc-client'
 import { useToast } from '@/toast'
@@ -35,8 +37,16 @@ import {
 export const Route = createFileRoute('/_console/domains')({ component: Domains })
 
 const domainStatus = { pending: 'Pending', verified: 'Verified', disabled: 'Disabled' } as const
-const checkStatus = { unchecked: 'Unchecked', valid: 'Valid', failed: 'Failed', expiring: 'Expiring' } as const
+const checkStatus = {
+  unchecked: 'Unchecked',
+  pending: 'Pending',
+  valid: 'Valid',
+  failed: 'Failed',
+  expiring: 'Expiring',
+} as const
 const domainKey = ['platform', 'domains']
+
+type PlatformDomainRecord = NonNullable<Output['domains']['get']['primary']>
 
 function Domains() {
   const { t } = useAdminLocale()
@@ -44,6 +54,7 @@ function Domains() {
   const queryClient = useQueryClient()
   const [confirmPromote, setConfirmPromote] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [sslTarget, setSslTarget] = useState<PlatformDomainRecord | null>(null)
   const list = useList()
   const domains = useQuery({ queryKey: domainKey, queryFn: () => client.platform.domains.get() })
   const shops = useQuery({
@@ -106,7 +117,7 @@ function Domains() {
       <QueryResult query={domains} rows={3}>
         <div className="grid-2">
           {primary ? (
-            <DomainDetails domain={primary} title={t('Primary domain')} />
+            <DomainDetails domain={primary} title={t('Primary domain')} onOpenSsl={() => setSslTarget(primary)} />
           ) : (
             <section className="card">
               <div className="card-header">
@@ -130,6 +141,7 @@ function Domains() {
             <DomainDetails
               domain={candidate}
               title={t('Domain candidate')}
+              onOpenSsl={() => setSslTarget(candidate)}
               footer={
                 candidate.status === 'verified' && (
                   <button
@@ -166,15 +178,28 @@ function Domains() {
           )}
         </div>
 
-        {domains.data?.publicIngress && (
+        {(domains.data?.publicIngress || domains.data?.directIngress) && (
           <div className="alert" data-tone="info">
             <GlobeIcon size={16} />
-            <div className="row" style={{ flex: 1 }}>
-              <span>{t('DNS ingress')}:</span>
-              <span className="copy-box">
-                <code>{domains.data.publicIngress}</code>
-                <CopyButton value={domains.data.publicIngress} />
-              </span>
+            <div className="row" style={{ flex: 1, flexWrap: 'wrap', gap: '1rem' }}>
+              {domains.data?.publicIngress && (
+                <div className="row">
+                  <span>{t('DNS ingress')}:</span>
+                  <span className="copy-box">
+                    <code>{domains.data.publicIngress}</code>
+                    <CopyButton value={domains.data.publicIngress} />
+                  </span>
+                </div>
+              )}
+              {domains.data?.directIngress && (
+                <div className="row">
+                  <span>{t('Direct origin ingress')}:</span>
+                  <span className="copy-box">
+                    <code>{domains.data.directIngress}</code>
+                    <CopyButton value={domains.data.directIngress} />
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -201,6 +226,8 @@ function Domains() {
           </div>
         </Drawer>
       )}
+
+      {sslTarget && <PlatformSslDrawer domain={sslTarget} onClose={() => setSslTarget(null)} />}
 
       {candidate && confirmPromote && (
         <ConfirmDialog
@@ -249,10 +276,10 @@ function Domains() {
                     </td>
                     <td>
                       {primaryUrl ? (
-                        <div className="row">
-                          <a href={primaryUrl} target="_blank" rel="noreferrer" className="row" style={{ gap: 4 }}>
-                            <code>{primaryUrl}</code>
-                            <ExternalLinkIcon size={12} />
+                        <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                          <a href={primaryUrl} target="_blank" rel="noreferrer" className="row nowrap" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                            <code className="nowrap">{primaryUrl}</code>
+                            <ExternalLinkIcon size={12} style={{ flexShrink: 0 }} />
                           </a>
                           <CopyButton value={primaryUrl} />
                         </div>
@@ -263,8 +290,8 @@ function Domains() {
                     {candidate && (
                       <td>
                         {candidateUrl ? (
-                          <div className="row">
-                            <code>{candidateUrl}</code>
+                          <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }}>
+                            <code className="nowrap">{candidateUrl}</code>
                             <CopyButton value={candidateUrl} />
                           </div>
                         ) : (
@@ -289,11 +316,13 @@ function Domains() {
 function DomainDetails({
   domain,
   title,
+  onOpenSsl,
   footer,
 }: {
-  domain: NonNullable<Output['domains']['get']['primary']>
+  domain: PlatformDomainRecord
   title: string
-  footer?: React.ReactNode
+  onOpenSsl: () => void
+  footer?: ReactNode
 }) {
   const { t, date } = useAdminLocale()
   const toast = useToast()
@@ -348,6 +377,20 @@ function DomainDetails({
               <dd>{domain.dnsResult.actual.join(', ') || '—'}</dd>
             </>
           )}
+          <dt>{t('SSL mode')}</dt>
+          <dd className="row">
+            <span>{t(domain.sslMode === 'custom' ? 'Custom SSL' : 'Auto SSL')}</span>
+            {domain.sslMode === 'auto' && (
+              <span className="muted" style={{ fontSize: '0.78rem' }}>
+                ({t(domain.sslAutoRenew ? 'Auto-renew' : 'Auto-renew disabled')})
+              </span>
+            )}
+            {domain.sslIssuer && (
+              <span className="muted" style={{ fontSize: '0.78rem' }}>
+                · {domain.sslIssuer}
+              </span>
+            )}
+          </dd>
           <dt>{t('SSL check')}</dt>
           <dd className="row">
             <Status value={domain.sslStatus} label={checkStatus[domain.sslStatus]} />
@@ -368,7 +411,12 @@ function DomainDetails({
 
         <div className="actions">
           {domain.status === 'pending' && (
-            <button type="button" className="primary btn-sm" disabled={check.isPending} onClick={() => check.mutate('verify')}>
+            <button
+              type="button"
+              className="primary btn-sm"
+              disabled={check.isPending}
+              onClick={() => check.mutate('verify')}
+            >
               <ShieldCheckIcon size={14} />
               <span>{check.isPending && check.variables === 'verify' ? t('Loading') : t('Verify')}</span>
             </button>
@@ -381,10 +429,156 @@ function DomainDetails({
             <RefreshCwIcon size={13} />
             <span>{check.isPending && check.variables === 'checkSsl' ? t('Loading') : t('Check SSL')}</span>
           </button>
+          <button type="button" className="btn-sm" onClick={onOpenSsl}>
+            <LockIcon size={13} />
+            <span>{t('SSL settings')}</span>
+          </button>
           {footer}
         </div>
         <MutationResult mutation={check} />
       </div>
     </section>
+  )
+}
+
+function PlatformSslDrawer({ domain, onClose }: { domain: PlatformDomainRecord; onClose: () => void }) {
+  const { t } = useAdminLocale()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [mode, setMode] = useState<'auto' | 'custom'>(domain.sslMode)
+  const [autoRenew, setAutoRenew] = useState(domain.sslAutoRenew)
+  const [certPem, setCertPem] = useState('')
+  const [keyPem, setKeyPem] = useState('')
+
+  const saveSsl = useMutation({
+    mutationFn: (input: Input['domains']['configureSsl']) => client.platform.domains.configureSsl(input),
+    onSuccess: async () => {
+      toast.success(t('SSL settings saved'))
+      await queryClient.invalidateQueries({ queryKey: domainKey })
+      onClose()
+    },
+    onError: (err) => toast.error(errorMessage(err, t('Unknown error'))),
+  })
+
+  async function readFileInto(event: ChangeEvent<HTMLInputElement>, setter: (text: string) => void) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setter(await file.text())
+    event.target.value = ''
+  }
+
+  function onSubmit() {
+    if (mode === 'auto') {
+      saveSsl.mutate({ id: domain.id, mode: 'auto', autoRenew })
+    } else {
+      saveSsl.mutate({
+        id: domain.id,
+        mode: 'custom',
+        certificatePem: certPem,
+        privateKeyPem: keyPem,
+      })
+    }
+  }
+
+  return (
+    <Drawer title={`${t('SSL settings')} · ${domain.rootDomain}`} onClose={onClose}>
+      <div className="stack">
+        <div className="row" style={{ gap: '0.5rem' }}>
+          <button
+            type="button"
+            className={mode === 'auto' ? 'primary btn-sm' : 'btn-sm'}
+            onClick={() => setMode('auto')}
+          >
+            {t('Automatic free SSL')}
+          </button>
+          <button
+            type="button"
+            className={mode === 'custom' ? 'primary btn-sm' : 'btn-sm'}
+            onClick={() => setMode('custom')}
+          >
+            {t('Custom certificate')}
+          </button>
+        </div>
+
+        {mode === 'auto' ? (
+          <div className="stack">
+            <p className="muted" style={{ fontSize: '0.85rem' }}>
+              {t('Automatically request a free certificate and renew it 30 days before expiry.')}
+            </p>
+            <label className="row" style={{ cursor: 'pointer', gap: '0.5rem' }}>
+              <input type="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
+              <span>{t('Auto-renew before expiry')}</span>
+            </label>
+          </div>
+        ) : (
+          <div className="stack">
+            <p className="muted" style={{ fontSize: '0.85rem' }}>
+              {t('Wildcard certificate must cover both {root} and *.{root}.', { root: domain.rootDomain })}
+            </p>
+
+            <div className="stack-sm">
+              <div className="row-between">
+                <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>{t('Certificate chain (PEM)')}</label>
+                <label className="row" style={{ cursor: 'pointer', fontSize: '0.8rem', gap: 4 }}>
+                  <UploadIcon size={13} />
+                  <span>{t('Load from file')}</span>
+                  <input
+                    type="file"
+                    accept=".pem,.crt,.cer,text/plain"
+                    style={{ display: 'none' }}
+                    onChange={(e) => readFileInto(e, setCertPem)}
+                  />
+                </label>
+              </div>
+              <textarea
+                value={certPem}
+                onChange={(e) => setCertPem(e.target.value)}
+                rows={5}
+                placeholder="-----BEGIN CERTIFICATE-----"
+                className="mono"
+                style={{ width: '100%', fontSize: '0.78rem', padding: '0.5rem' }}
+              />
+            </div>
+
+            <div className="stack-sm">
+              <div className="row-between">
+                <label style={{ fontWeight: 500, fontSize: '0.85rem' }}>{t('Private key (PEM)')}</label>
+                <label className="row" style={{ cursor: 'pointer', fontSize: '0.8rem', gap: 4 }}>
+                  <UploadIcon size={13} />
+                  <span>{t('Load from file')}</span>
+                  <input
+                    type="file"
+                    accept=".pem,.key,text/plain"
+                    style={{ display: 'none' }}
+                    onChange={(e) => readFileInto(e, setKeyPem)}
+                  />
+                </label>
+              </div>
+              <textarea
+                value={keyPem}
+                onChange={(e) => setKeyPem(e.target.value)}
+                rows={5}
+                placeholder="-----BEGIN PRIVATE KEY-----"
+                className="mono"
+                style={{ width: '100%', fontSize: '0.78rem', padding: '0.5rem' }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={saveSsl.isPending || (mode === 'custom' && (!certPem.trim() || !keyPem.trim()))}
+            onClick={onSubmit}
+          >
+            {saveSsl.isPending ? t('Loading') : t('Save SSL settings')}
+          </button>
+        </div>
+
+        <MutationResult mutation={saveSsl} />
+      </div>
+    </Drawer>
   )
 }

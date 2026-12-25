@@ -32,8 +32,7 @@ export const platformImpersonation = () => ({
       },
       (ctx) =>
         authResult(async () => {
-          const actor = await getSessionFromCtx(ctx)
-          if (!actor) throw new APIError('UNAUTHORIZED')
+          const actor = await getSessionFromCtx(ctx).catch(() => null)
           const grant = await consumeImpersonation(actor, ctx.headers ?? new Headers(), ctx.body.token)
           ctx.setCookie(IMPERSONATION_COOKIE, grant.sessionToken, {
             path: '/',
@@ -49,9 +48,9 @@ export const platformImpersonation = () => ({
       authResult(async () => {
         const headers = ctx.headers ?? new Headers()
         requireImpersonationOrigin(headers, 'admin')
-        const actor = await getSessionFromCtx(ctx)
+        const actor = await getSessionFromCtx(ctx).catch(() => null)
         const token = impersonationToken(headers)
-        if (actor && token) await revokeCurrentImpersonation(actor, token)
+        if (token) await revokeCurrentImpersonation(actor, token)
         ctx.setCookie(IMPERSONATION_COOKIE, '', {
           path: '/',
           httpOnly: true,

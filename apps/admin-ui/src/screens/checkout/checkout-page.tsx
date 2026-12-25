@@ -1,7 +1,8 @@
 // Hosted checkout: any storefront (Next, Astro, …) creates a cart through the Storefront API and redirects
 // here. Buyer gives contact + shipping address, picks a shipping rate and a payment method; after placing
 // the order the same URL shows the confirmation (with payment instructions for manual methods).
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, type ReactNode } from 'react'
+import { trackCheckoutPixel } from '@shopnex/storefront-sdk/pixels'
 import { AddressLines, PickupPointLines } from '@/components/admin/address'
 import { Button } from '@/components/ui/button'
 import { orderName } from '@/lib/format'
@@ -17,6 +18,27 @@ import { SummaryToggle, TotalsBreakdown, TotalsProvider } from './totals'
 export type CheckoutView = Exclude<Awaited<ReturnType<typeof getCheckout>>, null>
 
 export function CheckoutPage({ data }: { data: CheckoutView }) {
+  useEffect(() => {
+    if (data.kind === 'unavailable' || !data.tracking) return
+    const { tracking, consent } = data.tracking
+    if (data.kind === 'checkout') {
+      void trackCheckoutPixel(tracking, consent, data.checkoutPixel).catch(() => {})
+      return
+    }
+    const { order } = data
+    void trackCheckoutPixel(tracking, consent, {
+      name: 'purchase',
+      financialStatus: order.financialStatus,
+      cancelled: Boolean(order.cancelledAt),
+      id: order.id,
+      currency: order.currency,
+      totalMinor: order.totalCents,
+      items: order.items.flatMap((line) => line.productId ? [
+        { id: line.productId, quantity: line.quantity, unitMinor: line.unitPriceCents },
+      ] : []),
+    }).catch(() => {})
+  }, [data])
+
   return (
     <SayProvider language={data.language} texts={data.texts}>
       <Page data={data} />
@@ -54,6 +76,7 @@ function Page({ data }: { data: CheckoutView }) {
       <TotalsProvider
         currency={cart.currency}
         lineTotals={cart.lines.map((l) => l.lineTotalCents)}
+        nonTaxableLines={cart.lines.map((l) => Boolean(l.isGiftCard))}
         discount={cart.discount}
         giftLinesCents={cart.lines.reduce((sum, l) => sum + (l.isGiftCard ? l.lineTotalCents : 0), 0)}
         tax={tax}

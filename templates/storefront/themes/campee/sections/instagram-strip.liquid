@@ -1,0 +1,32 @@
+{%- assign items = section.blocks -%}
+<section class="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+  <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+    <div class="lg:col-span-4">
+      {%- if section.settings.eyebrow != blank -%}<span class="eyebrow">{{ section.settings.eyebrow }}</span>{%- endif -%}
+      <h2 class="section-title m-0 mt-2">{{ section.settings.heading }}</h2>
+      {%- if section.settings.body != blank -%}<p class="m-0 mt-4 text-[14px] leading-[1.75] text-ink-2">{{ section.settings.body }}</p>{%- endif -%}
+      {%- if section.settings.button_label != blank -%}
+        <div class="mt-6">
+          <a href="{{ section.settings.button_link | default: '/products' }}" class="btn-o">{{ section.settings.button_label }}</a>
+        </div>
+      {%- endif -%}
+    </div>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8">
+      {%- if items.size > 0 -%}
+        {%- for block in items -%}
+          <a href="{{ block.settings.link | default: '/products' }}" {{ block.shopify_attributes }} class="group relative aspect-square overflow-hidden rounded-sm bg-photo">
+            {%- if block.settings.image != blank -%}
+              <img src="{{ block.settings.image }}" alt="{{ block.settings.caption }}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+            {%- else -%}
+              <div class="flex h-full w-full items-center justify-center text-ink-2/35">{% render 'icon', name: 'image', class: 'h-8 w-8' %}</div>
+            {%- endif -%}
+          </a>
+        {%- endfor -%}
+      {%- else -%}
+        <div class="aspect-square overflow-hidden rounded-sm bg-photo"><img src="{{ 'hero.jpg' | asset_url }}" alt="{{ section.settings.heading }}" loading="lazy" class="h-full w-full object-cover" /></div>
+        <div class="aspect-square overflow-hidden rounded-sm bg-photo"><img src="{{ 'video.jpg' | asset_url }}" alt="{{ section.settings.heading }}" loading="lazy" class="h-full w-full object-cover" /></div>
+        <div class="aspect-square overflow-hidden rounded-sm bg-photo"><img src="{{ 'hero.jpg' | asset_url }}" alt="{{ section.settings.heading }}" loading="lazy" class="h-full w-full object-cover object-left" /></div>
+      {%- endif -%}
+    </div>
+  </div>
+</section>

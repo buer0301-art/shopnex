@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { client, orpc } from '@/lib/orpc'
 import { cn } from '@/lib/utils'
+import { AiCodeEditorDialog } from '../ai-theme'
 import { PreviewFrame } from '../preview-frame'
 import { ThemeHeader, ThemeSaveStatus, ViewControls } from '../theme-header'
 import { LiquidEditor } from '@/components/admin/liquid-editor'
@@ -314,6 +315,18 @@ export function ThemeCode({ storefrontUrl, theme, pages: themePages, previewCata
             live={theme.live}
             unpublished={changed.size > 0}
           />
+          {original && edited && (
+            <AiCodeEditorDialog
+              themeId={id}
+              path={selected}
+              currentSource={content(selected)}
+              onApply={(nextSource) => {
+                setBuffers((b) => ({ ...b, [selected]: nextSource }))
+                setProblem((p) => (p?.path === selected ? null : p))
+                setGeneration((g) => g + 1)
+              }}
+            />
+          )}
           {storefrontUrl && (
             <ViewControls className="max-lg:hidden">
               <Button

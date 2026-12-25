@@ -21,6 +21,7 @@
     "@shopnex/core": "workspace:*",
     "@shopnex/customers": "workspace:*",
     "@shopnex/db": "workspace:*",
+    "@shopnex/gift-cards": "workspace:*",
     "@shopnex/kit": "workspace:*",
     "@shopnex/log": "workspace:*",
     "@shopnex/orders": "workspace:*",

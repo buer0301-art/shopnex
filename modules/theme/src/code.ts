@@ -16,8 +16,58 @@ class SectionsTag extends Tag {
   }
 }
 
+class SectionTag extends Tag {
+  constructor(token: TagToken, remainTokens: TopLevelToken[], liquid: Liquid) {
+    super(token, remainTokens, liquid)
+    const name = this.tokenizer.readValue()
+    if (!name || !('content' in name) || typeof name.content !== 'string')
+      throw new Error(`{% section %} needs a section name, like {% section 'announcement-bar' %}`)
+  }
+  *render() {
+    // Nothing to render: only the syntax is checked here
+  }
+}
+
+class SchemaTag extends Tag {
+  constructor(token: TagToken, remainTokens: TopLevelToken[], liquid: Liquid) {
+    super(token, remainTokens, liquid)
+    const chunks: string[] = []
+    let closed = false
+    while (remainTokens.length > 0) {
+      const next = remainTokens.shift()
+      if (!next) break
+      if ('name' in next && next.name === 'endschema') {
+        closed = true
+        break
+      }
+      chunks.push(next.getText())
+    }
+    if (!closed) {
+      throw new Error(`tag ${token.getText()} not closed`)
+    }
+    const raw = chunks.join('').trim()
+    if (raw) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(raw)
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new Error(`{% schema %} must contain valid JSON: ${reason}`, { cause: error })
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('{% schema %} must contain a JSON object')
+      }
+    }
+  }
+  *render() {
+    // Nothing to render: only the syntax is checked here
+  }
+}
+
 const liquid = new Liquid({ strictFilters: false, parseLimit: 1e6 })
 liquid.registerTag('sections', SectionsTag)
+liquid.registerTag('section', SectionTag)
+liquid.registerTag('schema', SchemaTag)
 
 export interface LiquidProblem {
   message: string

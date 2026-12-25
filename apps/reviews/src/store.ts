@@ -1,7 +1,7 @@
 // The app's data access: review requests and reviews, on the app's Postgres schema (see schema.ts). Every method is
 // scoped to a shop of an instance where it matters, so one shop never sees or changes another's rows.
 import { randomBytes, randomUUID } from 'node:crypto'
-import { and, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lte, not, or, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { reviewRequests, reviews } from './schema'
 
@@ -114,13 +114,45 @@ export function openStore(db: NodePgDatabase) {
       return created
     },
 
-    /** Requests whose time has come and that were not sent yet */
-    async due(now: number): Promise<ReviewRequest[]> {
+    /** Requests whose time has come and that were not sent yet, round-robin across shops and skipping held shops */
+    async due(now: number, excludedShops: readonly ShopKey[] = []): Promise<ReviewRequest[]> {
+      const excludeFilter =
+        excludedShops.length > 0
+          ? not(
+              or(
+                ...excludedShops.map((s) =>
+                  and(eq(reviewRequests.instance, s.instance), eq(reviewRequests.shopId, s.shopId)),
+                ),
+              )!,
+            )
+          : undefined
+      const ranked = db
+        .select({
+          token: reviewRequests.token,
+          instance: reviewRequests.instance,
+          shopId: reviewRequests.shopId,
+          productId: reviewRequests.productId,
+          productTitle: reviewRequests.productTitle,
+          email: reviewRequests.email,
+          sendAfter: reviewRequests.sendAfter,
+          rank: sql<number>`row_number() over (partition by ${reviewRequests.instance}, ${reviewRequests.shopId} order by ${reviewRequests.sendAfter} asc)`.as(
+            'rank',
+          ),
+        })
+        .from(reviewRequests)
+        .where(
+          and(
+            isNull(reviewRequests.sentAt),
+            isNull(reviewRequests.usedAt),
+            lte(reviewRequests.sendAfter, now),
+            excludeFilter,
+          ),
+        )
+        .as('ranked')
       const rows = await db
         .select()
-        .from(reviewRequests)
-        .where(and(isNull(reviewRequests.sentAt), isNull(reviewRequests.usedAt), lte(reviewRequests.sendAfter, now)))
-        .orderBy(asc(reviewRequests.sendAfter))
+        .from(ranked)
+        .orderBy(asc(ranked.rank), asc(ranked.sendAfter))
         .limit(100)
       return rows.map((r) => ({
         token: r.token,
@@ -131,6 +163,93 @@ export function openStore(db: NodePgDatabase) {
         email: r.email,
         sendAfter: r.sendAfter,
       }))
+    },
+
+    /** Atomically claims due requests with SKIP LOCKED and a temporary flight lease so replicas don't double-send */
+    async claimDue(
+      now: number,
+      excludedShops: readonly ShopKey[] = [],
+      leaseMs = 120_000,
+    ): Promise<ReviewRequest[]> {
+      return db.transaction(async (tx) => {
+        const excludeFilter =
+          excludedShops.length > 0
+            ? not(
+                or(
+                  ...excludedShops.map((s) =>
+                    and(eq(reviewRequests.instance, s.instance), eq(reviewRequests.shopId, s.shopId)),
+                  ),
+                )!,
+              )
+            : undefined
+        const ranked = tx
+          .select({
+            token: reviewRequests.token,
+            sendAfter: reviewRequests.sendAfter,
+            rank: sql<number>`row_number() over (partition by ${reviewRequests.instance}, ${reviewRequests.shopId} order by ${reviewRequests.sendAfter} asc)`.as(
+              'rank',
+            ),
+          })
+          .from(reviewRequests)
+          .where(
+            and(
+              isNull(reviewRequests.sentAt),
+              isNull(reviewRequests.usedAt),
+              lte(reviewRequests.sendAfter, now),
+              excludeFilter,
+            ),
+          )
+          .as('ranked')
+        const candidates = await tx
+          .select({ token: ranked.token })
+          .from(ranked)
+          .orderBy(asc(ranked.rank), asc(ranked.sendAfter))
+          .limit(100)
+        if (candidates.length === 0) return []
+        const locked = await tx
+          .select()
+          .from(reviewRequests)
+          .where(
+            and(
+              inArray(
+                reviewRequests.token,
+                candidates.map((c) => c.token),
+              ),
+              isNull(reviewRequests.sentAt),
+              isNull(reviewRequests.usedAt),
+              lte(reviewRequests.sendAfter, now),
+            ),
+          )
+          .orderBy(asc(reviewRequests.sendAfter))
+          .for('update', { skipLocked: true })
+        if (locked.length === 0) return []
+        await tx
+          .update(reviewRequests)
+          .set({ sendAfter: now + leaseMs })
+          .where(
+            inArray(
+              reviewRequests.token,
+              locked.map((r) => r.token),
+            ),
+          )
+        // Return the original sendAfter so failed/held items can restore their exact due timestamp
+        return locked.map((r) => ({
+          token: r.token,
+          instance: r.instance,
+          shopId: r.shopId,
+          productId: r.productId,
+          productTitle: r.productTitle,
+          email: r.email,
+          sendAfter: r.sendAfter,
+        }))
+      })
+    },
+
+    async releaseClaim(token: string, sendAfter: number) {
+      await db
+        .update(reviewRequests)
+        .set({ sendAfter })
+        .where(and(eq(reviewRequests.token, token), isNull(reviewRequests.sentAt), isNull(reviewRequests.usedAt)))
     },
 
     async markSent(token: string, now: number) {

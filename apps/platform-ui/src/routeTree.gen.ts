@@ -15,6 +15,7 @@ import { Route as ConsoleIndexRouteImport } from './routes/_console/index'
 import { Route as ConsoleDomainsRouteImport } from './routes/_console/domains'
 import { Route as ConsoleSettingsRouteImport } from './routes/_console/settings'
 import { Route as ConsoleShopsRouteImport } from './routes/_console/shops'
+import { Route as ConsoleTemplatesRouteImport } from './routes/_console/templates'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ConsoleTenantsIndexRouteImport } from './routes/_console/tenants.index'
 import { Route as ConsoleTenantsTenantIdRouteImport } from './routes/_console/tenants.$tenantId'
@@ -49,6 +50,11 @@ const ConsoleSettingsRoute = ConsoleSettingsRouteImport.update({
 const ConsoleShopsRoute = ConsoleShopsRouteImport.update({
   id: '/shops',
   path: '/shops',
+  getParentRoute: () => ConsoleRoute,
+} as any)
+const ConsoleTemplatesRoute = ConsoleTemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
   getParentRoute: () => ConsoleRoute,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/domains': typeof ConsoleDomainsRoute
   '/settings': typeof ConsoleSettingsRoute
   '/shops': typeof ConsoleShopsRoute
+  '/templates': typeof ConsoleTemplatesRoute
   '/api/$': typeof ApiSplatRoute
   '/tenants/$tenantId': typeof ConsoleTenantsTenantIdRoute
   '/tenants/new': typeof ConsoleTenantsNewRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/domains': typeof ConsoleDomainsRoute
   '/settings': typeof ConsoleSettingsRoute
   '/shops': typeof ConsoleShopsRoute
+  '/templates': typeof ConsoleTemplatesRoute
   '/api/$': typeof ApiSplatRoute
   '/': typeof ConsoleIndexRoute
   '/tenants/$tenantId': typeof ConsoleTenantsTenantIdRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/_console/domains': typeof ConsoleDomainsRoute
   '/_console/settings': typeof ConsoleSettingsRoute
   '/_console/shops': typeof ConsoleShopsRoute
+  '/_console/templates': typeof ConsoleTemplatesRoute
   '/api/$': typeof ApiSplatRoute
   '/_console/': typeof ConsoleIndexRoute
   '/_console/tenants/$tenantId': typeof ConsoleTenantsTenantIdRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/domains'
     | '/settings'
     | '/shops'
+    | '/templates'
     | '/api/$'
     | '/tenants/$tenantId'
     | '/tenants/new'
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/domains'
     | '/settings'
     | '/shops'
+    | '/templates'
     | '/api/$'
     | '/'
     | '/tenants/$tenantId'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/_console/domains'
     | '/_console/settings'
     | '/_console/shops'
+    | '/_console/templates'
     | '/api/$'
     | '/_console/'
     | '/_console/tenants/$tenantId'
@@ -216,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConsoleShopsRouteImport
       parentRoute: typeof ConsoleRoute
     }
+    '/_console/templates': {
+      id: '/_console/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof ConsoleTemplatesRouteImport
+      parentRoute: typeof ConsoleRoute
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -265,6 +284,7 @@ interface ConsoleRouteChildren {
   ConsoleDomainsRoute: typeof ConsoleDomainsRoute
   ConsoleSettingsRoute: typeof ConsoleSettingsRoute
   ConsoleShopsRoute: typeof ConsoleShopsRoute
+  ConsoleTemplatesRoute: typeof ConsoleTemplatesRoute
   ConsoleIndexRoute: typeof ConsoleIndexRoute
   ConsoleTenantsTenantIdRoute: typeof ConsoleTenantsTenantIdRoute
   ConsoleTenantsNewRoute: typeof ConsoleTenantsNewRoute
@@ -277,6 +297,7 @@ const ConsoleRouteChildren: ConsoleRouteChildren = {
   ConsoleDomainsRoute: ConsoleDomainsRoute,
   ConsoleSettingsRoute: ConsoleSettingsRoute,
   ConsoleShopsRoute: ConsoleShopsRoute,
+  ConsoleTemplatesRoute: ConsoleTemplatesRoute,
   ConsoleIndexRoute: ConsoleIndexRoute,
   ConsoleTenantsTenantIdRoute: ConsoleTenantsTenantIdRoute,
   ConsoleTenantsNewRoute: ConsoleTenantsNewRoute,

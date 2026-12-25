@@ -16,8 +16,9 @@ requireEmbeddedDatabase()
 // What the API itself loads: its router mounts every module
 await import('../src/router')
 const { appUninstalled } = await import('@shopnex/apps')
-const { orderCreditRefunded, orderEvent, orderFullyRefunded, orderService } = await import('@shopnex/orders')
-const { checkoutCredit } = await import('@shopnex/cart')
+const { orderCreditRefunded, orderEvent, orderFullyRefunded, orderRefundSettled, orderService } = await import('@shopnex/orders')
+const { giftCardsIssued } = await import('@shopnex/gift-cards')
+const { checkoutCompleted, checkoutCredit } = await import('@shopnex/cart')
 const { eq } = await import('drizzle-orm')
 
 const SHOP = 'default'
@@ -52,13 +53,16 @@ describe('who listens', () => {
   })
 
   test('orderEvent: email queues the order’s emails, gift cards issues the cards a paid order bought', () => {
-    assert.deepEqual([...orderEvent.listeners].sort(), ['email.notifications', 'gift-cards.issue'])
+    assert.deepEqual([...orderEvent.listeners].sort(), ['analytics.purchase', 'email.notifications', 'gift-cards.issue'])
   })
 
   test('checkoutCredit and orderCreditRefunded: gift cards spends a code at checkout and gets refunds back onto the card', () => {
+    assert.deepEqual([...checkoutCompleted.listeners], ['analytics.checkout'])
     assert.deepEqual([...checkoutCredit.listeners], ['gift-cards.pay'])
     assert.deepEqual([...orderCreditRefunded.listeners], ['gift-cards.refund'])
+    assert.deepEqual([...orderRefundSettled.listeners], ['gift-cards.clawback'])
     assert.deepEqual([...orderFullyRefunded.listeners], ['gift-cards.revoke'])
+    assert.deepEqual([...giftCardsIssued.listeners], ['email.gift-cards'])
   })
 })
 

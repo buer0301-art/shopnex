@@ -68,11 +68,34 @@ async function fetchStorefront(storefrontUrl: string | null): Promise<Storefront
   return { storefront: { url: storefrontUrl, themes: documents }, storefrontError: null }
 }
 
-// Makes sure the storefront's first theme exists in the shop (serverClient is passed in so that this module's
-// import of it stays inside the handlers, which the client build removes)
+// Makes sure the shop has an initial live theme when its library is completely empty, preferring the platform's
+// active default template when included by the storefront.
 async function ensureFirstTheme(client: typeof serverClient, result: StorefrontResult) {
-  const first = result.storefront?.themes[0]
-  if (first) await client.admin.themes.ensure({ themeId: first.id, name: first.name, document: first.defaults })
+  const storefrontThemes = result.storefront?.themes
+  if (!storefrontThemes?.length) return
+  const existing = await client.admin.themes.list()
+  if (existing.length > 0) return
+  const activeTemplates = await client.admin.themes.templates().catch(() => [])
+  const defaultTemplate = activeTemplates.find((tpl) => tpl.isDefault) ?? activeTemplates[0]
+  if (defaultTemplate && storefrontThemes.some((th) => th.id === defaultTemplate.baseThemeId)) {
+    const base = storefrontThemes.find((th) => th.id === defaultTemplate.baseThemeId)
+    await client.admin.themes.addFromTemplate({
+      id: defaultTemplate.id,
+      name: defaultTemplate.name,
+      document: base?.defaults,
+    })
+    return
+  }
+  const firstEnabled = storefrontThemes.find(
+    (th) => activeTemplates.length === 0 || activeTemplates.some((tpl) => tpl.baseThemeId === th.id),
+  )
+  if (firstEnabled) {
+    await client.admin.themes.ensure({
+      themeId: firstEnabled.id,
+      name: firstEnabled.name,
+      document: firstEnabled.defaults,
+    })
+  }
 }
 
 export const loadStorefront = adminFn.handler(async ({ context }) => {

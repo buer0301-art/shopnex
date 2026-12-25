@@ -39,6 +39,9 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 /** Sends the CJ lines of a paid order to CJ. Orders without CJ products are left alone. */
 export async function forwardOrder(shop: ShopContext, tables: Tables, order: PaidOrder) {
+  const status = (order as { financialStatus?: string }).financialStatus
+  const cancelledAt = (order as { cancelledAt?: unknown }).cancelledAt
+  if (cancelledAt || (status && status !== 'paid')) return
   const lines: { vid: string; quantity: number }[] = []
   for (const item of order.items) {
     const mapped = item.sku ? await tables.findVariant(shop, item.sku) : undefined

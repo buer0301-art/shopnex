@@ -1,0 +1,414 @@
+{
+  "id": "nagai",
+  "name": "Nagai",
+  "version": "1.0.0",
+  "settings": [
+    {
+      "id": "logo",
+      "label": "Logo",
+      "info": "Image URL. Without one, the shop name is shown.",
+      "group": "Brand",
+      "type": "image"
+    },
+    {
+      "id": "logo_width",
+      "label": "Logo width",
+      "group": "Brand",
+      "type": "range",
+      "min": 60,
+      "max": 300,
+      "step": 10,
+      "unit": "px",
+      "default": 150
+    },
+    {
+      "id": "favicon",
+      "label": "Favicon",
+      "group": "Brand",
+      "type": "image",
+      "info": "The small icon in the browser tab. A square image, at least 32×32 pixels. Without one, the theme's own is used"
+    },
+    {
+      "id": "accent_color",
+      "label": "Accent color",
+      "info": "Champagne gold buttons, dividers and highlights",
+      "group": "Colors",
+      "type": "color",
+      "default": "#eabd83"
+    },
+    {
+      "id": "background_color",
+      "label": "Background color",
+      "group": "Colors",
+      "type": "color",
+      "default": "#ffffff"
+    },
+    {
+      "id": "text_color",
+      "label": "Text color",
+      "group": "Colors",
+      "type": "color",
+      "default": "#1a1a1a"
+    },
+    {
+      "id": "surface_color",
+      "label": "Panel color",
+      "info": "Warm champagne tint for editorial panels, testimonials and footer",
+      "group": "Colors",
+      "type": "color",
+      "default": "#fbf6ee"
+    },
+    {
+      "id": "sale_color",
+      "label": "Sale color",
+      "info": "Discount badges and savings",
+      "group": "Colors",
+      "type": "color",
+      "default": "#b94a3e"
+    },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Cormorant Garamond", "label": "Cormorant Garamond" },
+        { "value": "Playfair Display", "label": "Playfair Display" },
+        { "value": "Libre Baskerville", "label": "Libre Baskerville" },
+        { "value": "Cinzel", "label": "Cinzel" }
+      ],
+      "default": "Cormorant Garamond"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Poppins", "label": "Poppins" },
+        { "value": "Jost", "label": "Jost" },
+        { "value": "DM Sans", "label": "DM Sans" },
+        { "value": "Inter", "label": "Inter" }
+      ],
+      "default": "Poppins"
+    },
+    {
+      "id": "show_language_selector",
+      "label": "Show language selector",
+      "group": "Header",
+      "type": "checkbox",
+      "default": false
+    },
+    {
+      "id": "newsletter_heading",
+      "label": "Newsletter heading",
+      "group": "Footer",
+      "type": "text",
+      "default": "Private previews & seasonal releases"
+    },
+    {
+      "id": "newsletter_action",
+      "label": "Newsletter form URL",
+      "info": "Your email tool's form action URL. Empty hides the signup box.",
+      "group": "Footer",
+      "type": "url"
+    },
+    {
+      "id": "newsletter_field",
+      "label": "Newsletter email field name",
+      "group": "Footer",
+      "type": "text",
+      "default": "email"
+    },
+    {
+      "id": "footer_text",
+      "label": "Footer text",
+      "group": "Footer",
+      "type": "textarea",
+      "default": "Contemporary fine jewelry shaped in small studio batches for effortless everyday radiance."
+    },
+    {
+      "id": "copyright",
+      "label": "Copyright line",
+      "group": "Footer",
+      "type": "text"
+    },
+    {
+      "id": "shipping_text",
+      "label": "Shipping & returns",
+      "group": "Footer",
+      "type": "textarea"
+    },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "closable", "label": "Allow closing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Text", "type": "text", "default": "New seasonal fine jewelry collection" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Luxury hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Fine Jewelry Atelier" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Timeless radiance in every facet" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Hand-finished silhouettes designed for everyday grace and luminous moments." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/nagai/hero.jpg" },
+        { "id": "alignment", "label": "Text alignment", "type": "select", "options": [{ "value": "center", "label": "Center" }, { "value": "left", "label": "Left" }], "default": "center" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Explore collection" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url" }
+      ]
+    },
+    "editorial-quotes": {
+      "name": "Atelier highlights",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "The House Philosophy" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Crafted with enduring care" }
+      ],
+      "blocks": {
+        "highlight": {
+          "name": "Highlight",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Sculpted Metalwork" },
+            { "id": "text", "label": "Description", "type": "textarea", "default": "Refined proportions finished by hand for a quiet, luminous sheen." }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Curated Selection" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Fine Crafted Gold Jewelry" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "count", "label": "Products to show", "type": "range", "min": 2, "max": 12, "step": 2, "default": 4 },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "View all pieces" }
+      ]
+    },
+    "lookbook-banners": {
+      "name": "Dual lookbook banners",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Collections" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Signatures by Style" }
+      ],
+      "blocks": {
+        "banner": {
+          "name": "Banner",
+          "settings": [
+            { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Edition" },
+            { "id": "title", "label": "Title", "type": "text", "default": "Rings & Bands" },
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "collection", "label": "Collection", "type": "collection" },
+            { "id": "link", "label": "Custom link", "type": "url" },
+            { "id": "button_label", "label": "Button label", "type": "text", "default": "Discover" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    },
+    "story-banner": {
+      "name": "Atelier story banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Behind the Craft" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "From sketch to heirloom" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Each piece moves from wax carving to hand polishing in small studio batches." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/nagai/story.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Read our story" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "testimonials": {
+      "name": "Client reviews",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Testimonials" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Client impressions" }
+      ],
+      "blocks": {
+        "review": {
+          "name": "Review",
+          "settings": [
+            { "id": "quote", "label": "Quote", "type": "textarea" },
+            { "id": "author", "label": "Author", "type": "text" },
+            { "id": "role", "label": "Detail", "type": "text" }
+          ]
+        }
+      },
+      "max_blocks": 9
+    },
+    "brand-logos": {
+      "name": "Press & partner marks",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "As Featured In" }
+      ],
+      "blocks": {
+        "logo": {
+          "name": "Mark",
+          "settings": [
+            { "id": "name", "label": "Name", "type": "text", "default": "ATELIER" },
+            { "id": "image", "label": "Logo image", "type": "image" }
+          ]
+        }
+      },
+      "max_blocks": 12
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Our Craft" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [
+        { "id": "html", "label": "HTML", "type": "code", "language": "html" }
+      ]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": {
+          "name": "Menu column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "menu", "label": "Menu", "type": "link_list" }
+          ]
+        },
+        "text": {
+          "name": "Text column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "text", "label": "Text", "type": "textarea" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        {
+          "id": "announcement-bar",
+          "type": "announcement-bar",
+          "settings": { "speed": 5, "closable": true },
+          "blocks": []
+        },
+        {
+          "id": "footer",
+          "type": "footer",
+          "settings": {},
+          "blocks": []
+        }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "editorial-quotes",
+          "type": "editorial-quotes",
+          "settings": {},
+          "blocks": [
+            { "id": "q1", "type": "highlight", "settings": { "title": "Sculpted Silhouettes", "text": "Clean architectural forms shaped for effortless daily wear." } },
+            { "id": "q2", "type": "highlight", "settings": { "title": "Responsible Sourcing", "text": "Thoughtfully selected metals and gemstones traced to studio workshops." } },
+            { "id": "q3", "type": "highlight", "settings": { "title": "Signature Presentation", "text": "Delivered in keepsake velvet pouches ready for gifting." } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "count": 4 } },
+        {
+          "id": "lookbook-banners",
+          "type": "lookbook-banners",
+          "settings": {},
+          "blocks": [
+            { "id": "b1", "type": "banner", "settings": { "eyebrow": "Signature", "title": "Rings & Solitaires", "image": "/shopnex/assets/nagai/lookbook-1.jpg", "button_label": "Explore" } },
+            { "id": "b2", "type": "banner", "settings": { "eyebrow": "Heirloom", "title": "Necklaces & Pendants", "image": "/shopnex/assets/nagai/lookbook-2.jpg", "button_label": "Explore" } }
+          ]
+        },
+        { "id": "story-banner", "type": "story-banner", "settings": {} },
+        { "id": "testimonials", "type": "testimonials", "settings": {}, "blocks": [] },
+        {
+          "id": "brand-logos",
+          "type": "brand-logos",
+          "settings": {},
+          "blocks": [
+            { "id": "m1", "type": "logo", "settings": { "name": "ATELIER" } },
+            { "id": "m2", "type": "logo", "settings": { "name": "LUMIERE" } },
+            { "id": "m3", "type": "logo", "settings": { "name": "VERMEIL" } },
+            { "id": "m4", "type": "logo", "settings": { "name": "SOLIS" } },
+            { "id": "m5", "type": "logo", "settings": { "name": "MAISON" } },
+            { "id": "m6", "type": "logo", "settings": { "name": "AURELIA" } }
+          ]
+        }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "obsidian": {
+      "name": "Obsidian Gold",
+      "description": "Deep obsidian canvas with ivory typography and champagne gold accents",
+      "settings": {
+        "background_color": "#121110",
+        "text_color": "#f5f0e6",
+        "surface_color": "#1c1a17",
+        "accent_color": "#eabd83",
+        "heading_font": "Cinzel",
+        "body_font": "Jost"
+      }
+    },
+    "rose_atelier": {
+      "name": "Rose Atelier",
+      "description": "Soft blush porcelain paired with warm rose gold accents",
+      "settings": {
+        "background_color": "#fffaf8",
+        "text_color": "#261d1a",
+        "surface_color": "#f9eee9",
+        "accent_color": "#c88a7d",
+        "heading_font": "Playfair Display",
+        "body_font": "Poppins"
+      }
+    }
+  }
+}

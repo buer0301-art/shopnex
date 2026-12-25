@@ -14,6 +14,17 @@ describe('checkLiquid', () => {
     assert.match(checkLiquid('{% sections %}')!.message, /needs a page id/)
   })
 
+  test('the storefront’s {% section %} and {% schema %} tags are known and validated', () => {
+    assert.equal(checkLiquid("{% section 'footer' %}"), null)
+    assert.equal(checkLiquid("{% section 'announcement-bar' %}"), null)
+    assert.match(checkLiquid('{% section %}')!.message, /needs a section name/)
+    assert.equal(checkLiquid('<div>ok</div>\n{% schema %}\n{ "name": "Hero", "settings": [] }\n{% endschema %}'), null)
+    assert.equal(checkLiquid('{% schema %}{% endschema %}'), null)
+    assert.match(checkLiquid('{% schema %}\n{ bad json }\n{% endschema %}')!.message, /valid JSON/)
+    assert.match(checkLiquid('{% schema %}\n["not-an-object"]\n{% endschema %}')!.message, /JSON object/)
+    assert.match(checkLiquid('{% schema %}\n{ "name": "Hero" }')!.message, /not closed/)
+  })
+
   test('only the syntax is checked: an unknown filter is fine, an unknown tag is not', () => {
     assert.equal(checkLiquid('{{ product.title | not_a_real_filter }}'), null)
     assert.match(checkLiquid('{% nonsense %}')!.message, /nonsense/)

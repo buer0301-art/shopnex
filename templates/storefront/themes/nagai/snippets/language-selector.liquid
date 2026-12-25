@@ -1,0 +1,23 @@
+{%- if settings.show_language_selector and localization.available_languages.size > 0 -%}
+  <details class="group relative text-[12px] tracking-[0.1em] uppercase">
+    <summary class="flex cursor-pointer list-none items-center gap-1 text-soft transition hover:text-ink">
+      {{ localization.language.name }}
+      <svg class="h-3 w-3 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+    </summary>
+    <form method="post" action="/localization" class="absolute right-0 top-full z-40 mt-3 max-h-72 min-w-[170px] overflow-y-auto border border-line bg-page p-2 shadow-[0_18px_40px_-24px_rgb(0_0_0/0.3)]">
+      <input type="hidden" name="return_to" value="{{ request.path }}">
+      {%- for language in localization.available_languages %}
+        <button
+          type="submit"
+          name="language_code"
+          value="{{ language.iso_code }}"
+          lang="{{ language.iso_code }}"
+          class="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-[13px] normal-case tracking-normal transition hover:bg-surface {% if language.iso_code == localization.language.iso_code %}font-medium text-ink{% else %}text-soft{% endif %}"
+        >
+          {{ language.name }}
+          {%- if language.iso_code == localization.language.iso_code %}<span aria-hidden="true">✓</span>{% endif -%}
+        </button>
+      {%- endfor %}
+    </form>
+  </details>
+{%- endif -%}

@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, type Conn, withAdvisoryLock } from '@shopnex/db'
+import {
+  removeCustomCertificateByPlatformDomain,
+  sslValidityStatus,
+  syncCertificatesToGateway,
+  upsertCustomCertificate,
+  validateAndParseCertificate,
+} from './certificates'
 import { ROOT_DOMAIN } from './config'
-import { adminAuditLogs, platformDomains } from './tenancy.schema'
-import { TenantError } from './tenancy.errors'
-import { requirePlatformAdmin } from './tenant-management'
+import { checkWildcardDns, lookupPlatformTxt, normalizeRootDomain, probeHostSsl } from './domain-checks'
 import { challengeHost } from './domains'
+import { getEffectiveEdgeSettings } from './platform-settings'
+import { invalidateStorefrontResolutionCache } from './resolution-cache'
 import { isUnderRoot, resolvePrimaryRootDomain, type RootDomain } from './subdomains'
-import { checkWildcardDns, checkWildcardSsl, lookupPlatformTxt, normalizeRootDomain } from './domain-checks'
+import { adminAuditLogs, domainCertificates, platformDomains } from './tenancy.schema'
+import { DomainError, TenantError } from './tenancy.errors'
+import { requirePlatformAdmin } from './tenant-management'
 
 const DOMAIN_LOCK = 1937007985
 
@@ -25,9 +34,13 @@ export async function configuredDomains(conn: Conn = db) {
   return conn.select().from(platformDomains).orderBy(desc(platformDomains.createdAt), desc(platformDomains.id))
 }
 
-export async function primaryRootDomain(conn: Conn = db): Promise<RootDomain | null> {
+export async function primaryPlatformDomainRecord(conn: Conn = db) {
   const rows = await configuredDomains(conn)
-  const primary = rows.find((row) => row.isPrimary && row.status === 'verified')
+  return rows.find((row) => row.isPrimary && row.status === 'verified') ?? null
+}
+
+export async function primaryRootDomain(conn: Conn = db): Promise<RootDomain | null> {
+  const primary = await primaryPlatformDomainRecord(conn)
   return primary ? resolvePrimaryRootDomain(primary.rootDomain) : null
 }
 
@@ -38,11 +51,13 @@ export async function isPlatformHost(host: string, conn: Conn = db) {
 }
 
 export async function getDomains() {
-  const rows = await configuredDomains()
+  const [rows, edge] = await Promise.all([configuredDomains(), getEffectiveEdgeSettings()])
   return {
     primary: rows.find((row) => row.isPrimary) ?? null,
     candidate: rows.find((row) => row.status === 'pending' || (row.status === 'verified' && !row.isPrimary)) ?? null,
-    publicIngress: process.env.PLATFORM_PUBLIC_INGRESS?.trim() || null,
+    publicIngress: edge.publicIngress,
+    directIngress: edge.directIngress,
+    cloudflareEnabled: Boolean(edge.cloudflareZoneId && edge.cloudflareApiToken),
   }
 }
 
@@ -105,6 +120,7 @@ export async function configureDomain(
           rootDomain,
           previousRootDomain: primary?.rootDomain ?? null,
         })
+        invalidateStorefrontResolutionCache()
         return updated!
       }
       if (existing && existing.status !== 'disabled') return existing
@@ -127,6 +143,7 @@ export async function configureDomain(
             dnsResult: null,
             dnsCheckedAt: null,
             sslStatus: 'unchecked',
+            sslIssuer: null,
             sslCheckedAt: null,
             sslExpiresAt: null,
             sslError: null,
@@ -191,8 +208,13 @@ export async function checkDns(actorUserId: string, id: string) {
         dnsCheckedAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(and(eq(platformDomains.id, id), eq(platformDomains.verificationToken, domain.verificationToken),
-        eq(platformDomains.status, domain.status)))
+      .where(
+        and(
+          eq(platformDomains.id, id),
+          eq(platformDomains.verificationToken, domain.verificationToken),
+          eq(platformDomains.status, domain.status),
+        ),
+      )
       .returning()
     if (!updated) return getDomain(id, tx)
     await audit(tx, actorUserId, id, 'domain.checkDns', { ...result })
@@ -200,33 +222,177 @@ export async function checkDns(actorUserId: string, id: string) {
   })
 }
 
+export type ConfigurePlatformSslInput =
+  | { id: string; mode: 'auto'; autoRenew?: boolean }
+  | { id: string; mode: 'custom'; certificatePem: string; privateKeyPem: string }
+
+export async function configureSsl(actorUserId: string, input: ConfigurePlatformSslInput) {
+  await requirePlatformAdmin(actorUserId)
+  const domain = await getDomain(input.id)
+  if (domain.status === 'disabled') {
+    throw new TenantError('CONFLICT', 'Configure this domain before managing SSL')
+  }
+
+  if (input.mode === 'auto') {
+    const autoRenew = input.autoRenew ?? true
+    const updated = await db.transaction(async (tx) => {
+      await requirePlatformAdmin(actorUserId, tx)
+      await removeCustomCertificateByPlatformDomain(domain.id, tx)
+      const [row] = await tx
+        .update(platformDomains)
+        .set({
+          sslMode: 'auto',
+          sslAutoRenew: autoRenew,
+          sslStatus: domain.sslMode === 'custom' ? 'unchecked' : domain.sslStatus,
+          sslIssuer: domain.sslMode === 'custom' ? null : domain.sslIssuer,
+          sslExpiresAt: domain.sslMode === 'custom' ? null : domain.sslExpiresAt,
+          sslError: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(platformDomains.id, domain.id))
+        .returning()
+      await audit(tx, actorUserId, domain.id, 'domain.configureSsl', { mode: 'auto', autoRenew })
+      return row!
+    })
+    await syncCertificatesToGateway()
+    return updated
+  }
+
+  if (domain.status !== 'verified') {
+    throw new TenantError('CONFLICT', 'Verify the root domain before importing a custom certificate')
+  }
+
+  let parsed
+  try {
+    parsed = validateAndParseCertificate({
+      certificatePem: input.certificatePem,
+      privateKeyPem: input.privateKeyPem,
+      requiredHosts: [domain.rootDomain, `*.${domain.rootDomain}`],
+    })
+  } catch (error) {
+    if (error instanceof DomainError) {
+      throw new TenantError('INVALID_INPUT', error.message)
+    }
+    throw error
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    await requirePlatformAdmin(actorUserId, tx)
+    await upsertCustomCertificate(
+      { kind: 'platform', platformDomainId: domain.id, hostname: `*.${domain.rootDomain}` },
+      parsed,
+      tx,
+    )
+    const now = new Date()
+    const [row] = await tx
+      .update(platformDomains)
+      .set({
+        sslMode: 'custom',
+        sslAutoRenew: false,
+        sslStatus: parsed.status,
+        sslIssuer: parsed.issuer,
+        sslExpiresAt: parsed.expiresAt,
+        sslCheckedAt: now,
+        sslError: null,
+        updatedAt: now,
+      })
+      .where(eq(platformDomains.id, domain.id))
+      .returning()
+    await audit(tx, actorUserId, domain.id, 'domain.configureSsl', {
+      mode: 'custom',
+      issuer: parsed.issuer,
+      expiresAt: parsed.expiresAt.toISOString(),
+    })
+    return row!
+  })
+
+  await syncCertificatesToGateway()
+  return updated
+}
+
 export async function checkSsl(actorUserId: string, id: string) {
   await requirePlatformAdmin(actorUserId)
   const domain = await getDomain(id)
+
+  if (domain.sslMode === 'custom') {
+    const [cert] = await db
+      .select()
+      .from(domainCertificates)
+      .where(eq(domainCertificates.platformDomainId, domain.id))
+    const now = new Date()
+    const status = cert ? sslValidityStatus(cert.expiresAt) : 'failed'
+    const error = !cert
+      ? 'Custom certificate not found'
+      : status === 'failed'
+        ? 'Custom certificate has expired'
+        : null
+
+    const updated = await db.transaction(async (tx) => {
+      await requirePlatformAdmin(actorUserId, tx)
+      const [row] = await tx
+        .update(platformDomains)
+        .set({
+          sslStatus: status,
+          sslIssuer: cert?.issuer ?? null,
+          sslExpiresAt: cert?.expiresAt ?? null,
+          sslCheckedAt: now,
+          sslError: error,
+          updatedAt: now,
+        })
+        .where(eq(platformDomains.id, id))
+        .returning()
+      if (!row) return getDomain(id, tx)
+      await audit(tx, actorUserId, id, 'domain.checkSsl', {
+        mode: 'custom',
+        status,
+        expiresAt: cert?.expiresAt.toISOString() ?? null,
+        error,
+      })
+      return row
+    })
+    await syncCertificatesToGateway()
+    return updated
+  }
+
   let expires: Date | null = null
+  let issuer: string | null = null
   let error: string | null = null
   try {
-    expires = await checkWildcardSsl(domain.rootDomain)
+    const host = `shopnex-check-${randomUUID().slice(0, 8)}.${domain.rootDomain}`
+    const probed = await probeHostSsl(host)
+    expires = probed.expiresAt
+    issuer = probed.issuer
   } catch (cause) {
     error = cause instanceof Error ? cause.message : 'SSL check failed'
   }
-  const status = !expires ? 'failed' : expires.getTime() - Date.now() < 30 * 86_400_000 ? 'expiring' : 'valid'
+  const status = !expires ? 'failed' : sslValidityStatus(expires)
   return db.transaction(async (tx) => {
     await requirePlatformAdmin(actorUserId, tx)
     const [updated] = await tx
       .update(platformDomains)
       .set({
         sslStatus: status,
+        sslIssuer: issuer,
         sslCheckedAt: new Date(),
         sslExpiresAt: expires,
         sslError: error,
         updatedAt: new Date(),
       })
-      .where(and(eq(platformDomains.id, id), eq(platformDomains.verificationToken, domain.verificationToken),
-        eq(platformDomains.status, domain.status)))
+      .where(
+        and(
+          eq(platformDomains.id, id),
+          eq(platformDomains.verificationToken, domain.verificationToken),
+          eq(platformDomains.status, domain.status),
+        ),
+      )
       .returning()
     if (!updated) return getDomain(id, tx)
-    await audit(tx, actorUserId, id, 'domain.checkSsl', { status, expiresAt: expires?.toISOString() ?? null, error })
+    await audit(tx, actorUserId, id, 'domain.checkSsl', {
+      status,
+      issuer,
+      expiresAt: expires?.toISOString() ?? null,
+      error,
+    })
     return updated
   })
 }

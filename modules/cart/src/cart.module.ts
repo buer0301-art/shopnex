@@ -23,6 +23,7 @@ export const cartModule = defineModule({
     'payments',
     'pricing',
     'rpc',
+    'storefront-sdk',
   ],
   tables: { cartLines, carts, carrierServices, shippingRates },
   router: {

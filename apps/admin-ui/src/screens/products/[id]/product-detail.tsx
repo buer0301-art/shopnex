@@ -1,85 +1,55 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAdminLocale } from '@shopnex/admin-i18n/react'
-import { useController } from 'react-hook-form'
-import { useId } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { CopyIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
-import { productFields } from '@shopnex/catalog/contract'
-import {
-  CheckboxField,
-  FormError,
-  SelectField,
-  TagsField,
-  TextField,
-  TextareaField,
-  setServerError,
-  useZodForm,
-} from '@/components/admin/form'
+import { CustomFieldsFormCard } from '@/components/admin/custom-fields-card'
+import { FormError, SelectField, setServerError, useZodForm } from '@/components/admin/form'
 import { PageHeader } from '@/components/admin/page-header'
-import { LoadError } from '@/components/not-found'
-import { RichTextEditor } from '@/components/admin/rich-text-editor'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Skeleton } from '@/components/ui/skeleton'
-import { CustomFieldsFormCard, draftOf, toValue } from '@/components/admin/custom-fields-card'
-import { orpc, type Outputs } from '@/lib/orpc'
-import { GenerateClassification, GenerateDescription, GenerateSeo } from './ai-generate'
 import { UnsavedBar } from '@/components/admin/unsaved-bar'
+import { LoadError } from '@/components/not-found'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { orpc } from '@/lib/orpc'
+import { ProductBasicsCard } from '../components/product-basics-card'
+import { ProductMediaCard } from '../components/product-media-card'
+import { ProductOrganizationCard } from '../components/product-organization-card'
+import { ProductPricingVariantsCard } from '../components/product-pricing-variants-card'
+import { ProductSeoCard } from '../components/product-seo-card'
+import {
+  PRODUCT_STATUS_OPTIONS,
+  areStringSetsEqual,
+  areVariantsStateEqual,
+  extractCustomFieldUpdates,
+  isVariantEqual,
+  productEditorSchema,
+  productToFormValues,
+  productToOptionsDraft,
+  productToVariantsDraft,
+  sameOptionStructure,
+  validateOptionsAndVariants,
+  type CustomFieldDefinition,
+  type OptionDraft,
+  type Product,
+  type ProductImageItem,
+  type VariantDraft,
+} from '../product-schema'
+import {
+  GenerateClassification,
+  GenerateDescription,
+  GenerateImageAlt,
+  GenerateSeo,
+  GenerateTitle,
+  OptimizeFullProduct,
+} from './ai-generate'
 import { ProductChannelsCard } from './channels-card'
-import { MediaCard } from './media-card'
-import { VariantsCard } from './variants-card'
 
-export type Product = Outputs['admin']['products']['get']
-
-const productForm = productFields
-  .pick({
-    title: true,
-    status: true,
-    descriptionHtml: true,
-    vendor: true,
-    productType: true,
-    isGiftCard: true,
-    tags: true,
-    slug: true,
-    seo: true,
-  })
-  .extend({
-    // The custom fields as the inputs hold them (text), by key; a field that is not set is absent
-    customFields: z.record(z.string(), z.string().optional()),
-  })
+export type { Product }
 
 const back = { to: '/admin/products', label: 'Products' } as const
-
-function plainTextToHtml(text: string | null) {
-  if (!text) return ''
-  return text
-    .split(/\n{2,}/)
-    .map(
-      (paragraph) =>
-        `<p>${paragraph.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')}</p>`,
-    )
-    .join('')
-}
-
-type CustomFieldDefinition = Outputs['admin']['customFields']['list'][number]
-
-// Every defined custom field has a key (undefined when the product has no value), so the form's own comparison
-// with its defaults sees "not set" and "cleared" as the same thing
-const toValues = (p: Product, definitions: CustomFieldDefinition[]) => ({
-  title: p.title,
-  status: p.status,
-  descriptionHtml: p.descriptionHtml ?? plainTextToHtml(p.description),
-  vendor: p.vendor,
-  productType: p.productType,
-  isGiftCard: p.isGiftCard,
-  tags: p.tags,
-  slug: p.slug,
-  seo: { title: p.seoTitle, description: p.seoDescription },
-  customFields: Object.fromEntries(
-    definitions.map((f) => [f.key, p.customFields[f.key] === undefined ? undefined : draftOf(p.customFields[f.key]!)]),
-  ),
-})
 
 export function ProductDetail({ id, currency }: { id: string; currency: string }) {
   const product = useQuery(orpc.admin.products.get.queryOptions({ input: { id } }))
@@ -95,6 +65,7 @@ export function ProductDetail({ id, currency }: { id: string; currency: string }
     )
   }
   if (product.error) return <LoadError error={product.error} noun="Product" back={back} />
+
   // key: fresh form defaults if another product loads into this view
   return (
     <ProductEditor
@@ -116,64 +87,237 @@ function ProductEditor({
   currency: string
 }) {
   const { t } = useAdminLocale()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const descriptionId = useId()
-  const form = useZodForm(productForm, { defaultValues: toValues(product, definitions) })
-  const description = useController({ control: form.control, name: 'descriptionHtml' })
-  const update = useMutation(orpc.admin.products.update.mutationOptions())
-  const addToCollection = useMutation(orpc.admin.collections.addProduct.mutationOptions())
-  const { isDirty, isSubmitting, dirtyFields } = form.formState
+  const productKey = orpc.admin.products.get.queryKey({ input: { id: product.id } })
 
-  // The type and tags join the form as unsaved changes; collections are memberships, which save on their own
-  const applyClassification = async (suggestion: { productType: string; tags: string[]; collections: string[] }) => {
+  const form = useZodForm(productEditorSchema, { defaultValues: productToFormValues(product, definitions) })
+  const collectionsQuery = useQuery(orpc.admin.collections.list.queryOptions({ input: { limit: 100 } }))
+
+  const updateProduct = useMutation(orpc.admin.products.update.mutationOptions())
+  const setVariantsMutation = useMutation(orpc.admin.products.setVariants.mutationOptions())
+  const updateVariantMutation = useMutation(orpc.admin.products.updateVariant.mutationOptions())
+  const createProduct = useMutation(orpc.admin.products.create.mutationOptions())
+  const addToCollection = useMutation(orpc.admin.collections.addProduct.mutationOptions())
+  const removeFromCollection = useMutation(orpc.admin.collections.removeProduct.mutationOptions())
+
+  // Pricing & variants local draft (committed on Save, reverted on Discard)
+  const [savedOptions, setSavedOptions] = useState<OptionDraft[]>(() => productToOptionsDraft(product))
+  const [savedVariants, setSavedVariants] = useState<VariantDraft[]>(() => productToVariantsDraft(product))
+  const [options, setOptions] = useState<OptionDraft[]>(savedOptions)
+  const [variants, setVariants] = useState<VariantDraft[]>(savedVariants)
+  const [variantsError, setVariantsError] = useState<string | null>(null)
+  const [savingAll, setSavingAll] = useState(false)
+  const [savingMedia, setSavingMedia] = useState(false)
+
+  // Collection memberships: derive baseline IDs from product.collectionSlugs once collections load
+  const savedCollectionIds = useMemo(() => {
+    const list = collectionsQuery.data ?? []
+    const slugSet = new Set(product.collectionSlugs)
+    return list.filter((c) => slugSet.has(c.slug)).map((c) => c.id)
+  }, [collectionsQuery.data, product.collectionSlugs])
+  const [draftCollectionIds, setDraftCollectionIds] = useState<string[] | null>(null)
+  const activeCollectionIds = draftCollectionIds ?? savedCollectionIds
+
+  const variantsDirty = !areVariantsStateEqual(options, variants, savedOptions, savedVariants)
+  const collectionsDirty =
+    draftCollectionIds !== null && !areStringSetsEqual(draftCollectionIds, savedCollectionIds)
+  const { isDirty: formDirty, isSubmitting, dirtyFields } = form.formState
+  const isDirty = formDirty || variantsDirty || collectionsDirty
+  const busy = isSubmitting || savingAll
+
+  const syncVariantsFromProduct = useCallback((fresh: Product) => {
+    const nextOptions = productToOptionsDraft(fresh)
+    const nextVariants = productToVariantsDraft(fresh)
+    setSavedOptions(nextOptions)
+    setSavedVariants(nextVariants)
+    setOptions(nextOptions)
+    setVariants(nextVariants)
+    setVariantsError(null)
+  }, [])
+
+  const handleDiscard = () => {
+    form.reset()
+    setOptions(savedOptions)
+    setVariants(savedVariants)
+    setDraftCollectionIds(null)
+    setVariantsError(null)
+  }
+
+  // Media saves right away (like Shopify's media) so AI alt-text and storefront thumbnails stay in sync
+  const saveImages = async (nextImages: ProductImageItem[]) => {
+    setSavingMedia(true)
+    try {
+      const saved = await updateProduct.mutateAsync({
+        id: product.id,
+        images: nextImages.map(({ url, alt }) => ({ url, alt })),
+      })
+      queryClient.setQueryData(productKey, saved)
+      await queryClient.invalidateQueries({ queryKey: orpc.admin.products.list.key() })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Could not save images'))
+    } finally {
+      setSavingMedia(false)
+    }
+  }
+
+  const applyClassification = (suggestion: { productType: string; tags: string[]; collections: string[] }) => {
     if (suggestion.productType) form.setValue('productType', suggestion.productType, { shouldDirty: true })
     const tags = form.getValues('tags') ?? []
     form.setValue('tags', [...new Set([...tags, ...suggestion.tags])], { shouldDirty: true })
-    const missing = suggestion.collections.filter((handle) => !product.collectionSlugs.includes(handle))
-    if (!missing.length) return
-    try {
-      const all = await queryClient.fetchQuery(orpc.admin.collections.list.queryOptions({ input: { limit: 100 } }))
-      for (const handle of missing) {
-        const found = all.find((c) => c.slug === handle)
-        if (found) await addToCollection.mutateAsync({ id: found.id, productId: product.id })
+
+    if (suggestion.collections.length && collectionsQuery.data) {
+      const matchedIds = suggestion.collections
+        .map((handle) => collectionsQuery.data.find((c) => c.slug === handle)?.id)
+        .filter((id): id is string => Boolean(id))
+      if (matchedIds.length) {
+        setDraftCollectionIds([...new Set([...activeCollectionIds, ...matchedIds])])
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.admin.products.get.queryKey({ input: { id: product.id } }) }),
-        queryClient.invalidateQueries({ queryKey: orpc.admin.collections.key() }),
-      ])
+    }
+  }
+
+  const handleDuplicate = async () => {
+    try {
+      const duplicated = await createProduct.mutateAsync({
+        title: `${product.title} (${t('Copy')})`,
+        status: 'draft',
+        descriptionHtml: product.descriptionHtml,
+        vendor: product.vendor,
+        productType: product.productType,
+        isGiftCard: product.isGiftCard,
+        tags: product.tags,
+        images: product.images.map(({ url, alt }) => ({ url, alt })),
+        options: product.options.map((o) => ({ name: o.name, values: o.values })),
+        variants: product.variants.map((v) => ({
+          options: product.options.length ? v.options : undefined,
+          priceCents: v.priceCents,
+          compareAtPriceCents: v.compareAtPriceCents,
+          // Omit SKU on duplicate to avoid uniqueness conflicts
+          sku: null,
+          inventoryQuantity: v.inventoryQuantity,
+          imageUrl: v.imageUrl,
+        })),
+        ...(Object.keys(product.customFields).length > 0 && { customFields: product.customFields }),
+      })
+      await queryClient.invalidateQueries({ queryKey: orpc.admin.products.list.key() })
+      toast.success(t('Product duplicated as draft'))
+      await navigate({ to: '/admin/products/$id', params: { id: duplicated.id } })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not add to collections')
+      toast.error(error instanceof Error ? error.message : t('Could not duplicate product'))
     }
   }
 
   const onSubmit = form.handleSubmit(async ({ descriptionHtml, customFields: drafts, ...values }) => {
-    // Only the custom fields that changed are sent (null clears one)
-    const changed = definitions.filter((f) => dirtyFields.customFields?.[f.key])
-    const badNumber = changed.find(
-      (f) => f.type === 'number' && drafts[f.key]?.trim() && !Number.isFinite(Number(drafts[f.key])),
+    setVariantsError(null)
+
+    let validatedVariants: ReturnType<typeof validateOptionsAndVariants>['payload']
+    if (variantsDirty) {
+      const result = validateOptionsAndVariants(options, variants)
+      if (result.error || !result.payload) {
+        setVariantsError(result.error ?? 'Invalid pricing or variants')
+        toast.error(t(result.error ?? 'Check pricing and variants'))
+        return
+      }
+      validatedVariants = result.payload
+    }
+
+    const { error: cfError, updates: customFieldUpdates } = extractCustomFieldUpdates(
+      definitions,
+      drafts,
+      dirtyFields.customFields,
     )
-    if (badNumber) return void toast.error(`${badNumber.label} must be a number`)
+    if (cfError) return void toast.error(cfError)
+
+    setSavingAll(true)
     try {
-      const saved = await update.mutateAsync({
-        id: product.id,
-        ...values,
-        ...(changed.length && {
-          customFields: Object.fromEntries(changed.map((f) => [f.key, toValue(f, drafts[f.key] ?? '')])),
-        }),
-        // Only replace the stored description when the rich-text field was edited.
-        ...(dirtyFields.descriptionHtml && { descriptionHtml: descriptionHtml || null, description: null }),
-      })
-      queryClient.setQueryData(orpc.admin.products.get.queryKey({ input: { id: product.id } }), saved)
+      let latest: Product = product
+
+      // 1. Update core product fields when the form changed
+      if (formDirty) {
+        latest = await updateProduct.mutateAsync({
+          id: product.id,
+          ...values,
+          ...(Object.keys(customFieldUpdates).length > 0 && { customFields: customFieldUpdates }),
+          // Only replace the stored description when the rich-text field was edited.
+          ...(dirtyFields.descriptionHtml && { descriptionHtml: descriptionHtml || null, description: null }),
+        })
+      }
+
+      // 2. Update pricing / variants when changed
+      if (variantsDirty && validatedVariants) {
+        if (sameOptionStructure(options, savedOptions, variants, savedVariants)) {
+          // Same structure: patch individual changed variants so inventory.updated webhooks fire accurately
+          for (let i = 0; i < variants.length; i++) {
+            const next = variants[i]!
+            const prev = savedVariants[i]!
+            if (!isVariantEqual(next, prev) && next.id) {
+              const payload = validatedVariants.variants[i]!
+              await updateVariantMutation.mutateAsync({
+                variantId: next.id,
+                priceCents: payload.priceCents,
+                compareAtPriceCents: payload.compareAtPriceCents,
+                sku: payload.sku,
+                inventoryQuantity: payload.inventoryQuantity,
+                imageUrl: payload.imageUrl,
+              })
+            }
+          }
+          latest = await queryClient.fetchQuery(orpc.admin.products.get.queryOptions({ input: { id: product.id } }))
+        } else {
+          latest = await setVariantsMutation.mutateAsync({
+            id: product.id,
+            options: validatedVariants.options,
+            variants: validatedVariants.variants,
+          })
+        }
+      }
+
+      // 3. Sync collection memberships when changed
+      if (collectionsDirty && draftCollectionIds) {
+        const toAdd = draftCollectionIds.filter((id) => !savedCollectionIds.includes(id))
+        const toRemove = savedCollectionIds.filter((id) => !draftCollectionIds.includes(id))
+        await Promise.all([
+          ...toAdd.map((id) => addToCollection.mutateAsync({ id, productId: product.id })),
+          ...toRemove.map((id) => removeFromCollection.mutateAsync({ id, productId: product.id })),
+        ])
+        latest = await queryClient.fetchQuery(orpc.admin.products.get.queryOptions({ input: { id: product.id } }))
+        await queryClient.invalidateQueries({ queryKey: orpc.admin.collections.key() })
+      }
+
+      queryClient.setQueryData(productKey, latest)
       await queryClient.invalidateQueries({ queryKey: orpc.admin.products.list.key() })
-      form.reset(toValues(saved, definitions))
+      form.reset(productToFormValues(latest, definitions))
+      syncVariantsFromProduct(latest)
+      setDraftCollectionIds(null)
       toast.success('Product saved')
     } catch (error) {
-      setServerError(form, error, { CONFLICT: 'slug' })
+      if (error instanceof Error && /\bSKU\b/i.test(error.message)) {
+        setVariantsError(error.message)
+        toast.error(error.message)
+      } else {
+        setServerError(form, error, { CONFLICT: 'slug' })
+      }
+    } finally {
+      setSavingAll(false)
     }
   })
 
+  // Cmd/Ctrl + S shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (isDirty && !busy) void onSubmit()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isDirty, busy, onSubmit])
+
+  const hasCustomSeo = Boolean(product.seoTitle || product.seoDescription)
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       <PageHeader
         back={back}
         title={
@@ -184,57 +328,113 @@ function ProductEditor({
             </Badge>
           </span>
         }
+        actions={
+          <div className="flex items-center gap-2">
+            <OptimizeFullProduct
+              productId={product.id}
+              currentTitle={form.watch('title') || product.title}
+              currentSlug={form.watch('slug') || product.slug}
+              onApply={(patch) => {
+                if (patch.title) form.setValue('title', patch.title, { shouldDirty: true })
+                if (patch.slug) form.setValue('slug', patch.slug, { shouldDirty: true })
+                if (patch.descriptionHtml) form.setValue('descriptionHtml', patch.descriptionHtml, { shouldDirty: true })
+                if (patch.seo) {
+                  form.setValue('seo.title', patch.seo.title, { shouldDirty: true })
+                  form.setValue('seo.description', patch.seo.description, { shouldDirty: true })
+                }
+                if (patch.classification) applyClassification(patch.classification)
+                toast.success('AI optimizations applied to draft — review and click Save')
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={createProduct.isPending}
+              onClick={() => void handleDuplicate()}
+            >
+              <CopyIcon />
+              {createProduct.isPending ? 'Duplicating…' : 'Duplicate'}
+            </Button>
+          </div>
+        }
       />
 
       <form onSubmit={onSubmit} noValidate className="space-y-6">
-        <UnsavedBar dirty={isDirty} saving={isSubmitting} onDiscard={() => form.reset()} capture="save-product" />
+        <UnsavedBar dirty={isDirty} saving={busy} onDiscard={handleDiscard} capture="save-product" />
         <FormError form={form} />
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="space-y-6">
-            <Card>
-              <CardContent>
-                <FieldGroup>
-                  <TextField control={form.control} name="title" label="Title" />
-                  <Field>
-                    <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>
-                    <RichTextEditor
-                      id={descriptionId}
-                      value={description.field.value ?? ''}
-                      onChange={description.field.onChange}
-                      invalid={!!description.fieldState.error}
-                      actions={
-                        <GenerateDescription
-                          productId={product.id}
-                          onUse={(html) => form.setValue('descriptionHtml', html, { shouldDirty: true })}
-                        />
-                      }
-                    />
-                  </Field>
-                </FieldGroup>
-              </CardContent>
-            </Card>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-6">
+            <ProductBasicsCard
+              control={form.control}
+              titleAction={
+                <GenerateTitle
+                  productId={product.id}
+                  onUse={(nextTitle) => form.setValue('title', nextTitle, { shouldDirty: true })}
+                />
+              }
+              descriptionAction={
+                <GenerateDescription
+                  productId={product.id}
+                  onUse={(html) => form.setValue('descriptionHtml', html, { shouldDirty: true })}
+                />
+              }
+            />
 
-            <MediaCard product={product} />
+            <ProductMediaCard
+              productId={product.id}
+              images={product.images}
+              busy={savingMedia}
+              onChange={saveImages}
+              headerAction={
+                <GenerateImageAlt
+                  productId={product.id}
+                  images={product.images}
+                  onUse={async (alts) => {
+                    const current = (queryClient.getQueryData<Product>(productKey) ?? product).images
+                    const next = current.map((image, position) => ({
+                      url: image.url,
+                      alt: alts.find((a) => a.position === position)?.alt ?? image.alt,
+                    }))
+                    await saveImages(next)
+                    toast.success(
+                      alts.length === 1 ? 'Alt text saved' : `Alt text saved for ${alts.length} images`,
+                    )
+                  }}
+                />
+              }
+            />
 
-            <VariantsCard product={product} currency={currency} />
+            <ProductPricingVariantsCard
+              options={options}
+              variants={variants}
+              images={product.images}
+              currency={currency}
+              error={variantsError}
+              onChange={(nextOptions, nextVariants) => {
+                setOptions(nextOptions)
+                setVariants(nextVariants)
+                if (variantsError) setVariantsError(null)
+              }}
+              onAddProductImage={async (image) => {
+                const current = (queryClient.getQueryData<Product>(productKey) ?? product).images
+                await saveImages([...current, image])
+              }}
+            />
           </div>
 
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <Card>
               <CardHeader>
-                  <CardTitle>{t('Status')}</CardTitle>
+                <CardTitle>{t('Status')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <SelectField
                   control={form.control}
                   name="status"
                   label="Status"
-                  options={[
-                    { value: 'active', label: t('Active') },
-                    { value: 'draft', label: t('Draft') },
-                    { value: 'archived', label: t('Archived') },
-                  ]}
+                  options={PRODUCT_STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
                   description="Only active products are visible on storefronts."
                 />
               </CardContent>
@@ -242,76 +442,34 @@ function ProductEditor({
 
             <ProductChannelsCard productId={product.id} />
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Organization</CardTitle>
-                <CardAction>
-                  <GenerateClassification
-                    productId={product.id}
-                    onUse={(suggestion) => void applyClassification(suggestion)}
-                  />
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <FieldGroup>
-                  <TextField control={form.control} name="vendor" label="Vendor" />
-                  <TextField control={form.control} name="productType" label="Product type" />
-                  <CheckboxField control={form.control} name="isGiftCard" label="This product is a gift card" />
-                  <TagsField control={form.control} name="tags" label="Tags" description="Separate with commas" />
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">Collections</p>
-                    {product.collectionSlugs.length ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {product.collectionSlugs.map((slug) => (
-                          <Badge key={slug} variant="outline">
-                            {slug}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">Not in any collection</p>
-                    )}
-                  </div>
-                </FieldGroup>
-              </CardContent>
-            </Card>
+            <ProductOrganizationCard
+              control={form.control}
+              selectedCollectionIds={activeCollectionIds}
+              onCollectionsChange={setDraftCollectionIds}
+              headerAction={
+                <GenerateClassification
+                  productId={product.id}
+                  onUse={applyClassification}
+                />
+              }
+            />
 
             <CustomFieldsFormCard resource="product" control={form.control} />
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Search engine listing</CardTitle>
-                <CardDescription>How this product appears in search results and its URL.</CardDescription>
-                <CardAction>
-                  <GenerateSeo
-                    productId={product.id}
-                    onUse={(seo) => {
-                      form.setValue('seo.title', seo.title, { shouldDirty: true })
-                      form.setValue('seo.description', seo.description, { shouldDirty: true })
-                    }}
-                  />
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <FieldGroup>
-                  <TextField control={form.control} name="slug" label="URL handle" autoComplete="off" />
-                  <TextField
-                    control={form.control}
-                    name="seo.title"
-                    label="Page title"
-                    nullable
-                    placeholder={product.title}
-                  />
-                  <TextareaField
-                    control={form.control}
-                    name="seo.description"
-                    label="Meta description"
-                    nullable
-                    rows={3}
-                  />
-                </FieldGroup>
-              </CardContent>
-            </Card>
+            <ProductSeoCard
+              control={form.control}
+              errors={form.formState.errors}
+              defaultExpanded={hasCustomSeo}
+              headerAction={
+                <GenerateSeo
+                  productId={product.id}
+                  onUse={(seo) => {
+                    form.setValue('seo.title', seo.title, { shouldDirty: true })
+                    form.setValue('seo.description', seo.description, { shouldDirty: true })
+                  }}
+                />
+              }
+            />
           </div>
         </div>
       </form>

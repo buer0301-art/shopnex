@@ -1,0 +1,110 @@
+{%- assign copyright = settings.copyright | strip -%}
+{%- if copyright == blank -%}{%- capture copyright %}{{ shop.name }} © {{ 'now' | date: '%Y' }}, All rights reserved{% endcapture -%}{%- endif -%}
+{%- assign menu = linklists['footer'] -%}
+{%- assign has_newsletter = false -%}
+{%- if settings.newsletter_action != blank or request.design_mode -%}{%- assign has_newsletter = true -%}{%- endif -%}
+
+<footer class="mt-20 bg-[#1a201d] text-white">
+  {%- if has_newsletter %}
+    <div class="border-b border-white/10 px-4 py-12 sm:px-6 lg:px-8">
+      <div class="mx-auto flex max-w-[1280px] flex-col items-center justify-between gap-6 md:flex-row">
+        <div>
+          <span class="eyebrow">{{ 'general.subscribe_to_newsletter' | t }}</span>
+          <h2 class="font-display m-0 mt-1.5 text-[26px] text-white md:text-[32px]">{{ settings.newsletter_heading }}</h2>
+        </div>
+        {%- if settings.newsletter_action != blank %}
+          <form action="{{ settings.newsletter_action }}" method="post" target="_blank" class="flex w-full max-w-[440px] flex-col gap-2.5 sm:flex-row">
+            <label class="flex min-w-0 flex-1 items-center gap-2 rounded-sm border border-white/20 bg-white/5 px-4 py-3 text-white">
+              {% render 'icon', name: 'mail', class: 'ico-sm text-white/55' %}
+              <input type="email" name="{{ settings.newsletter_field | default: 'email' }}" required placeholder="{{ 'general.enter_your_email_address' | t }}" class="min-w-0 flex-1 bg-transparent text-[14px] text-white outline-none placeholder:text-white/45" />
+            </label>
+            <button type="submit" class="btn whitespace-nowrap">{{ 'general.subscribe_to_newsletter' | t }}</button>
+          </form>
+        {%- else %}
+          <p class="m-0 max-w-[420px] text-[13px] text-white/65">{{ 'general.add_your_email_tools_form_url' | t }}</p>
+        {%- endif %}
+      </div>
+    </div>
+  {%- endif %}
+
+  <div class="mx-auto max-w-[1280px] px-4 pt-14 pb-10 sm:px-6 lg:px-8">
+    <div class="flex flex-wrap justify-between gap-10 border-b border-white/10 pb-12">
+      <div class="flex max-w-[280px] flex-[1_1_240px] flex-col gap-4">
+        <a href="/" class="font-display flex items-center gap-2 text-[24px] font-bold tracking-[0.04em] text-white">
+          {%- if settings.logo != blank -%}
+            <img src="{{ settings.logo }}" alt="{{ shop.name }}" style="width: {{ settings.logo_width }}px" class="block h-auto max-w-full" />
+          {%- else -%}
+            <span class="inline-block h-3 w-3 rotate-45 bg-acc"></span>
+            <span>{{ shop.name }}</span>
+          {%- endif -%}
+        </a>
+        {%- if settings.footer_text != blank %}<p class="m-0 text-[13px] leading-[22px] text-white/65">{{ settings.footer_text }}</p>{%- endif %}
+        {%- capture socials -%}
+          {%- if settings.x_url != blank %}<a href="{{ settings.x_url }}" aria-label="X" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'x', class: 'ico-sm' %}</a>{% endif -%}
+          {%- if settings.facebook_url != blank %}<a href="{{ settings.facebook_url }}" aria-label="Facebook" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'facebook', class: 'ico-sm' %}</a>{% endif -%}
+          {%- if settings.instagram_url != blank %}<a href="{{ settings.instagram_url }}" aria-label="Instagram" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'instagram', class: 'ico-sm' %}</a>{% endif -%}
+          {%- if settings.tiktok_url != blank %}<a href="{{ settings.tiktok_url }}" aria-label="TikTok" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'tiktok', class: 'ico-sm' %}</a>{% endif -%}
+          {%- if settings.youtube_url != blank %}<a href="{{ settings.youtube_url }}" aria-label="YouTube" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'youtube', class: 'ico-sm' %}</a>{% endif -%}
+          {%- if settings.pinterest_url != blank %}<a href="{{ settings.pinterest_url }}" aria-label="Pinterest" rel="noopener" target="_blank" class="flex h-8 w-8 items-center justify-center rounded-sm border border-white/15 text-white/80 transition hover:border-acc hover:bg-acc hover:text-white">{% render 'icon', name: 'pinterest', class: 'ico-sm' %}</a>{% endif -%}
+        {%- endcapture -%}
+        {%- if socials != blank %}<div class="flex flex-wrap gap-2">{{ socials }}</div>{%- endif %}
+      </div>
+
+      <div class="grid flex-[999_1_520px] grid-cols-2 gap-8 md:grid-cols-4">
+        {%- if blocks.size > 0 -%}
+          {%- for block in blocks %}
+            <div {{ block.shopify_attributes }} class="flex flex-col gap-3">
+              {%- if block.settings.heading != blank %}<span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ block.settings.heading }}</span>{%- endif %}
+              {%- case block.type %}
+                {%- when 'text' %}{%- if block.settings.text != blank %}<p class="m-0 text-[13px] leading-[22px] text-white/65">{{ block.settings.text }}</p>{%- endif %}
+                {%- when 'menu' %}
+                  {%- assign block_menu = block.settings.menu -%}
+                  {%- if block_menu.links == nil and block.settings.menu != blank -%}{%- assign block_menu = linklists[block.settings.menu] -%}{%- endif -%}
+                  {%- for link in block_menu.links %}<a href="{{ link.url }}" class="text-[13px] text-white/65 transition hover:text-acc">{{ link.title }}</a>{%- endfor %}
+              {%- endcase %}
+            </div>
+          {%- endfor %}
+        {%- elsif menu and menu.links.size > 0 -%}
+          {%- for link in menu.links %}
+            {%- if link.links.size > 0 %}
+              <div class="flex flex-col gap-3">
+                <span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ link.title }}</span>
+                {%- for child in link.links %}<a href="{{ child.url }}" class="text-[13px] text-white/65 transition hover:text-acc">{{ child.title }}</a>{%- endfor %}
+              </div>
+            {%- endif %}
+          {%- endfor %}
+          {%- capture loose_links -%}
+            {%- for link in menu.links -%}{%- if link.links.size == 0 -%}<a href="{{ link.url }}" class="text-[13px] text-white/65 transition hover:text-acc">{{ link.title }}</a>{%- endif -%}{%- endfor -%}
+          {%- endcapture -%}
+          {%- if loose_links != blank %}
+            <div class="flex flex-col gap-3">
+              <span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ 'general.links' | t }}</span>
+              {{ loose_links }}
+            </div>
+          {%- endif %}
+        {%- else -%}
+          <div class="flex flex-col gap-3">
+            <span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ 'general.shop' | t }}</span>
+            <a href="/products" class="text-[13px] text-white/65 transition hover:text-acc">{{ 'collection.all_products' | t }}</a>
+            <a href="/products?sort=latest-desc" class="text-[13px] text-white/65 transition hover:text-acc">{{ 'general.new_arrivals' | t }}</a>
+          </div>
+          <div class="flex flex-col gap-3">
+            <span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ 'general.links' | t }}</span>
+            <a href="/" class="text-[13px] text-white/65 transition hover:text-acc">{{ 'general.home' | t }}</a>
+            <a href="/search" class="text-[13px] text-white/65 transition hover:text-acc">{{ 'general.search' | t }}</a>
+            {%- if routes.account_url != blank %}<a href="{{ routes.account_url }}" class="text-[13px] text-white/65 transition hover:text-acc">{{ 'general.account' | t }}</a>{%- endif %}
+          </div>
+        {%- endif %}
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center justify-between gap-3 pt-6 text-[12px] text-white/65 md:flex-row">
+      <p class="m-0">{{ copyright }}</p>
+      <div class="flex items-center gap-5">
+        <a href="/products" class="transition hover:text-acc">{{ 'general.shop' | t }}</a>
+        <a href="/search" class="transition hover:text-acc">{{ 'general.search' | t }}</a>
+        {%- if routes.account_url != blank %}<a href="{{ routes.account_url }}" class="transition hover:text-acc">{{ 'general.account' | t }}</a>{%- endif %}
+      </div>
+    </div>
+  </div>
+</footer>

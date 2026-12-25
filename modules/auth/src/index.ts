@@ -8,7 +8,22 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { sessionSecret } from '@shopnex/db/secrets'
 import { canActInShop, hasShopTenantMembership, isMultiTenant, isOpenSignup, resolveAdminShop } from '@shopnex/tenancy'
 import { platformImpersonation } from './impersonation-plugin'
-import { impersonationToken, resolveImpersonation, resolveImpersonatedShop } from './impersonation'
+import {
+  EXTENSION_SHOP_HEADER,
+  EXTENSION_TOKEN_HEADER,
+  ExtensionAuthError,
+  hasExtensionTokenHeader,
+  listExtensionShops,
+  resolveExtensionSession,
+  revokeExtensionSession,
+  signInExtensionWith,
+} from './extension'
+import {
+  impersonationToken,
+  resolveImpersonation,
+  resolveImpersonatedShop,
+  withoutImpersonationCookie,
+} from './impersonation'
 import { isSuperAdmin } from './roles'
 import type { SocialProvider } from './providers'
 import { account, session, verification } from './auth.schema'
@@ -18,7 +33,7 @@ import { INTENT_HEADER, isSignInIntent, type SignInIntent } from './intent'
 import { SIGNUP_LIMIT_MESSAGE, checkSignupRate, clientIpHeaders } from './signup-limit'
 import { SUPER_ADMIN_ROLE } from './roles'
 import { shopInvitations, shopMembers, tenantMembers } from '@shopnex/tenancy/schema'
-import { shops as shopsTable, tenants, user as userTable } from '@shopnex/core/schema'
+import { activeTenantCondition, shops as shopsTable, tenants, user as userTable } from '@shopnex/core/schema'
 
 // A provider is enabled only when both its credentials are set. disableImplicitSignUp: a first-time visitor gets an
 // account only when the page says so (requestSignUp), so the login page never creates one by accident.
@@ -52,9 +67,9 @@ export const googleClientId =
 export const enabledSocialProviders = Object.keys(socialProviders) as SocialProvider[]
 
 // The public origin. Left out when APP_URL is unset or empty (a docker compose variable that is not set is an empty
-// string): Better Auth then reads the old BETTER_AUTH_URL itself, or works it out from the request
+// string): Better Auth then reads the old BETTER_AUTH_URL itself, or works it out from the request.
+// Session cookies are strictly host-only (no crossSubDomainCookies) so tenant storefront subdomains never receive them.
 const baseURL = process.env.APP_URL
-const cookieDomain = process.env.AUTH_COOKIE_DOMAIN?.trim()
 
 // What the page said it was doing: One Tap sends headers, the redirect flow carries the same in its OAuth state
 async function requestedIntent(ctx: { request?: Request; headers?: Headers } | null) {
@@ -114,7 +129,18 @@ async function requireOrganizationShopAccess(ctx: GenericEndpointContext) {
     throw new APIError('FORBIDDEN', { message: 'Shop access denied' })
 }
 
+const PASSWORD_CHANGE_ALLOWED_PATHS = new Set([
+  '/get-session',
+  '/sign-out',
+  '/change-password',
+  '/sign-in/email',
+  '/sign-up/email',
+  '/one-tap/callback',
+  '/platform-impersonation/stop',
+])
+
 async function requirePasswordChanged(ctx: GenericEndpointContext) {
+  if (PASSWORD_CHANGE_ALLOWED_PATHS.has(ctx.path) || ctx.path.startsWith('/callback/')) return
   const current = await getSessionFromCtx(ctx)
   if (current?.user.mustChangePassword === true)
     throw new APIError('FORBIDDEN', {
@@ -159,7 +185,6 @@ export const auth = betterAuth({
   // carries the address (cf-connecting-ip behind Cloudflare); open sign-up's hourly caps are in the hook below.
   advanced: {
     ...(process.env.CLIENT_IP_HEADER && { ipAddress: { ipAddressHeaders: clientIpHeaders() } }),
-    ...(cookieDomain && { crossSubDomainCookies: { enabled: true, domain: cookieDomain } }),
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
@@ -168,10 +193,14 @@ export const auth = betterAuth({
         headers &&
         impersonationToken(headers) !== null &&
         ctx.path !== '/get-session' &&
-        ctx.path !== '/platform-impersonation/stop'
+        ctx.path !== '/platform-impersonation/stop' &&
+        ctx.path !== '/platform-impersonation/consume'
       )
         throw new APIError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
-      if (ctx.path.startsWith('/organization/')) await requirePasswordChanged(ctx)
+      // Block direct HTTP access to Better Auth's raw admin plugin routes; all platform actions run through audited RPC.
+      if (ctx.request && ctx.path.startsWith('/admin/'))
+        throw new APIError('FORBIDDEN', { message: 'This is done from Platform' })
+      if (ctx.request) await requirePasswordChanged(ctx)
       if (ctx.path === '/change-password') await preparePasswordChange(ctx)
       // Staff and shops are managed through ShopNex's own API (@shopnex/tenancy), not the organization plugin's routes
       // (see OPEN_ORGANIZATION_ROUTES). Server code that calls auth.api directly has no request and is not affected.
@@ -203,7 +232,7 @@ export const auth = betterAuth({
               shopsTable.id,
               organizations.map((shop) => shop.id),
             ),
-            eq(tenants.status, 'active'),
+            activeTenantCondition(),
             eq(tenantMembers.userId, session.user.id),
           ),
         )
@@ -257,26 +286,86 @@ export const auth = betterAuth({
 })
 
 export type Auth = typeof auth
-// The marker is checked server-side on every request. An invalid marker never falls back to platform privileges.
-export async function getAdminSession(headers: Headers) {
-  const current = await auth.api.getSession({ headers })
-  if (!current) return null
-  const token = impersonationToken(headers)
-  const impersonation = token === null ? null : await resolveImpersonation(current, token)
-  if (token !== null && !impersonation) return null
-  return {
-    session: {
-      ...current.session,
-      platformImpersonation: impersonation,
-      ...(impersonation ? { activeOrganizationId: impersonation.shopId } : {}),
-    },
-    user: { ...current.user, ...(impersonation ? { role: 'user' } : {}) },
+
+/** Platform Console session lookup: ignores any shop-scoped impersonation marker cookie on the same host. */
+export async function getPlatformSession(headers: Headers) {
+  return auth.api.getSession({ headers: withoutImpersonationCookie(headers) })
+}
+
+export interface PlatformImpersonationMarker {
+  id: string
+  tenantId: string
+  shopId: string
+  expiresAt: Date
+}
+
+type RawSessionPayload = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>
+
+export interface AdminSession {
+  session: Omit<RawSessionPayload['session'], 'activeOrganizationId' | 'ipAddress' | 'userAgent'> & {
+    activeOrganizationId?: string | null
+    ipAddress?: string | null
+    userAgent?: string | null
+    platformImpersonation: PlatformImpersonationMarker | null
+    requestedShopId?: string | null
+  }
+  user: Omit<
+    RawSessionPayload['user'],
+    'image' | 'role' | 'banned' | 'banReason' | 'banExpires' | 'adminLocale'
+  > & {
+    image?: string | null
+    role?: string | null
+    banned?: boolean | null
+    banReason?: string | null
+    banExpires?: Date | null
+    adminLocale?: string | null
   }
 }
 
-export async function resolveAdminSessionShop(current: NonNullable<Awaited<ReturnType<typeof getAdminSession>>>) {
+// The marker is checked server-side on every request. An invalid marker never falls back to platform privileges.
+export async function getAdminSession(headers: Headers): Promise<AdminSession | null> {
+  if (hasExtensionTokenHeader(headers)) {
+    return resolveExtensionSession(headers)
+  }
+  const current = await auth.api.getSession({ headers })
+  const token = impersonationToken(headers)
+  if (token === null) {
+    if (!current) return null
+    return {
+      session: {
+        ...current.session,
+        platformImpersonation: null,
+      },
+      user: current.user,
+    }
+  }
+  const resolved = await resolveImpersonation(current, token)
+  if (!resolved) return null
+  const baseSession = current?.session ?? resolved.session
+  const baseUser = current?.user ?? resolved.user
+  return {
+    session: {
+      ...baseSession,
+      platformImpersonation: resolved.impersonation,
+      activeOrganizationId: resolved.impersonation.shopId,
+    },
+    user: { ...baseUser, role: 'user' },
+  }
+}
+
+export async function resolveAdminSessionShop(current: AdminSession) {
   if (current.user.mustChangePassword) return null
   if (current.session.platformImpersonation) return resolveImpersonatedShop(current.session.platformImpersonation)
+  const requested = current.session.requestedShopId
+  if (requested !== undefined && requested !== null) {
+    if (!requested) return null
+    const resolved = await resolveAdminShop({
+      userId: current.user.id,
+      activeShopId: requested,
+      superAdmin: !isMultiTenant && isSuperAdmin(current.user),
+    })
+    return resolved?.shop.id === requested ? resolved : null
+  }
   return resolveAdminShop({
     userId: current.user.id,
     activeShopId: current.session.activeOrganizationId,
@@ -284,10 +373,15 @@ export async function resolveAdminSessionShop(current: NonNullable<Awaited<Retur
   })
 }
 
+export function signInExtension(input: { email: string; password: string }, headers: Headers) {
+  return signInExtensionWith(auth.api, input, headers)
+}
+
 export type Session = typeof auth.$Infer.Session
 export type { SocialProvider } from './providers'
 export { SUPER_ADMIN_ROLE, isSuperAdmin } from './roles'
 export { withSignUpAllowed } from './sign-up-policy'
+export { withoutImpersonationCookie } from './impersonation'
 export { setActiveShop } from './active-shop'
 export { rateLeft, takeRate } from './rate-limit'
 export { clientIp } from './signup-limit'
@@ -295,3 +389,10 @@ export { createTenant, addDirectMember } from './tenant-provisioning'
 export { resetUserPassword, resetStaffPassword, setUserBanned } from './platform-users'
 export { createImpersonation, revokeImpersonation, requireImpersonationOrigin, impersonationToken } from './impersonation'
 export { getAdminPreferences, updateAdminPreferences } from './preferences'
+export {
+  EXTENSION_SHOP_HEADER,
+  EXTENSION_TOKEN_HEADER,
+  ExtensionAuthError,
+  listExtensionShops,
+  revokeExtensionSession,
+}

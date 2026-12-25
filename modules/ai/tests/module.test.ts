@@ -41,7 +41,10 @@ describe('ai manifest', () => {
       GENERATION_NOT_FOUND: 'NOT_FOUND',
       PROVIDER_FAILED: 'BAD_GATEWAY',
       KEY_REQUIRED: 'BAD_REQUEST',
+      BASE_URL_REQUIRED: 'BAD_REQUEST',
       INVALID_PROVIDER_KEY: 'BAD_REQUEST',
+      IMAGE_PROVIDER_UNAVAILABLE: 'BAD_REQUEST',
+      INVALID_IMAGE_INPUT: 'BAD_REQUEST',
     } as const
     for (const [code, status] of Object.entries(expected)) {
       const mapped = domainErrorMapper(new AiError(code as keyof typeof expected, `message of ${code}`))
@@ -52,7 +55,14 @@ describe('ai manifest', () => {
 
   test('the routes are there, under the names they were mounted with', () => {
     assert.deepEqual(Object.keys(aiModule.router).sort(), ['ai', 'aiApp', 'aiSettings'])
-    assert.deepEqual(Object.keys(aiModule.router.ai).sort(), ['capabilities', 'feedback', 'run'])
+    assert.deepEqual(Object.keys(aiModule.router.ai).sort(), [
+      'capabilities',
+      'diagnosis',
+      'feedback',
+      'media',
+      'run',
+      'theme',
+    ])
     assert.deepEqual(Object.keys(aiModule.router.aiSettings).sort(), ['get', 'turnOff', 'update'])
   })
 })

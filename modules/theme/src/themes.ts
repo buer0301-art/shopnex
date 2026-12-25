@@ -71,6 +71,8 @@ interface NewTheme {
   name: string
   draft: StoredThemeDocument
   marketplaceThemeId?: string
+  files?: Record<string, string>
+  filesVersion?: number
 }
 
 // The shop's first theme goes live right away (it shows the theme's defaults until published)

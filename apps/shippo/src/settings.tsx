@@ -22,7 +22,7 @@ export function SettingsPage({ config, hasToken, ready, carrierError, carrierOff
       actions={<Badge tone={ready ? 'success' : 'warning'}>{ready ? 'Quoting rates' : 'Not set up'}</Badge>}
     >
       {carrierError ? (
-        <Banner tone="critical" title="ShopNex didn't accept the carrier service">
+        <Banner tone="critical" title="ShopZero didn't accept the carrier service">
           {carrierError}
         </Banner>
       ) : carrierOff ? (
@@ -58,7 +58,7 @@ export function SettingsPage({ config, hasToken, ready, carrierError, carrierOff
 
       <Card
         title="Ship-from address and parcel"
-        description="Shippo prices a parcel from an address. ShopNex doesn't send product weights, so every item counts at the weight below and the cart is one parcel."
+        description="Shippo prices a parcel from an address. ShopZero doesn't send product weights, so every item counts at the weight below and the cart is one parcel."
       >
         <Form action="/api/origin" reload>
           <TextField label="Name or company" name="name" value={o?.name} />

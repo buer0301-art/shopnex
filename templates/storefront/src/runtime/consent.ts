@@ -82,10 +82,10 @@ function save(next: Consent) {
   hideBanner()
   // A script that already ran cannot be taken back: leaving it out is only possible on the next page load
   const withdrew = (['analytics', 'marketing'] as const).some((c) => before[c] && !next[c])
+  document.dispatchEvent(new CustomEvent('shopnex:consent', { detail: next }))
+  for (const listener of listeners) listener(next)
   if (withdrew) return location.reload()
   activate()
-  for (const listener of listeners) listener(next)
-  document.dispatchEvent(new CustomEvent('shopnex:consent', { detail: next }))
 }
 
 // ── the banner ────────────────────────────────────────────────────────────────

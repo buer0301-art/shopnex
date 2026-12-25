@@ -7,6 +7,7 @@ import {
   ThemeDocument,
   ThemeFilePath,
   ThemeSource,
+  defaultDocument,
   parseThemeManifest,
   themeSourcePath,
   withoutCodeSettings,
@@ -15,6 +16,10 @@ import { db } from '@shopnex/db'
 import { DraftConflictError } from '@shopnex/drafts'
 import { bindConn } from '@shopnex/kit'
 import { createProcedures } from '@shopnex/rpc'
+import { shopTemplateService } from '@shopnex/tenancy'
+import { merchantTemplateListOutput } from '@shopnex/tenancy/contract'
+import { storefrontFetch } from '@shopnex/webhooks/network'
+import sanitize from 'sanitize-html'
 import { z } from 'zod'
 import { checkThemeFile } from './code'
 import { createPreviewToken } from './preview'
@@ -70,7 +75,7 @@ async function storefrontTheme(storefrontUrl: string | null, themeId: string) {
     new ORPCError('PRECONDITION_FAILED', { message: 'Your storefront can’t be reached. Is it running?' })
   let json: unknown
   try {
-    const res = await fetch(new URL(THEME_DEFINITION_PATH, storefrontUrl), {
+    const res = await storefrontFetch(new URL(THEME_DEFINITION_PATH, storefrontUrl), {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     })
@@ -96,7 +101,11 @@ async function storefrontSource(storefrontUrl: string | null, shopId: string, co
   url.searchParams.set(THEME_PREVIEW_PARAM, createPreviewToken(shopId, copy.id).token)
   let res: Response
   try {
-    res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+    res = await storefrontFetch(url, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+      maxBodyBytes: 4 * 1024 * 1024,
+    })
   } catch {
     throw new ORPCError('PRECONDITION_FAILED', { message: 'Your storefront can’t be reached. Is it running?' })
   }
@@ -116,6 +125,55 @@ async function storefrontSource(storefrontUrl: string | null, shopId: string, co
 
 // A library entry without its documents and code (`list` entries also say whether the draft differs)
 const summary = ({ shopId: _, draft: __, published: ___, files: ____, ...entry }: ShopTheme) => entry
+
+const CODE_SECTION_TYPES = new Set(['custom_html', 'custom_liquid', 'custom-html', 'custom-liquid'])
+const CODE_SETTING_IDS = new Set(['custom_css', 'custom_html', 'head_code', 'head_html', 'html', 'code'])
+
+function sanitizeSettingMap(values: ThemeDocument['settings']): ThemeDocument['settings'] {
+  return Object.fromEntries(
+    Object.entries(values)
+      .filter(([key]) => !CODE_SETTING_IDS.has(key))
+      .map(([key, value]) => {
+        if (typeof value === 'string' && /<[a-z!/?]/i.test(value)) {
+          return [
+            key,
+            sanitize(value, {
+              allowedTags: [...sanitize.defaults.allowedTags, 'img'],
+              allowedAttributes: { ...sanitize.defaults.allowedAttributes, img: ['src', 'alt', 'width', 'height'] },
+              allowedSchemes: ['http', 'https', 'mailto'],
+            }).trim(),
+          ] as const
+        }
+        return [key, value] as const
+      }),
+  )
+}
+
+function sanitizeUntypedThemeDocument(doc: ThemeDocument): ThemeDocument {
+  return {
+    ...doc,
+    settings: sanitizeSettingMap(doc.settings),
+    pages: Object.fromEntries(
+      Object.entries(doc.pages).map(([pageId, page]) => [
+        pageId,
+        {
+          sections: page.sections
+            .filter((section) => !CODE_SECTION_TYPES.has(section.type))
+            .map((section) => ({
+              ...section,
+              settings: sanitizeSettingMap(section.settings),
+              ...(section.blocks && {
+                blocks: section.blocks.map((block) => ({
+                  ...block,
+                  settings: sanitizeSettingMap(block.settings),
+                })),
+              }),
+            })),
+        },
+      ]),
+    ),
+  }
+}
 
 // Theme library (Online store → Themes) and its editor. Each theme is a copy the merchant customizes; one
 // is live. Staff only for now; read_themes / write_themes scopes for apps can come later.
@@ -212,6 +270,9 @@ export const themes = {
     .output(themeRowOutput)
     .input(z.object({ themeId, name, document }))
     .handler(async ({ input, context }) => {
+      if (!(await shopTemplateService.isBuiltinThemeEnabled(input.themeId))) {
+        return null
+      }
       const row = await themeService.ensure(context.shop.id, {
         themeId: input.themeId,
         name: input.name,
@@ -225,11 +286,50 @@ export const themes = {
     .route({ method: 'POST', path: '/admin/themes' })
     .output(themeRowOutput.unwrap())
     .input(z.object({ themeId, name, document }))
-    .handler(async ({ input, context }) =>
-      summary(
+    .handler(async ({ input, context }) => {
+      if (!(await shopTemplateService.isBuiltinThemeEnabled(input.themeId))) {
+        throw new ORPCError('FORBIDDEN', { message: 'This theme template is currently disabled by the platform' })
+      }
+      return summary(
         await themeService.create(context.shop.id, { themeId: input.themeId, name: input.name, draft: input.document }),
-      ),
-    ),
+      )
+    }),
+  // Platform-managed active shop templates (built-in themes and custom full-shop presets)
+  templates: read
+    .route({ method: 'GET', path: '/admin/themes/templates' })
+    .output(merchantTemplateListOutput)
+    .handler(() => shopTemplateService.listActiveMerchantTemplates()),
+  // Adds a copy of an active platform shop template into the shop's theme library
+  addFromTemplate: write
+    .route({ method: 'POST', path: '/admin/themes/templates/{id}' })
+    .output(themeRowOutput.unwrap())
+    .input(z.object({ id: z.string().min(1).max(120), name: name.optional(), document: document.optional() }))
+    .handler(async ({ input, context }) => {
+      const tpl = found(await shopTemplateService.getActiveTemplateById(input.id))
+      let draft: ThemeDocument
+      if (tpl.payload.theme?.document) {
+        draft = ThemeDocument.parse(tpl.payload.theme.document)
+      } else if (input.document) {
+        draft = input.document
+      } else if (context.shop.storefrontUrl) {
+        const definition = await storefrontTheme(context.shop.storefrontUrl, tpl.baseThemeId)
+        draft = defaultDocument(definition)
+      } else {
+        const discovered = await shopTemplateService.discoverBuiltinThemes()
+        const def = discovered.find((d) => d.id === tpl.baseThemeId)?.definition
+        draft = def ? defaultDocument(def) : { settings: {}, pages: {} }
+      }
+      const files = tpl.payload.theme?.files ?? {}
+      const filesVersion = Object.keys(files).length > 0 ? 1 : 0
+      const row = await themeService.create(context.shop.id, {
+        themeId: tpl.baseThemeId,
+        name: input.name ?? tpl.name,
+        draft,
+        files,
+        filesVersion,
+      })
+      return summary(row)
+    }),
   // The Theme Store: styles from the connected marketplace, for themes storefronts include
   store: read
     .route({ method: 'GET', path: '/admin/themes/store' })
@@ -325,17 +425,19 @@ export const themes = {
       )
       return { draft: row.draft, publishedAt: row.publishedAt, updatedAt: row.updatedAt }
     }),
-  // Imports a ThemeDocument JSON into the copy's draft; strips `code` settings when the storefront definition is reachable
+  // Imports a ThemeDocument JSON into the copy's draft; strips `code` settings strictly (fail-closed if storefront is configured)
   importSettings: write
     .route({ method: 'POST', path: '/admin/themes/{id}/import' })
     .output(themeDraftOutput)
     .input(id.extend({ document }))
     .handler(async ({ input, context }) => {
       const copy = found(await themeService.get(context.shop.id, input.id))
-      let safeDoc = input.document
+      let safeDoc: ThemeDocument
       if (context.shop.storefrontUrl) {
-        const definition = await storefrontTheme(context.shop.storefrontUrl, copy.themeId).catch(() => null)
-        if (definition) safeDoc = withoutCodeSettings(definition, input.document)
+        const definition = await storefrontTheme(context.shop.storefrontUrl, copy.themeId)
+        safeDoc = withoutCodeSettings(definition, input.document)
+      } else {
+        safeDoc = sanitizeUntypedThemeDocument(input.document)
       }
       const row = found(await themeService.saveDraft(context.shop.id, input.id, safeDoc))
       return { draft: row.draft, updatedAt: row.updatedAt }

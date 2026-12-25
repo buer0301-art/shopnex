@@ -211,7 +211,7 @@ function MethodDialog({
           <DialogDescription>
             {appMethod
               ? 'Taken by a payments app. Its settings (keys, accounts) are in the app: Manage.'
-              : 'For payments that happen outside ShopNex.'}
+              : 'For payments that happen outside ShopZero.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate>

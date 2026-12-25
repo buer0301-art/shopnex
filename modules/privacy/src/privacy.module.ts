@@ -6,6 +6,7 @@ import { customers as customerRoutes } from './privacy.router'
 export const privacyModule = defineModule({
   name: 'privacy',
   dependsOn: [
+    'analytics',
     'auth',
     'automations',
     'cart',

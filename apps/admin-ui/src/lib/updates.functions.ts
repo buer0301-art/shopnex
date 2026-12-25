@@ -71,7 +71,7 @@ const updaterDir = () => process.env.SHOPNEX_UPDATER_DIR || null
 // Super admins only: updating is a server-level decision, and the answer is the same for every shop.
 async function requireSuperAdmin(): Promise<boolean> {
   const session = await getAdminSession(getRequest().headers)
-  return !!session && isSuperAdmin(session.user)
+  return !!session && !session.user.mustChangePassword && isSuperAdmin(session.user)
 }
 
 export const getUpdateStatus = publicFn({ method: 'GET' }).handler(async (): Promise<UpdateStatus | null> => {

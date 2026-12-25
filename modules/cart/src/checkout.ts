@@ -17,7 +17,7 @@ import { listShippingRates } from './checkout-settings'
 import { CartError } from './cart.errors'
 import { shops, type CheckoutFieldRule } from '@shopnex/core/schema'
 import { products } from '@shopnex/catalog/schema'
-import { checkoutCredit, type CheckoutCredit } from './cart.hooks'
+import { checkoutCompleted, checkoutCredit, type CheckoutCredit } from './cart.hooks'
 import { type MailingAddress, orders } from '@shopnex/orders/schema'
 
 export type CheckoutInput = {
@@ -114,12 +114,13 @@ export async function options(
   conn: Conn,
   quote?: { cart: CartView; address?: QuoteAddress },
 ) {
+  const digitalOnly = Boolean(quote?.cart && quote.cart.lines.length > 0 && quote.cart.lines.every((l) => l.isGiftCard))
   const [rates, methods, carrierServices, carrierRates, fields] = await all(conn, [
-    () => listShippingRates(shopId, { activeOnly: true }, conn),
+    () => (digitalOnly ? Promise.resolve([]) : listShippingRates(shopId, { activeOnly: true }, conn)),
     () => paymentMethodService.list(shopId, { activeOnly: true }, conn),
-    () => carrierService.list(shopId, { usableOnly: true }, conn),
+    () => (digitalOnly ? Promise.resolve([]) : carrierService.list(shopId, { usableOnly: true }, conn)),
     async () =>
-      quote?.address?.countryCode
+      !digitalOnly && quote?.address?.countryCode
         ? carrierService.quote(shopId, quoteInput(quote.cart, quote.address), conn)
         : Promise.resolve([]),
     () => checkoutFields(shopId, conn),
@@ -182,12 +183,13 @@ export function missingField(
     phone?: string | null
     shippingAddress?: { phone?: string | null; company?: string | null; address2?: string | null } | null
   },
+  requiresShipping = false,
 ): keyof CheckoutFields | null {
   const filled = (v: string | null | undefined) => typeof v === 'string' && v.trim().length > 0
   if (fields.phone === 'required' && !filled(input.phone) && !filled(input.shippingAddress?.phone)) return 'phone'
   const a = input.shippingAddress
-  if (a && fields.company === 'required' && !filled(a.company)) return 'company'
-  if (a && fields.address2 === 'required' && !filled(a.address2)) return 'address2'
+  if ((a || requiresShipping) && fields.company === 'required' && !filled(a?.company)) return 'company'
+  if ((a || requiresShipping) && fields.address2 === 'required' && !filled(a?.address2)) return 'address2'
   return null
 }
 
@@ -226,16 +228,27 @@ export async function estimate(
   shopId: string,
   cart: CartView,
   conn: Conn,
-  input: { shippingRateId?: string; address?: QuoteAddress; giftCardCode?: string; visitorIp?: string | null } = {},
+  input: {
+    shippingRateId?: string
+    address?: QuoteAddress
+    giftCardCode?: string
+    visitorIp?: string | null
+    shippingRates?: Awaited<ReturnType<typeof options>>['shippingRates']
+  } = {},
 ) {
   const [{ shippingRates }, tax] = await all(conn, [
-    () => options(shopId, cart.subtotalCents, conn, { cart, address: input.address }),
+    () =>
+      input.shippingRates
+        ? Promise.resolve({ shippingRates: input.shippingRates })
+        : options(shopId, cart.subtotalCents, conn, { cart, address: input.address }),
     () => taxContext(shopId, conn),
   ])
   const rate = input.shippingRateId ? shippingRates.find((r) => r.id === input.shippingRateId) : shippingRates[0]
   if (input.shippingRateId && !rate) throw new CartError('INVALID_SHIPPING_RATE', 'Choose an available shipping method')
   const totals = calculate({
     lines: cart.lines.map((l) => l.lineTotalCents),
+    nonTaxableLines: cart.lines.map((l) => Boolean(l.isGiftCard)),
+    currency: cart.currency,
     shippingCents: rate?.priceCents ?? 0,
     discount: cart.discount,
     taxRate: taxRateFor(tax.taxRates, input.address),
@@ -312,6 +325,8 @@ export type CompleteOptions = {
   returnUrl: string
   /** The visitor's address, for limits on guessing gift card codes */
   visitorIp?: string | null
+  /** Public storefront checkouts always require a valid shipping address when physical items are present */
+  requireShippingAddress?: boolean
 }
 
 /**
@@ -336,7 +351,7 @@ export async function complete(shopId: string, token: string, input: CheckoutInp
       if (check.error) throw new CartError('GIFT_CARD_NOT_APPLICABLE', check.error)
     }
   }
-  const placed = await placeOrder(shopId, token, input, conn)
+  const placed = await placeOrder(shopId, token, input, conn, opts.requireShippingAddress)
   const [order] = await conn
     .select({
       paymentGateway: orders.paymentGateway,
@@ -372,22 +387,40 @@ export async function complete(shopId: string, token: string, input: CheckoutInp
 // One transaction: lock cart → create order (prices snapshotted, stock reserved) → mark cart completed.
 // Idempotent: completing an already-completed cart returns the same order instead of creating another.
 // A shop without shipping rates charges no shipping; a shop with payment methods requires one.
-async function placeOrder(shopId: string, token: string, input: CheckoutInput, conn: Conn) {
+const lineSignature = (lines: { variantId: string; quantity: number }[]) =>
+  lines
+    .map((l) => `${l.variantId}:${String(l.quantity)}`)
+    .sort()
+    .join(',')
+
+function hasCompleteShippingAddress(address: MailingAddress | undefined): address is MailingAddress {
+  if (!address) return false
+  const filled = (v: string | null | undefined) => typeof v === 'string' && v.trim().length > 0
+  return filled(address.countryCode) && filled(address.address1) && filled(address.city) && filled(address.lastName)
+}
+
+async function placeOrder(
+  shopId: string,
+  token: string,
+  input: CheckoutInput,
+  conn: Conn,
+  requireAddressForPhysical = false,
+) {
   // The rule of `options` applies here too: when a carrier app prices the cart only its rates are on offer, and the
   // price is its answer now (asked again here, outside the transaction since it calls another server), whatever the
   // browser showed
   let carrierRate: Awaited<ReturnType<typeof carrierService.quote>>[number] | null = null
+  let quotedSignature: string | null = null
   // Only a point this instance listed for the chosen rate counts (the API can send anything); stored shape
   const chose = input.shippingRateId
   const point = input.pickupPoint && chose ? carrierService.verifyPickupPoint(shopId, chose, input.pickupPoint) : null
   const found = await cartService.findByToken(shopId, token, conn)
   if (found && found.status !== 'completed') {
-    if (input.shippingAddress?.countryCode) {
-      const quoted = await carrierService.quote(
-        shopId,
-        quoteInput(await cartService.view(found, conn), input.shippingAddress, point),
-        conn,
-      )
+    const view = await cartService.view(found, conn)
+    const digitalOnly = view.lines.length > 0 && view.lines.every((l) => l.isGiftCard)
+    if (!digitalOnly && input.shippingAddress?.countryCode) {
+      quotedSignature = lineSignature(view.lines)
+      const quoted = await carrierService.quote(shopId, quoteInput(view, input.shippingAddress, point), conn)
       if (quoted.length > 0) {
         carrierRate = (chose ? quoted.find((r) => r.id === chose) : quoted[0]) ?? null
         if (!carrierRate) throw new CartError('INVALID_SHIPPING_RATE', 'Choose an available shipping method')
@@ -395,7 +428,7 @@ async function placeOrder(shopId: string, token: string, input: CheckoutInput, c
           throw new CartError('PICKUP_POINT_REQUIRED', 'Choose a pickup point from the list for this shipping method')
       }
     }
-    if (!carrierRate && chose && carrierService.isCarrierRateId(chose)) {
+    if (!digitalOnly && !carrierRate && chose && carrierService.isCarrierRateId(chose)) {
       throw new CartError(
         'INVALID_SHIPPING_RATE',
         input.shippingAddress
@@ -417,30 +450,50 @@ async function placeOrder(shopId: string, token: string, input: CheckoutInput, c
         orderNumber: order!.orderNumber,
         alreadyCompleted: true,
         // Retrying: the method of the last attempt
-        paymentMethodId: null as string | null,
+        paymentMethodId: input.paymentMethodId ?? null,
       }
     }
 
     const items = await cartService.lineInputs(tx, cart.id)
     if (items.length === 0) throw new CartError('EMPTY_CART', 'Cart is empty')
+    if (quotedSignature !== null && lineSignature(items) !== quotedSignature) {
+      throw new CartError(
+        'INVALID_SHIPPING_RATE',
+        'Cart items changed while shipping was calculated — please review shipping',
+      )
+    }
 
     // A product may have been unpublished (from this channel) or archived since it was added
-    const sellable = new Set(
-      (
-        await variantService.getManyByIds(
-          shopId,
-          items.map((i) => i.variantId),
-          tx,
-          { channelId: cart.channelId },
-        )
-      )
-        .filter((r) => r.productStatus === 'active')
-        .map((r) => r.variant.id),
+    const variantRows = await variantService.getManyByIds(
+      shopId,
+      items.map((i) => i.variantId),
+      tx,
+      { channelId: cart.channelId },
     )
+    const sellable = new Set(variantRows.filter((r) => r.productStatus === 'active').map((r) => r.variant.id))
     const unsellable = items.map((i) => i.variantId).filter((id) => !sellable.has(id))
     if (unsellable.length) {
       throw new CartError('VARIANT_NOT_FOUND', 'Some items are no longer available', { variantIds: unsellable })
     }
+
+    const productIds = [...new Set(variantRows.map((r) => r.variant.productId))]
+    const giftProducts = new Set(
+      productIds.length
+        ? (
+            await tx
+              .select({ id: products.id, isGiftCard: products.isGiftCard })
+              .from(products)
+              .where(inArray(products.id, productIds))
+          )
+            .filter((p) => p.isGiftCard)
+            .map((p) => p.id)
+        : [],
+    )
+    const variantProduct = new Map(variantRows.map((r) => [r.variant.id, r.variant.productId]))
+    const requiresShipping = items.some((i) => {
+      const pid = variantProduct.get(i.variantId)
+      return !pid || !giftProducts.has(pid)
+    })
 
     const [shop] = await tx
       .select({
@@ -452,34 +505,50 @@ async function placeOrder(shopId: string, token: string, input: CheckoutInput, c
       .from(shops)
       .where(eq(shops.id, shopId))
     // A shop that lists the countries it sells to doesn't ship anywhere else (an empty list = no limit)
-    const country = input.shippingAddress?.countryCode.toUpperCase()
+    const country = input.shippingAddress?.countryCode?.trim().toUpperCase()
     const shipToCountries = shop?.shipToCountries ?? []
-    if (country && shipToCountries.length > 0 && !shipToCountries.includes(country)) {
-      throw new CartError('INVALID_SHIPPING_RATE', "We can't ship to this country")
+    if (requiresShipping && shipToCountries.length > 0) {
+      if (!hasCompleteShippingAddress(input.shippingAddress)) {
+        throw new CartError('CHECKOUT_FIELD_REQUIRED', 'Enter a shipping address')
+      }
+      if (!country || !shipToCountries.includes(country)) {
+        throw new CartError('INVALID_SHIPPING_RATE', "We can't ship to this country")
+      }
     }
     // The fields the shop requires at checkout (Settings → General → Checkout fields)
-    const missing = shop ? missingField(shop, input) : null
+    const missing = shop ? missingField(shop, input, requiresShipping) : null
     if (missing) throw new CartError('CHECKOUT_FIELD_REQUIRED', MISSING_MESSAGE[missing], { field: missing })
 
-    const [rates, methods] = await all(tx, [
-      () => listShippingRates(shopId, { activeOnly: true }, tx),
+    const [rates, methods, usableCarriers, taxRates] = await all(tx, [
+      () => (requiresShipping ? listShippingRates(shopId, { activeOnly: true }, tx) : Promise.resolve([])),
       () => paymentMethodService.list(shopId, { activeOnly: true }, tx),
+      () => (requiresShipping ? carrierService.list(shopId, { usableOnly: true }, tx) : Promise.resolve([])),
+      () => (requiresShipping ? taxService.list(shopId, tx) : Promise.resolve([])),
     ])
-    const rate = carrierRate
-      ? { name: carrierRate.title, id: carrierRate.id, priceCents: carrierRate.priceCents, freeAboveCents: null }
-      : input.shippingRateId
-        ? rates.find((r) => r.id === input.shippingRateId)
-        : rates[0]
-    if (input.shippingRateId && !rate)
+    const rate = !requiresShipping
+      ? undefined
+      : carrierRate
+        ? { name: carrierRate.title, id: carrierRate.id, priceCents: carrierRate.priceCents, freeAboveCents: null }
+        : input.shippingRateId
+          ? rates.find((r) => r.id === input.shippingRateId)
+          : rates[0]
+    if (requiresShipping && input.shippingRateId && !rate)
       throw new CartError('INVALID_SHIPPING_RATE', 'Choose an available shipping method')
     // Shipping that comes from carrier apps is charged for: with no method chosen, or none offered for this address,
     // the order would ship for free
-    if (!rate && (await carrierService.list(shopId, { usableOnly: true }, tx)).length > 0) {
+    if (requiresShipping && !rate && usableCarriers.length > 0) {
       throw new CartError('INVALID_SHIPPING_RATE', "We can't ship to this address: no shipping method is available")
     }
     const method = input.paymentMethodId ? methods.find((m) => m.id === input.paymentMethodId) : methods[0]
     if (input.paymentMethodId && !method)
       throw new CartError('INVALID_PAYMENT_METHOD', 'Choose an available payment method')
+    if (
+      requiresShipping &&
+      (requireAddressForPhysical || rates.length > 0 || usableCarriers.length > 0 || taxRates.length > 0) &&
+      !hasCompleteShippingAddress(input.shippingAddress)
+    ) {
+      throw new CartError('CHECKOUT_FIELD_REQUIRED', 'Enter a shipping address')
+    }
 
     const order = await orderService.create(
       shopId,
@@ -523,6 +592,7 @@ async function placeOrder(shopId: string, token: string, input: CheckoutInput, c
       if (spend.error) throw new CartError('GIFT_CARD_NOT_APPLICABLE', spend.error)
     }
     await cartService.markCompleted(tx, cart.id, order)
+    await checkoutCompleted.run(tx, { shopId, cartId: cart.id, orderId: order.id })
     return {
       orderId: order.id,
       orderNumber: order.orderNumber,

@@ -1,0 +1,19 @@
+{%- assign img = section.settings.image -%}
+{%- if img == blank -%}{%- assign img = 'masonry-2.jpg' | asset_url -%}{%- endif -%}
+<section class="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 lg:px-8">
+  <div class="grid grid-cols-1 overflow-hidden border border-line bg-surface lg:grid-cols-12">
+    <div class="lg:col-span-6">
+      <img src="{{ img }}" alt="{{ section.settings.heading }}" loading="lazy" class="h-full min-h-[320px] w-full object-cover" />
+    </div>
+    <div class="flex flex-col justify-center p-8 md:p-14 lg:col-span-6">
+      {%- if section.settings.eyebrow != blank -%}<span class="eyebrow">{{ section.settings.eyebrow }}</span>{%- endif -%}
+      <h2 class="section-title m-0 mt-2">{{ section.settings.heading }}</h2>
+      {%- if section.settings.body != blank -%}<p class="m-0 mt-4 text-[15px] leading-[1.8] text-ink-2">{{ section.settings.body }}</p>{%- endif -%}
+      {%- if section.settings.button_label != blank -%}
+        <div class="mt-8">
+          <a href="{{ section.settings.button_link | default: '/products' }}" class="btn">{{ section.settings.button_label }}</a>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</section>

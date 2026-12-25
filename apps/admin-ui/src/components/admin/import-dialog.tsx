@@ -56,7 +56,7 @@ const PLATFORMS = {
   shopify: { label: 'Shopify', icon: ShopifyLogo },
   woocommerce: { label: 'WooCommerce', icon: WooCommerceLogo },
   magento: { label: 'Magento', icon: MagentoLogo },
-  shopnex: { label: 'ShopNex', icon: ShopnexLogo },
+  shopnex: { label: 'ShopZero', icon: ShopnexLogo },
 }
 export type Platform = keyof typeof PLATFORMS
 

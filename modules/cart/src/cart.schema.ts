@@ -9,6 +9,8 @@ import { productVariants } from '@shopnex/catalog/schema'
 import { channels } from '@shopnex/channels/schema'
 import { type CustomFieldValues } from '@shopnex/custom-fields/schema'
 
+import type { CartAnalyticsContext } from '@shopnex/storefront-sdk/analytics'
+
 export const CART_STATUSES = ['active', 'completed'] as const
 export type CartStatus = (typeof CART_STATUSES)[number]
 
@@ -35,6 +37,7 @@ export const carts = pgTable(
     discountCode: text('discount_code'),
     // The language the buyer shops in (a language the shop publishes, or its own), so the hosted checkout speaks it too
     language: text('language'),
+    analyticsContext: jsonb('analytics_context').$type<CartAnalyticsContext | null>(),
     // Values for the shop's order custom fields, set by the theme (a pickup point, a gift message); copied to the order at checkout
     customFields: jsonb('custom_fields').$type<CustomFieldValues>().notNull().default({}),
     expiresAt: timestamp('expires_at').notNull(),

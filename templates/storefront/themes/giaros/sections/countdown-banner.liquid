@@ -1,0 +1,39 @@
+{%- comment -%}
+  Giaros signature live countdown flash-sale banner: full-width moody photography with
+  centered crisp white countdown tiles driven by src/ui.ts.
+{%- endcomment -%}
+{%- assign s = section.settings -%}
+<section class="relative my-10 overflow-hidden bg-[#141416] text-white">
+  {%- if s.image != blank -%}
+    <img src="{{ s.image | image_url: width: 1600 }}" alt="{{ s.heading }}" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+    <div class="absolute inset-0 bg-black/55"></div>
+  {%- endif %}
+
+  <div class="relative mx-auto flex min-h-[380px] max-w-[1160px] flex-col items-center justify-center gap-6 px-4 py-16 text-center sm:px-6 lg:px-8">
+    {%- if s.eyebrow != blank %}<span class="text-[11px] font-semibold tracking-[0.28em] text-acc uppercase">{{ s.eyebrow }}</span>{%- endif %}
+    {%- if s.heading != blank %}<h2 class="font-display m-0 text-[32px] tracking-[0.06em] text-white uppercase md:text-[44px]">{{ s.heading }}</h2>{%- endif %}
+    <div data-countdown="{{ s.end_date }}" class="flex flex-wrap items-center justify-center gap-3 md:gap-4">
+      <div class="flex min-w-[72px] flex-col items-center bg-white px-4 py-3 text-[#111111]">
+        <span data-cd-days class="font-display text-[26px] font-semibold">03</span>
+        <span class="text-[10px] tracking-[0.14em] text-neutral-500 uppercase">Days</span>
+      </div>
+      <div class="flex min-w-[72px] flex-col items-center bg-white px-4 py-3 text-[#111111]">
+        <span data-cd-hours class="font-display text-[26px] font-semibold">07</span>
+        <span class="text-[10px] tracking-[0.14em] text-neutral-500 uppercase">Hours</span>
+      </div>
+      <div class="flex min-w-[72px] flex-col items-center bg-white px-4 py-3 text-[#111111]">
+        <span data-cd-mins class="font-display text-[26px] font-semibold">42</span>
+        <span class="text-[10px] tracking-[0.14em] text-neutral-500 uppercase">Mins</span>
+      </div>
+      <div class="flex min-w-[72px] flex-col items-center bg-white px-4 py-3 text-[#111111]">
+        <span data-cd-secs class="font-display text-[26px] font-semibold">18</span>
+        <span class="text-[10px] tracking-[0.14em] text-neutral-500 uppercase">Secs</span>
+      </div>
+    </div>
+    {%- if s.button_label != blank %}
+      <a href="{{ s.button_link | default: '/products' }}" class="mt-2 inline-flex items-center justify-center bg-white px-8 py-3 text-[12px] font-semibold tracking-[0.18em] text-[#111111] uppercase transition hover:bg-acc hover:text-white">
+        {{ s.button_label }}
+      </a>
+    {%- endif %}
+  </div>
+</section>

@@ -32,7 +32,7 @@ const LIMIT = 5
 
 // Creation shortcuts; the list pages open their create dialog on ?new=1
 const ACTIONS = [
-  { href: '/admin/products', label: 'New product', icon: PackageIcon, search: { new: 1 } },
+  { href: '/admin/products/new', label: 'New product', icon: PackageIcon },
   { href: '/admin/discounts', label: 'New discount', icon: TicketPercentIcon, search: { new: 1 } },
   { href: '/admin/collections/new', label: 'New collection', icon: LayersIcon },
 ] as const

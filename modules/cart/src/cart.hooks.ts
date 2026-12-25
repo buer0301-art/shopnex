@@ -37,3 +37,6 @@ export const checkoutCredit = defineHook<
   },
   Conn
 >('checkout.credit')
+
+/** The order exists and the cart is already linked to it, inside the checkout transaction. */
+export const checkoutCompleted = defineHook<{ shopId: string; cartId: string; orderId: string }, Conn>('checkout.completed')

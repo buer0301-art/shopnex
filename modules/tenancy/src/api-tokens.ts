@@ -4,7 +4,7 @@ import { db, type Conn } from '@shopnex/db'
 import { normalizeScopes } from '@shopnex/core/scopes'
 import { webhookService } from '@shopnex/webhooks'
 import { log } from './log'
-import { isShopActive } from './tenants'
+import { isTenantActive } from './tenants'
 import { type ApiScope, type ApiToken, apiTokens, apps, type Shop, shops } from '@shopnex/core/schema'
 
 export const API_TOKEN_PREFIX = 'sk_'
@@ -99,7 +99,7 @@ export async function resolveApiToken(token: string): Promise<{ token: ApiToken;
     // An app's token (no app: a merchant's own) stops working while the app is delisted, and comes back if it is listed again
     .leftJoin(apps, eq(apps.id, apiTokens.appId))
     .where(and(eq(apiTokens.tokenHash, hash(token)), isNull(apiTokens.revokedAt), isNull(apps.delistedAt), or(isNull(apps.tenantId), eq(apps.tenantId, shops.tenantId))))
-  if (!row || !(await isShopActive(row.shop))) return null
+  if (!row || !(await isTenantActive(row.shop))) return null
   touchToken(row.token.id)
   return row
 }

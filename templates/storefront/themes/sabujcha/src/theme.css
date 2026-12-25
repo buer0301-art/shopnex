@@ -1,0 +1,111 @@
+@import 'tailwindcss' source('../');
+
+@theme {
+  --color-ink: #22261e;
+  --color-ink-2: #5d6457;
+  --color-line: #e4e8df;
+  --color-page: #ffffff;
+  --color-surface: #f5f7f2;
+  --color-photo: #f3f5f0;
+  --color-acc: #519f10;
+  --color-sale: #c94c2e;
+  --color-ok: #3c8012;
+  --color-err: #c2392b;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Lora', Georgia, serif;
+}
+
+@layer base {
+  body {
+    overflow-x: hidden;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-acc px-7 py-3.5 text-[12px] font-semibold tracking-[0.14em] uppercase text-white transition duration-200 hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn-o {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-ink/25 bg-transparent px-7 py-3.5 text-[12px] font-semibold tracking-[0.14em] uppercase text-ink transition duration-200 hover:border-acc hover:bg-acc hover:text-white;
+  }
+  .ico {
+    @apply h-[20px] w-[20px] fill-none stroke-current stroke-[1.6] [stroke-linecap:round] [stroke-linejoin:round];
+  }
+  .ico-sm {
+    @apply h-[16px] w-[16px] fill-none stroke-current stroke-[1.7] [stroke-linecap:round] [stroke-linejoin:round];
+  }
+  .eyebrow {
+    @apply inline-block text-[11px] font-semibold tracking-[0.22em] uppercase text-acc;
+  }
+  .section-title {
+    @apply font-display text-[32px] leading-[1.18] font-semibold text-ink md:text-[42px];
+  }
+  .rte p {
+    @apply my-3 leading-[1.85] text-ink-2;
+  }
+  .rte h2,
+  .rte h3 {
+    @apply font-display mt-6 mb-2 text-[22px] font-semibold text-ink;
+  }
+  .rte ul,
+  .rte ol {
+    @apply my-3 pl-5 text-ink-2;
+  }
+  .rte a {
+    @apply underline decoration-acc underline-offset-4 hover:text-acc;
+  }
+  .stars {
+    @apply inline-flex items-center gap-[2px] text-[#519f10];
+  }
+  .stars svg {
+    @apply h-[14px] w-[14px] fill-current;
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes drawer-in-l {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.animate-modal {
+  animation: modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.animate-drawer {
+  animation: drawer-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.animate-drawer-l {
+  animation: drawer-in-l 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}

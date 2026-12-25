@@ -1,0 +1,27 @@
+# 线上 Oracle ARM64 生产服务器部署模板（配合 .github/workflows/deploy.yml 自动更新）
+# 用法：将本文件复制到服务器的 /data/shopzero/docker-compose.yml，替换尖括号内的真实配置即可。
+
+name: shopzero
+
+services:
+  shopzero:
+    image: ghcr.io/buer0301-art/shopnex:latest
+    container_name: shopzero
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - /data/shopzero/data:/data
+    environment:
+      DATABASE_URL: postgres://<PG用户名>:<PG密码>@<PG服务器IP>:5432/shopzero
+      SHOPNEX_SECRET: <32位以上随机字母数字_务必备份>
+      TENANCY_MODE: multi
+      OPEN_SIGNUP: "false"
+      DOMAIN: <你的域名.com>
+      ROOT_DOMAIN: <你的域名.com>
+      APP_URL: https://app.<你的域名.com>
+      ADMIN_HOST: app.<你的域名.com>
+      PLATFORM_URL: https://platform.<你的域名.com>
+      CLIENT_IP_HEADER: cf-connecting-ip

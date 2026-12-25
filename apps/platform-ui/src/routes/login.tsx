@@ -36,9 +36,18 @@ function Login() {
         }}
       >
         <div className="brand-link">
-          <span className="brand-mark">S</span>
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="22" height="22" fill="none">
+              <g strokeWidth="12" strokeLinecap="butt" strokeLinejoin="round">
+                <path d="M 102 39 V 34 A 20 20 0 0 0 82 14 H 38 A 20 20 0 0 0 18 34 V 36 A 18 18 0 0 0 36 54 H 44" stroke="#FAFAFA" />
+                <path d="M 18 81 V 86 A 20 20 0 0 0 38 106 H 82 A 20 20 0 0 0 102 86 V 84 A 18 18 0 0 0 84 66 H 76" stroke="#FAFAFA" />
+                <rect x="44" y="36" width="32" height="48" rx="10" stroke="#F97316" />
+                <line x1="46" y1="74" x2="74" y2="46" stroke="#F97316" strokeWidth="11" />
+              </g>
+            </svg>
+          </span>
           <span className="brand-text">
-            <span className="brand-title">ShopNex</span>
+            <span className="brand-title">ShopZero</span>
             <span className="brand-sub">{t('Platform Console')}</span>
           </span>
         </div>

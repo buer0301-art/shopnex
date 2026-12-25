@@ -349,15 +349,21 @@ describe('erase', () => {
     assert.equal(kept?.email, 'someone@example.test')
   })
 
-  test('carts lose the address and the link to the customer', async () => {
+  test('carts lose the address, customer link and analytics context', async () => {
     const c = await customer({ email: 'ada@example.test' })
-    const mine = await cart({ customerId: c.id, email: 'ada@example.test' })
-    const other = await cart({ email: 'someone@example.test' })
+    const analyticsContext = {
+      visitorId: 'test-visitor', sessionId: 'test-session', deviceType: 'desktop' as const,
+      consent: { analytics: true, marketing: false }, updatedAt: Date.now(),
+    }
+    const mine = await cart({ customerId: c.id, email: 'ada@example.test', analyticsContext })
+    const other = await cart({ email: 'someone@example.test', analyticsContext })
     const result = await privacyService.erase(SHOP, c.id, db)
     assert.equal(result.cartsCleared, 1)
     const [after] = await db.select().from(carts).where(eq(carts.id, mine.id))
-    assert.deepEqual([after?.email, after?.customerId], [null, null])
-    assert.equal((await db.select().from(carts).where(eq(carts.id, other.id)))[0]?.email, 'someone@example.test')
+    assert.deepEqual([after?.email, after?.customerId, after?.analyticsContext], [null, null, null])
+    const [untouched] = await db.select().from(carts).where(eq(carts.id, other.id))
+    assert.equal(untouched?.email, 'someone@example.test')
+    assert.deepEqual(untouched?.analyticsContext, analyticsContext)
   })
 
   test('emails sent to them lose recipient, subject and body; copies about their orders lose the body; the rows stay', async () => {

@@ -14,7 +14,7 @@ const { db, prepareDatabase, requireEmbeddedDatabase } = await import('@shopnex/
 requireEmbeddedDatabase()
 const { auth, withSignUpAllowed, getAdminSession, setActiveShop } = await import('@shopnex/auth')
 const { platformImpersonationGrants } = await import('@shopnex/auth/schema')
-const { app } = await import('../src')
+const { app, platformApp } = await import('../src')
 let cookie = ''
 let otherCookie = ''
 let actorId = ''
@@ -116,4 +116,96 @@ test('expired, revoked and forged impersonation credentials fail closed', async 
   assert.equal((await consume('x'.repeat(43))).status, 403)
   assert.equal((await request('v1/admin/shop', { cookie: `${cookie}; shopnex.platform-impersonation=forged` })).status, 401)
   assert.equal((await request('platform/tenants', { cookie: `${cookie}; shopnex.platform-impersonation=` })).status, 401)
+})
+
+test('host-only cross-domain impersonation works without shared parent auth cookie, blocks API token backdoors and blocks /api/auth/admin/*', async () => {
+  // Direct HTTP calls to Better Auth native /api/auth/admin/* are blocked even for superadmin cookies
+  assert.equal(
+    (
+      await request('auth/admin/set-role', {
+        cookie,
+        body: { userId: actorId, role: 'superadmin' },
+      })
+    ).status,
+    403,
+  )
+
+  // Ticket consumption without any Better Auth session cookie on the admin host
+  const grant = await create()
+  const consumed = await consume(grant.token, { cookie: '' })
+  assert.equal(consumed.status, 200)
+  const markerOnly = consumed.headers
+    .getSetCookie()
+    .find((value) => value.startsWith('shopnex.platform-impersonation='))!
+    .split(';')[0]!
+
+  // Impersonation cookie alone authenticates scoped shop access while keeping Platform isolated
+  const shopRes = await request('v1/admin/shop', { cookie: markerOnly })
+  assert.equal(shopRes.status, 200)
+  assert.equal(((await shopRes.json()) as { id: string }).id, 'target-shop')
+
+  // Creating permanent API tokens during impersonation is forbidden
+  const tokenRes = await request('v1/admin/api-tokens', {
+    cookie: markerOnly,
+    body: { name: 'Backdoor', scopes: ['read_products'] },
+  })
+  assert.equal(tokenRes.status, 403)
+
+  // Stopping impersonation with only the impersonation cookie revokes the grant cleanly
+  assert.equal((await request('auth/platform-impersonation/stop', { cookie: markerOnly, body: {} })).status, 200)
+  assert.equal((await request('v1/admin/shop', { cookie: markerOnly })).status, 401)
+})
+
+test('storefront hosts block auth, platform and cookie-based admin routes while serving storefront and pixel-frame', async () => {
+  const sfReq = (path: string, extraHeaders: Record<string, string> = {}) =>
+    app.request(`http://target-shop.localhost:3000/api/${path}`, {
+      headers: { host: 'target-shop.localhost:3000', cookie, ...extraHeaders },
+    })
+
+  assert.equal((await sfReq('auth/get-session')).status, 404)
+  assert.equal((await sfReq('platform/tenants')).status, 404)
+  assert.equal((await sfReq('v1/admin/shop')).status, 403)
+  assert.equal((await sfReq('v1/storefront/pixel-frame')).status, 200)
+})
+
+test('platformApp strips impersonation cookie from non-native Request subclasses without throwing', async () => {
+  const impersonatedCookie = `${cookie}; shopnex.platform-impersonation=active-token`
+  const makeSrvxLikeRequest = (url: string, method: string, bodyText?: string) => {
+    const controller = new AbortController()
+    const stream =
+      bodyText === undefined
+        ? null
+        : new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode(bodyText))
+              c.close()
+            },
+          })
+    const fake = Object.create(Request.prototype) as Request
+    Object.defineProperties(fake, {
+      url: { get: () => url },
+      method: { get: () => method },
+      headers: {
+        get: () =>
+          new Headers({
+            cookie: impersonatedCookie,
+            origin: process.env.PLATFORM_URL!,
+            'content-type': 'application/json',
+          }),
+      },
+      signal: { get: () => controller.signal },
+      body: { get: () => stream },
+    })
+    return fake
+  }
+
+  const sessionRes = await platformApp.fetch(
+    makeSrvxLikeRequest('http://localhost:3100/api/auth/get-session', 'GET'),
+  )
+  assert.equal(sessionRes.status, 200)
+
+  const rpcRes = await platformApp.fetch(
+    makeSrvxLikeRequest('http://localhost:3100/api/rpc/platform/tenants/list', 'POST', JSON.stringify({ json: {} })),
+  )
+  assert.equal(rpcRes.status, 200, await rpcRes.clone().text())
 })

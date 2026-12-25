@@ -1,0 +1,35 @@
+{%- assign v = product.first_available_variant -%}
+<article class="group flex flex-col">
+  <div class="relative aspect-square overflow-hidden bg-photo">
+    <a href="{{ product.url }}" class="block h-full w-full">
+      {%- if product.featured_image %}
+        <img
+          src="{{ product.featured_image | image_url: width: 800 }}"
+          alt="{{ product.featured_image.alt | default: product.title }}"
+          class="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105"
+          loading="lazy"
+        />
+      {%- endif %}
+    </a>
+    {%- if product.compare_at_price > product.price -%}
+      {%- assign saving = product.compare_at_price | minus: product.price | times: 100.0 | divided_by: product.compare_at_price | round -%}
+      <span class="badge-sale absolute top-3 right-3">-{{ saving }}%</span>
+    {%- endif %}
+    {%- if product.has_only_default_variant and v and v.available %}
+      <button
+        type="button"
+        data-add-to-cart="{{ v.id }}"
+        class="absolute inset-x-3 bottom-3 cursor-pointer bg-ink py-2.5 text-[11px] font-semibold tracking-[0.16em] text-page uppercase opacity-0 transition duration-200 hover:bg-acc hover:text-on-acc group-hover:opacity-100 focus:opacity-100"
+      >
+        {{ 'product.add_to_cart' | t }}
+      </button>
+    {%- endif %}
+  </div>
+  <div class="flex flex-col items-center gap-1 pt-3.5 text-center">
+    <a href="{{ product.url }}" class="text-[14px] font-medium text-ink transition hover:text-acc">{{ product.title }}</a>
+    <span class="flex items-center gap-2 text-[14px]">
+      {%- if product.compare_at_price > product.price -%}<s class="text-[13px] text-faint">{{ product.compare_at_price | money }}</s>{%- endif -%}
+      <span class="font-semibold text-acc">{{ product.price | money }}</span>
+    </span>
+  </div>
+</article>

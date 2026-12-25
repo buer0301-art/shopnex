@@ -1,0 +1,31 @@
+{%- assign s = section.settings -%}
+<section class="relative my-8 overflow-hidden bg-[#2b3b23] text-white">
+  {%- if s.image != blank -%}
+    <img
+      src="{{ s.image | image_url: width: 1600 }}"
+      alt="{{ s.heading }}"
+      class="absolute inset-0 h-full w-full object-cover"
+      loading="lazy"
+    />
+    <div class="absolute inset-0 bg-gradient-to-r from-black/70 via-black/40 to-transparent"></div>
+  {%- else -%}
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_78%_30%,color-mix(in_oklab,var(--color-secondary)_55%,transparent),transparent_55%),linear-gradient(120deg,#22301b_0%,#344a29_100%)]"></div>
+  {%- endif %}
+
+  <div class="relative mx-auto flex min-h-[360px] max-w-[1240px] items-center px-4 py-16 md:min-h-[420px] sm:px-6 lg:px-8">
+    <div class="flex max-w-[520px] flex-col items-start gap-4">
+      {%- if s.eyebrow != blank %}
+        <span class="rounded-full bg-white/15 px-3.5 py-1 text-[12px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-xs">{{ s.eyebrow }}</span>
+      {%- endif %}
+      {%- if s.heading != blank %}
+        <h2 class="font-display m-0 text-[34px] text-white md:text-[46px]">{{ s.heading }}</h2>
+      {%- endif %}
+      {%- if s.text != blank %}
+        <p class="m-0 text-[15px] leading-[24px] text-white/85">{{ s.text }}</p>
+      {%- endif %}
+      {%- if s.button_label != blank %}
+        <a href="{{ s.button_link | default: '/products' }}" class="btn mt-2">{{ s.button_label }}</a>
+      {%- endif %}
+    </div>
+  </div>
+</section>

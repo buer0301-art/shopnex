@@ -1,3 +1,4 @@
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, PlusIcon } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -33,6 +34,8 @@ const ACCESS_OPTIONS = [
   { value: 'read', label: 'Read' },
   { value: 'write', label: 'Read and write' },
 ] as const
+
+const READ_ACCESS_OPTIONS = ACCESS_OPTIONS.filter((option) => option.value !== 'write')
 
 const col = columnHelper<ApiToken>()
 const columns = [
@@ -195,6 +198,7 @@ function NewTokenButton() {
 
 // One access level per resource, stored as scopes (write_x, or read_x)
 export function ScopesField<T extends FieldValues>({ control }: { control: Control<T, any, any> }) {
+  const { t } = useAdminLocale()
   const id = useId()
   const { field, fieldState } = useController({ control, name: 'scopes' as FieldPath<T> })
   const scopes: ApiScope[] = field.value
@@ -209,21 +213,21 @@ export function ScopesField<T extends FieldValues>({ control }: { control: Contr
         {SCOPE_RESOURCES.map((r) => (
           <div key={r.key} className="flex items-center justify-between gap-4 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-sm font-medium">{r.label}</div>
-              <div className="text-xs text-muted-foreground">{r.hint}</div>
+              <div className="text-sm font-medium">{t(r.label)}</div>
+              <div className="text-xs text-muted-foreground">{t(r.hint)}</div>
             </div>
             <Select
-              items={ACCESS_OPTIONS}
+              items={r.readOnly ? READ_ACCESS_OPTIONS : ACCESS_OPTIONS}
               value={accessOf(scopes, r.key)}
               onValueChange={(value) => setAccess(r.key, value as Access)}
             >
-              <SelectTrigger aria-label={`${r.label} access`} onBlur={field.onBlur} className="w-40">
+              <SelectTrigger aria-label={t('{resource} access', { resource: t(r.label) })} onBlur={field.onBlur} className="w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ACCESS_OPTIONS.map((o) => (
+                {(r.readOnly ? READ_ACCESS_OPTIONS : ACCESS_OPTIONS).map((o) => (
                   <SelectItem key={o.value} value={o.value}>
-                    {o.label}
+                    {t(o.label)}
                   </SelectItem>
                 ))}
               </SelectContent>

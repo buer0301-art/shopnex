@@ -110,7 +110,7 @@ describe('providers: apps still installed', () => {
 describe('available: what staff can use', () => {
   const settings = (enabled: boolean) =>
     db.insert(aiSettings).values({
-      shopId: SHOP,
+      tenantId: fx.TENANT,
       provider: 'anthropic',
       model: 'claude-sonnet-5-5',
       apiKey: encryptSecret('sk-test'),
@@ -134,7 +134,7 @@ describe('available: what staff can use', () => {
     await settings(true)
     await fx.aiApp({ name: 'Writer', capabilities: ['product.seo'] })
     const list = await aiProviderService.available(SHOP)
-    assert.equal(list.length, 9)
+    assert.equal(list.length, 11)
     const seo = list.find((c) => c.capability === 'product.seo')!
     assert.deepEqual(
       seo.providers.map((p) => [p.id, p.name]),

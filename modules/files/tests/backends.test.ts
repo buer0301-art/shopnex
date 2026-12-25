@@ -99,8 +99,13 @@ after(async () => {
 })
 
 describe('settings', () => {
-  test('a shop that never configured a bucket uses the disk', async () => {
-    assert.deepEqual(await storage.getSettings(SHOP), { provider: 'local', s3: null })
+  test('a shop that never configured a bucket uses platform storage (backed by local disk by default)', async () => {
+    assert.deepEqual(await storage.getSettings(SHOP), {
+      provider: 'platform',
+      platformDefault: true,
+      platformBackend: 'local',
+      s3: null,
+    })
   })
 })
 
@@ -183,7 +188,7 @@ describe('switching to a bucket', () => {
         e instanceof FilesError && e.code === 'STORAGE_FAILED' && /Connection test failed \(upload\)/.test(e.message),
     )
     assert.deepEqual(await rows(), [])
-    assert.equal((await storage.getSettings(SHOP)).provider, 'local')
+    assert.equal((await storage.getSettings(SHOP)).provider, 'platform')
   })
 
   test('the same bucket again (rotated keys) updates the same row; the secret can be left out to keep it', async () => {
@@ -220,7 +225,8 @@ describe('back to the disk', () => {
     await storage.useS3(SHOP, bucket())
     const inBucket = await files.upload(SHOP, new File([png], 'bucket.png'))
     const settings = await storage.useLocal(SHOP)
-    assert.equal(settings.provider, 'local')
+    assert.equal(settings.provider, 'platform')
+    assert.equal(settings.platformBackend, 'local')
     assert.equal(settings.s3?.bucket, 'media')
     const onDisk = await files.upload(SHOP, new File([png], 'disk.png'))
     assert.equal(onDisk.storage, 'local')
@@ -242,7 +248,7 @@ test('platform storage isolates keys and remains readable after switching to a s
   Object.assign(process.env, env)
   try {
     const settings = await storage.getSettings(SHOP)
-    assert.deepEqual(settings, { provider: 'platform', platformDefault: true, s3: null })
+    assert.deepEqual(settings, { provider: 'platform', platformDefault: true, platformBackend: 's3', s3: null })
     const file = await files.upload(SHOP, new File([png], 'test.png'))
     assert.match(file.key, /^default\/default\/[a-f0-9-]+\.png$/)
     assert.ok(objects.has('/shared/' + file.key))

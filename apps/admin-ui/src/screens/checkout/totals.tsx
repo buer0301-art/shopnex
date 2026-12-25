@@ -41,6 +41,7 @@ export function useCheckoutTotals() {
 export function TotalsProvider({
   currency,
   lineTotals,
+  nonTaxableLines,
   discount,
   giftLinesCents = 0,
   tax,
@@ -51,6 +52,8 @@ export function TotalsProvider({
   currency: string
   /** Cart line totals (unit price × quantity) */
   lineTotals: number[]
+  /** Flags for tax-exempt lines such as gift cards */
+  nonTaxableLines?: readonly boolean[]
   /** The cart's discount code, when it applies */
   discount: PricingDiscount | null
   /** What the cart's gift card products cost: a gift card can't pay for those */
@@ -68,6 +71,8 @@ export function TotalsProvider({
   const value = useMemo<TotalsContextValue>(() => {
     const totals = calculate({
       lines: lineTotals,
+      nonTaxableLines,
+      currency,
       shippingCents: shippingCents ?? 0,
       discount,
       taxRate: taxRateFor(tax.taxRates, { countryCode: country, province }),
@@ -89,7 +94,7 @@ export function TotalsProvider({
       setProvince,
       setShippingCents,
     }
-  }, [lineTotals, shippingCents, discount, giftLinesCents, giftCard, tax, country, province, currency])
+  }, [lineTotals, nonTaxableLines, shippingCents, discount, giftLinesCents, giftCard, tax, country, province, currency])
   return <TotalsContext.Provider value={value}>{children}</TotalsContext.Provider>
 }
 

@@ -3,12 +3,13 @@ import { and, asc, count, desc, eq, inArray, ilike, isNotNull, or, sql } from 'd
 import { db, type Conn } from '@shopnex/db'
 import { DEFAULT_SHOP_ID, isMultiTenant } from './config'
 import { primaryRootDomain } from './platform-domains'
+import { invalidateStorefrontResolutionCache } from './resolution-cache'
 import { isSubdomainSlug, isUnderRoot, subdomainUrl } from './subdomains'
 import { configuredDomains } from './platform-domains'
 import { canonicalLanguage } from '@shopnex/languages/contract'
 import { likePattern } from './platform'
 import { shopDomains, shopMembers, tenantMembers, type ShopRole } from './tenancy.schema'
-import { type Shop, shops, tenants } from '@shopnex/core/schema'
+import { activeTenantCondition, type Shop, shops, tenants } from '@shopnex/core/schema'
 import { ensureShopTenantMember, isTenantActive } from './tenants'
 
 // Where a shop's storefront lives.
@@ -96,6 +97,7 @@ export async function updateShop(
   }
   if (Object.keys(values).length === 0) return getShopById(id)
   const [shop] = await db.update(shops).set(values).where(eq(shops.id, id)).returning()
+  invalidateStorefrontResolutionCache()
   return withStorefrontUrl(shop ?? null)
 }
 
@@ -109,7 +111,7 @@ export async function getFirstShop() {
     .select({ shop: shops })
     .from(shops)
     .innerJoin(tenants, eq(tenants.id, shops.tenantId))
-    .where(eq(tenants.status, 'active'))
+    .where(activeTenantCondition())
     .orderBy(asc(shops.createdAt))
     .limit(1)
   return withStorefrontUrl(row?.shop ?? null)
@@ -152,7 +154,7 @@ async function effectiveMembership(userId: string, shopId?: string) {
     .innerJoin(tenants, eq(tenants.id, shops.tenantId))
     .innerJoin(tenantMembers, tenantJoin(userId))
     .leftJoin(shopMembers, shopJoin(userId))
-    .where(and(eq(tenants.status, 'active'), hasAccess, shopId !== undefined ? eq(shops.id, shopId) : undefined))
+    .where(and(activeTenantCondition(), hasAccess, shopId !== undefined ? eq(shops.id, shopId) : undefined))
     .orderBy(sql`coalesce(${shopMembers.createdAt}, ${tenantMembers.createdAt})`, asc(shops.createdAt), asc(shops.id))
     .limit(1)
   return row ?? null
@@ -208,7 +210,7 @@ export async function listSwitchableShops(userId: string, superAdmin: boolean, s
     .innerJoin(tenants, eq(tenants.id, shops.tenantId))
     .leftJoin(tenantMembers, tenantJoin(userId))
     .leftJoin(shopMembers, shopJoin(userId))
-    .where(and(eq(tenants.status, 'active'), superAdmin ? undefined : and(isNotNull(tenantMembers.id), hasAccess), matches))
+    .where(and(activeTenantCondition(), superAdmin ? undefined : and(isNotNull(tenantMembers.id), hasAccess), matches))
     .orderBy(asc(tenants.name), asc(shops.tenantId), asc(shops.name), asc(shops.id))
     .limit(SWITCHER_LIMIT)
 }

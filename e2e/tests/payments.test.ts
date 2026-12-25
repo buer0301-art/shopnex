@@ -347,11 +347,9 @@ describe('payments app: refunds and expiry', () => {
     refundResolve = null
   })
 
-  // Rule 17. An order paid twice (two payment pages open on one order) is refunded against the one payment the app
-  // is told about, for the sum of both. The provider refuses more than that payment took, so the buyer is not repaid.
+  // Rule 17. An order paid twice (two payment pages open on one order) is refunded once per payment, up to what each took.
   test(
     'an order paid twice is refunded once per payment, each for what it took',
-    { todo: 'rule 17: one refund for the sum of both payments is sent against the latest one' },
     async () => {
       const placed = await checkout()
       const first = sessionOf(placed.orderId)

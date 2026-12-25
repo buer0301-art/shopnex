@@ -54,7 +54,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { formatDate } from '@/lib/format'
 import { client, orpc } from '@/lib/orpc'
 import { cn } from '@/lib/utils'
-import { AiThemePalette } from './ai-theme'
+import { AiPageBuilderDialog, AiThemePalette } from './ai-theme'
 import { PreviewFrame } from './preview-frame'
 import { ThemeHeader, ThemeSaveStatus, ViewControls, type SaveState } from './theme-header'
 import { ItemList, SectionList } from './section-list'
@@ -169,7 +169,7 @@ export function ThemeEditor({
     if (ok && dirty.current) return flush()
     setSaveState(ok ? 'saved' : 'error')
     return ok
-  }, [id])
+  }, [id, t])
 
   const applyDraft = useCallback(
     (next: ThemeDocument) => {
@@ -548,6 +548,18 @@ export function ThemeEditor({
         actions={
           <>
             <ThemeSaveStatus state={saveState} live={live} unpublished={unpublished} />
+            <AiPageBuilderDialog
+              themeId={id}
+              pageKey={activePageKey}
+              pageName={definition.pages[page]?.name ?? page}
+              definition={definition}
+              document={draft}
+              onApply={(nextDoc) => {
+                setSelected(null)
+                setSelectedBlockId(null)
+                update(nextDoc)
+              }}
+            />
             <ViewControls>
               <Button
                 variant="ghost"

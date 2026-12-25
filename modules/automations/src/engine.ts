@@ -137,9 +137,10 @@ async function claim(conn: Conn): Promise<AutomationRun[]> {
       )
       .for('update', { skipLocked: true })
     if (due.length === 0) return []
+    const leaseUntil = new Date(Date.now() + LEASE_MS)
     return tx
       .update(automationRuns)
-      .set({ nextRunAt: sql`now() + ${LEASE_MS} * interval '1 millisecond'` })
+      .set({ nextRunAt: leaseUntil })
       .where(
         inArray(
           automationRuns.id,
@@ -150,15 +151,24 @@ async function claim(conn: Conn): Promise<AutomationRun[]> {
   })
 }
 
-const save = (conn: Conn, id: string, patch: Partial<typeof automationRuns.$inferInsert>) =>
-  conn
+async function saveWithFence(
+  conn: Conn,
+  id: string,
+  lease: Date,
+  patch: Partial<typeof automationRuns.$inferInsert>,
+): Promise<Date | null> {
+  const [updated] = await conn
     .update(automationRuns)
     .set({ ...patch, updatedAt: new Date() })
-    .where(eq(automationRuns.id, id))
+    .where(and(eq(automationRuns.id, id), eq(automationRuns.status, 'pending'), eq(automationRuns.nextRunAt, lease)))
+    .returning({ nextRunAt: automationRuns.nextRunAt })
+  return updated?.nextRunAt ?? null
+}
 
 async function advance(run: AutomationRun, automation: Automation | undefined, deps: Deps, conn: Conn) {
+  let lease = run.nextRunAt
   if (!automation?.active) {
-    await save(conn, run.id, {
+    await saveWithFence(conn, run.id, lease, {
       status: 'cancelled',
       lastError: automation ? 'Automation turned off' : 'Automation deleted',
     })
@@ -168,12 +178,17 @@ async function advance(run: AutomationRun, automation: Automation | undefined, d
   const start = run.stepId ?? automation.steps[0]?.id
   if (!start || !nodes.has(start)) {
     // The step this run was waiting at was removed from the automation
-    await save(conn, run.id, { status: 'cancelled', lastError: 'The automation was changed: this step was removed' })
+    await saveWithFence(conn, run.id, lease, {
+      status: 'cancelled',
+      lastError: 'The automation was changed: this step was removed',
+    })
     return
   }
   let current: string = start
   let attempts = run.attempts
-  const finish = () => save(conn, run.id, { status: 'succeeded', stepId: null, attempts: 0, lastError: null })
+  const finish = async () => {
+    await saveWithFence(conn, run.id, lease, { status: 'succeeded', stepId: null, attempts: 0, lastError: null })
+  }
   // Steps that finish at once follow each other here; the loop ends in a wait, a failure or the end
   for (;;) {
     const { step, next } = nodes.get(current)!
@@ -181,7 +196,7 @@ async function advance(run: AutomationRun, automation: Automation | undefined, d
       // A wait that ends the automation has nothing after it: finish now rather than wake up for nothing
       if (!next) return finish()
       const nextRunAt = new Date(Date.now() + step.minutes * 60_000)
-      await save(conn, run.id, { stepId: next, attempts: 0, nextRunAt, lastError: null })
+      await saveWithFence(conn, run.id, lease, { stepId: next, attempts: 0, nextRunAt, lastError: null })
       return
     }
     if (step.type === 'branch') {
@@ -199,9 +214,9 @@ async function advance(run: AutomationRun, automation: Automation | undefined, d
       attempts += 1
       const retryIn = error instanceof StepError ? undefined : RETRY_DELAYS_S[attempts - 1]
       if (retryIn === undefined) {
-        await save(conn, run.id, { status: 'failed', stepId: current, attempts, lastError: message })
+        await saveWithFence(conn, run.id, lease, { status: 'failed', stepId: current, attempts, lastError: message })
       } else {
-        await save(conn, run.id, {
+        await saveWithFence(conn, run.id, lease, {
           stepId: current,
           attempts,
           lastError: message,
@@ -213,7 +228,15 @@ async function advance(run: AutomationRun, automation: Automation | undefined, d
     if (!next) return finish()
     current = next
     attempts = 0
-    await save(conn, run.id, { stepId: current, attempts, lastError: null })
+    const renewed = await saveWithFence(conn, run.id, lease, {
+      stepId: current,
+      attempts,
+      lastError: null,
+      nextRunAt: new Date(Math.max(Date.now() + LEASE_MS, lease.getTime() + 1)),
+    })
+    // Another worker took over after our lease expired: stop immediately to avoid duplicate steps
+    if (!renewed) return
+    lease = renewed
   }
 }
 

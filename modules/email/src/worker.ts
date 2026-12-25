@@ -27,9 +27,10 @@ async function claim(conn: Conn): Promise<EmailDelivery[]> {
       .limit(BATCH)
       .for('update', { skipLocked: true })
     if (due.length === 0) return []
+    const leaseUntil = new Date(Date.now() + LEASE_MS)
     return tx
       .update(emailDeliveries)
-      .set({ nextAttemptAt: sql`now() + ${LEASE_MS} * interval '1 millisecond'` })
+      .set({ nextAttemptAt: leaseUntil })
       .where(
         inArray(
           emailDeliveries.id,
@@ -41,6 +42,27 @@ async function claim(conn: Conn): Promise<EmailDelivery[]> {
 }
 
 async function attempt(delivery: EmailDelivery, conn: Conn) {
+  // Refresh the lease right before sending (millisecond-exact JS Date avoids Postgres microsecond truncation)
+  const nextLease = new Date(Math.max(Date.now() + LEASE_MS, delivery.nextAttemptAt.getTime() + 1))
+  const [leased] = await conn
+    .update(emailDeliveries)
+    .set({ nextAttemptAt: nextLease })
+    .where(
+      and(
+        eq(emailDeliveries.id, delivery.id),
+        eq(emailDeliveries.status, 'pending'),
+        eq(emailDeliveries.nextAttemptAt, delivery.nextAttemptAt),
+      ),
+    )
+    .returning({ nextAttemptAt: emailDeliveries.nextAttemptAt })
+  if (!leased) return
+
+  const leaseFence = and(
+    eq(emailDeliveries.id, delivery.id),
+    eq(emailDeliveries.status, 'pending'),
+    eq(emailDeliveries.nextAttemptAt, leased.nextAttemptAt),
+  )
+
   const now = new Date()
   const attempts = delivery.attempts + 1
   let status: EmailDelivery['status'] = 'sent'
@@ -52,7 +74,7 @@ async function attempt(delivery: EmailDelivery, conn: Conn) {
       await conn
         .update(emailDeliveries)
         .set({ status: 'skipped', lastError: reason, attempts, lastAttemptAt: now })
-        .where(eq(emailDeliveries.id, delivery.id))
+        .where(leaseFence)
       return
     }
     // Email turned off since it was queued: dropped, not retried
@@ -79,14 +101,37 @@ async function attempt(delivery: EmailDelivery, conn: Conn) {
       status,
       ...(status === 'pending' && { nextAttemptAt: new Date(now.getTime() + retryIn * 1000) }),
     })
-    .where(eq(emailDeliveries.id, delivery.id))
+    .where(leaseFence)
 }
 
 /** One pass: sends what's due. Returns how many deliveries it handled. */
 export async function processDue(conn: Conn) {
   const deliveries = await claim(conn)
+  let lastLeaseRenew = Date.now()
   // One at a time: SMTP providers rate-limit bursts, and order emails aren't urgent to the second
-  for (const delivery of deliveries) await attempt(delivery, conn)
+  for (let i = 0; i < deliveries.length; i++) {
+    await attempt(deliveries[i]!, conn)
+    // Keep remaining queued items in this batch leased if earlier SMTP sends were slow
+    if (i + 1 < deliveries.length && Date.now() - lastLeaseRenew >= LEASE_MS / 3) {
+      lastLeaseRenew = Date.now()
+      for (let j = i + 1; j < deliveries.length; j++) {
+        const pending = deliveries[j]!
+        const nextLease = new Date(Math.max(Date.now() + LEASE_MS, pending.nextAttemptAt.getTime() + 1))
+        const [renewed] = await conn
+          .update(emailDeliveries)
+          .set({ nextAttemptAt: nextLease })
+          .where(
+            and(
+              eq(emailDeliveries.id, pending.id),
+              eq(emailDeliveries.status, 'pending'),
+              eq(emailDeliveries.nextAttemptAt, pending.nextAttemptAt),
+            ),
+          )
+          .returning({ nextAttemptAt: emailDeliveries.nextAttemptAt })
+        if (renewed) pending.nextAttemptAt = renewed.nextAttemptAt
+      }
+    }
+  }
   return deliveries.length
 }
 

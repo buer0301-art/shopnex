@@ -1,0 +1,56 @@
+<div data-cart-modal class="fixed inset-0 z-[45] hidden justify-end bg-black/45 [&.open]:flex">
+  <div
+    role="dialog"
+    aria-modal="true"
+    aria-label="{{ 'cart.title' | t }}"
+    class="anim-slide flex w-[min(480px,100%)] flex-col gap-5 overflow-y-auto bg-page p-6 sm:p-8"
+  >
+    <div class="flex items-center gap-4">
+      <h2 class="font-display m-0 text-[30px]">{{ 'cart.title' | t }}</h2>
+      <span class="flex-1"></span>
+      <button type="button" data-cart-close aria-label="{{ 'general.close' | t }}" class="cursor-pointer transition hover:text-acc">
+        {% render 'icon', name: 'close', class: 'ico' %}
+      </button>
+    </div>
+    <div data-cart-lines class="flex flex-col"></div>
+
+    <div data-cart-summary class="hidden flex-col gap-5 border border-line bg-surface/60 p-5 [&.show]:flex">
+      <h3 class="m-0 text-[12px] font-medium tracking-[0.2em] uppercase">{{ 'cart.order_summary' | t }}</h3>
+      <div class="flex flex-col gap-3 text-[14px]">
+        <div class="flex items-center justify-between">
+          <span class="text-soft">{{ 'cart.subtotal' | t }}</span>
+          <span data-cart-subtotal class="font-medium"></span>
+        </div>
+        <div data-cart-discounts class="flex flex-col gap-3"></div>
+        <div class="flex items-center justify-between border-t border-line pt-3">
+          <span class="font-medium">{{ 'cart.total' | t }}</span>
+          <span data-cart-total class="text-[18px] font-semibold"></span>
+        </div>
+        <p class="m-0 text-[12px] text-faint">{{ 'cart.shipping_and_taxes_are_calculated_at' | t }}</p>
+      </div>
+      <form data-discount-form class="flex gap-2">
+        <label class="flex min-w-0 flex-1 items-center gap-2 border border-line bg-page px-3 py-2.5">
+          {% render 'icon', name: 'tag', class: 'ico-sm text-faint' %}
+          <input
+            name="code"
+            placeholder="{{ 'cart.add_promo_code' | t }}"
+            autocomplete="off"
+            class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
+          />
+        </label>
+        <button type="submit" class="btn-line px-4 py-2.5">{{ 'collection.apply' | t }}</button>
+      </form>
+      <p data-discount-note class="m-0 hidden text-[12px] text-sale [&.show]:block"></p>
+      <a data-cart-checkout class="btn w-full">
+        {{ 'cart.go_to_checkout' | t }}
+        {% render 'icon', name: 'arrow-right', class: 'ico-sm' %}
+      </a>
+    </div>
+  </div>
+</div>
+
+<div
+  data-toast
+  role="status"
+  class="anim-fade fixed bottom-8 left-1/2 z-[90] hidden max-w-[90vw] -translate-x-1/2 bg-ink px-6 py-3 text-[13px] tracking-[0.06em] text-page"
+></div>

@@ -19,6 +19,10 @@ export interface PricingTaxRate {
 export interface PricingInput {
   /** Line totals (unit price × quantity), in order */
   lines: number[]
+  /** Optional flags marking lines exempt from sales tax (e.g. gift cards, avoiding double taxation on purchase + spend) */
+  nonTaxableLines?: readonly boolean[]
+  /** Optional ISO 4217 currency code to align rounding with gateway minimum charge steps (e.g. TWD/HUF/BHD) */
+  currency?: string
   shippingCents: number
   /** A discount the buyer is allowed to use (eligibility other than the minimum subtotal is checked elsewhere) */
   discount?: PricingDiscount | null
@@ -27,6 +31,20 @@ export interface PricingInput {
   taxesIncluded: boolean
   taxShipping: boolean
 }
+
+const STEP_100_CURRENCIES = new Set(['HUF', 'TWD'])
+const STEP_10_CURRENCIES = new Set(['BHD', 'JOD', 'KWD', 'OMR', 'TND'])
+
+/** Minimum minor-unit increment accepted by payment gateways for a currency */
+export function currencyChargeStep(currency?: string): number {
+  if (!currency) return 1
+  const code = currency.toUpperCase()
+  if (STEP_100_CURRENCIES.has(code)) return 100
+  if (STEP_10_CURRENCIES.has(code)) return 10
+  return 1
+}
+
+const roundToStep = (value: number, step: number) => (step <= 1 ? Math.round(value) : Math.round(value / step) * step)
 
 export interface PricingResult {
   subtotalCents: number
@@ -59,46 +77,53 @@ export function taxRateFor<T extends Pick<PricingTaxRate, 'countryCode' | 'provi
   )
 }
 
-// Splits `amount` across `weights` proportionally; remainders go to the largest fractions so the parts add up
-function allocate(amount: number, weights: number[]): number[] {
+// Splits `amount` across `weights` proportionally in `step` increments; remainders go to the largest fractions
+function allocate(amount: number, weights: number[], step = 1): number[] {
   const total = weights.reduce((a, b) => a + b, 0)
   if (total === 0 || amount === 0) return weights.map(() => 0)
-  const exact = weights.map((w) => (amount * w) / total)
+  const units = Math.floor(amount / step)
+  const exact = weights.map((w) => (units * w) / total)
   const parts = exact.map(Math.floor)
-  let left = amount - parts.reduce((a, b) => a + b, 0)
+  let left = units - parts.reduce((a, b) => a + b, 0)
   const byFraction = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0])
   for (const [, i] of byFraction) {
     if (left <= 0) break
     parts[i] = (parts[i] ?? 0) + 1
     left -= 1
   }
-  return parts
+  return parts.map((p) => p * step)
 }
 
 // Tax on `base`: added on top (exclusive) or the part of `base` that is tax (inclusive)
-const taxOn = (base: number, ratePercent: number, included: boolean) =>
-  Math.round(included ? (base * ratePercent) / (100 + ratePercent) : (base * ratePercent) / 100)
+const taxOn = (base: number, ratePercent: number, included: boolean, step = 1) =>
+  roundToStep(included ? (base * ratePercent) / (100 + ratePercent) : (base * ratePercent) / 100, step)
 
 /** The tax on the lines (after their discounts) and, when the shop taxes it, on the shipping */
 function taxFor(
   input: PricingInput,
   lineDiscountCents: number[],
   shippingDiscountCents: number,
+  step: number,
 ): Pick<PricingResult, 'taxCents' | 'taxLines'> {
   const { taxRate } = input
   if (!taxRate || taxRate.ratePercent <= 0) return { taxCents: 0, taxLines: [] }
   const included = input.taxesIncluded
   let taxCents = input.lines.reduce(
-    (sum, l, i) => sum + taxOn(l - (lineDiscountCents[i] ?? 0), taxRate.ratePercent, included),
+    (sum, l, i) =>
+      input.nonTaxableLines?.[i]
+        ? sum
+        : sum + taxOn(l - (lineDiscountCents[i] ?? 0), taxRate.ratePercent, included, step),
     0,
   )
-  if (input.taxShipping) taxCents += taxOn(input.shippingCents - shippingDiscountCents, taxRate.ratePercent, included)
+  if (input.taxShipping)
+    taxCents += taxOn(input.shippingCents - shippingDiscountCents, taxRate.ratePercent, included, step)
   const taxLines =
     taxCents > 0 ? [{ title: taxRate.name, ratePercent: taxRate.ratePercent, amountCents: taxCents }] : []
   return { taxCents, taxLines }
 }
 
 export function calculate(input: PricingInput): PricingResult {
+  const step = currencyChargeStep(input.currency)
   const subtotalCents = input.lines.reduce((a, b) => a + b, 0)
   const { discount } = input
   const discountApplicable = discount?.minSubtotalCents == null || subtotalCents >= discount.minSubtotalCents
@@ -108,15 +133,16 @@ export function calculate(input: PricingInput): PricingResult {
   let shippingDiscountCents = 0
   if (applied?.type === 'percentage') {
     const percent = Math.min(Math.max(applied.value, 0), 100)
-    lineDiscountCents = input.lines.map((l) => Math.round((l * percent) / 100))
+    lineDiscountCents = input.lines.map((l) => Math.min(l, roundToStep((l * percent) / 100, step)))
   } else if (applied?.type === 'fixed_amount') {
-    lineDiscountCents = allocate(Math.min(Math.max(applied.value, 0), subtotalCents), input.lines)
+    const capped = roundToStep(Math.min(Math.max(applied.value, 0), subtotalCents), step)
+    lineDiscountCents = allocate(Math.min(capped, subtotalCents), input.lines, step)
   } else if (applied?.type === 'free_shipping') {
     shippingDiscountCents = input.shippingCents
   }
   const discountCents = lineDiscountCents.reduce((a, b) => a + b, 0) + shippingDiscountCents
 
-  const { taxCents, taxLines } = taxFor(input, lineDiscountCents, shippingDiscountCents)
+  const { taxCents, taxLines } = taxFor(input, lineDiscountCents, shippingDiscountCents, step)
 
   return {
     subtotalCents,

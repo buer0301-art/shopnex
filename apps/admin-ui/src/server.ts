@@ -28,7 +28,7 @@ function startBackgroundServices() {
       { setField },
       { startEmailWorker, customTemplateService },
       { assertPublicHost, publicFetch },
-      { isMultiTenant },
+      { isMultiTenant, startSslWorker },
       { appService, instanceSignature, marketplaceService, serverUrl },
     ] = await Promise.all([
       import('@shopnex/webhooks/worker'),
@@ -56,6 +56,7 @@ function startBackgroundServices() {
       db,
     )
     startEmailWorker(db)
+    startSslWorker()
     marketplaceService.startMarketplaceSync()
     appService.registerBundledApps()
   })().catch((error) => {

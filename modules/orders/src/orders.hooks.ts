@@ -20,10 +20,19 @@ export const orderEvent = defineHook<
  * records the refund; the gift card module puts the amount back on the card the order spent.
  */
 /**
- * Everything an order took has been given back, or is on its way (a cancelled paid order, a full refund). Runs in the transaction
- * that records the refund. Gift cards listen: the cards a refunded order bought stop being spendable.
+ * Everything an order took has been confirmed as refunded (a cancelled manual/credit order, or a provider-confirmed full refund).
+ * Gift cards listen: the cards a refunded order bought stop being spendable.
  */
 export const orderFullyRefunded = defineHook<{ shopId: string; orderId: string }, Conn>('order.fully-refunded')
+
+/**
+ * A refund (partial or full) has settled; `retainedCents` is the net money still kept by the shop on this order.
+ * Gift cards claw back any unspent card balance exceeding the net retained amount so partially refunded cards cannot be spent.
+ */
+export const orderRefundSettled = defineHook<
+  { shopId: string; orderId: string; retainedCents: number },
+  Conn
+>('order.refund-settled')
 
 export const orderCreditRefunded = defineHook<{ shopId: string; orderId: string; amountCents: number }, Conn>(
   'order.credit-refunded',

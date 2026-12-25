@@ -23,6 +23,97 @@ import { orpc } from '@/lib/orpc'
 export const label = (value: string) => value[0]!.toUpperCase() + value.slice(1)
 export const options = (values: readonly string[]) => values.map((value) => ({ value, label: label(value) }))
 
+const ALLOWED_HTML_TAGS = new Set([
+  'p',
+  'br',
+  'strong',
+  'b',
+  'em',
+  'i',
+  'u',
+  's',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'code',
+  'pre',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'a',
+  'img',
+  'hr',
+  'span',
+])
+
+const isSafeHref = (raw: string) => {
+  const trimmed = raw.trim()
+  if (!trimmed) return false
+  if (trimmed.startsWith('/') || trimmed.startsWith('#')) return !trimmed.startsWith('//')
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:'
+  } catch {
+    return false
+  }
+}
+
+/** Client-side defense-in-depth HTML allowlist sanitizer before rendering AI suggestions in the admin */
+export function sanitizePreviewHtml(html: string): string {
+  if (!html) return ''
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const cleanNode = (node: Node, targetDoc: Document): Node | DocumentFragment | null => {
+    if (node.nodeType === Node.TEXT_NODE) return targetDoc.createTextNode(node.textContent ?? '')
+    if (node.nodeType !== Node.ELEMENT_NODE) return null
+    const el = node as Element
+    const tag = el.tagName.toLowerCase()
+    if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg') {
+      return null
+    }
+    if (!ALLOWED_HTML_TAGS.has(tag)) {
+      const frag = targetDoc.createDocumentFragment()
+      for (const child of Array.from(el.childNodes)) {
+        const cleaned = cleanNode(child, targetDoc)
+        if (cleaned) frag.appendChild(cleaned)
+      }
+      return frag
+    }
+    const out = targetDoc.createElement(tag)
+    if (tag === 'a') {
+      const href = el.getAttribute('href')
+      if (href && isSafeHref(href)) {
+        out.setAttribute('href', href.trim())
+        out.setAttribute('rel', 'noopener noreferrer')
+      }
+    } else if (tag === 'img') {
+      const src = el.getAttribute('src')
+      if (src && isSafeHref(src)) out.setAttribute('src', src.trim())
+      const alt = el.getAttribute('alt')
+      if (alt !== null) out.setAttribute('alt', alt)
+    }
+    for (const child of Array.from(el.childNodes)) {
+      const cleaned = cleanNode(child, targetDoc)
+      if (cleaned) out.appendChild(cleaned)
+    }
+    return out
+  }
+
+  const outDoc = document.implementation.createHTMLDocument('')
+  const container = outDoc.createElement('div')
+  for (const child of Array.from(doc.body.childNodes)) {
+    const cleaned = cleanNode(child, outDoc)
+    if (cleaned) container.appendChild(cleaned)
+  }
+  return container.innerHTML
+}
+
 export function useAiProviders(capability: AiCapability) {
   const capabilities = useQuery({ ...orpc.admin.ai.capabilities.queryOptions(), staleTime: 60_000 })
   return capabilities.data?.find((c) => c.capability === capability)?.providers ?? []

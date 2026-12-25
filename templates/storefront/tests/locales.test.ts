@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { createLiquid } from '../src/core/liquid'
+import { Context } from 'liquidjs'
+import { createLiquid, editedAssetHash, RENDER, type RenderData } from '../src/core/liquid'
 import { messagesFor, scriptMessages, translateKey } from '../src/core/locales'
 
 let dir = ''
@@ -112,6 +113,46 @@ describe('the t filter', () => {
     assert.equal(
       await render(`{{ 'cart.hello' | t: name: who }}`, 'en', { who: '<b>x</b>' }),
       'Hello &lt;b&gt;x&lt;/b&gt;',
+    )
+  })
+
+  test('edited locale and asset files override disk files in t, scriptMessages and asset_url', async () => {
+    const edited = {
+      'locales/fr.json': JSON.stringify({
+        general: { search: 'Chercher (edited)' },
+        js: { cart: { empty: 'Panier vide (edited)' } },
+      }),
+      'locales/zh-CN.json': JSON.stringify({
+        general: { search: '搜索' },
+      }),
+      'assets/custom.css': 'body { color: red; }',
+    }
+    const engine = createLiquid('test', dir, edited)
+    assert.equal(
+      await engine.parseAndRender(`{{ 'general.search' | t }}`, { localization: { language: { iso_code: 'fr' } } }),
+      'Chercher (edited)',
+    )
+    assert.equal(
+      await engine.parseAndRender(`{{ 'general.search' | t }}`, { localization: { language: { iso_code: 'zh-CN' } } }),
+      '搜索',
+    )
+    assert.equal(scriptMessages(dir, 'fr', edited)['js.cart.empty'], 'Panier vide (edited)')
+    // Disk fallback remains untouched when editedFiles is omitted
+    assert.equal(translateKey(dir, 'fr', 'general.search'), 'Rechercher')
+
+    const expectedHash = editedAssetHash('body { color: red; }')
+    assert.equal(await engine.parseAndRender(`{{ 'custom.css' | asset_url }}`), `/shopnex/assets/test/custom.css?v=${expectedHash}`)
+
+    const renderData: RenderData = {
+      sections: () => [],
+      section: () => null,
+      previewToken: 'tok_preview_1',
+    }
+    const ctx = new Context({}, engine.options, { globals: { [RENDER]: renderData } })
+    const tpl = engine.parse(`{{ 'custom.css' | asset_url | stylesheet_tag }}`)
+    assert.equal(
+      await engine.render(tpl, ctx),
+      `<link rel="stylesheet" href="/shopnex/assets/test/custom.css?v=${expectedHash}&amp;shopnex_preview=tok_preview_1">`,
     )
   })
 })

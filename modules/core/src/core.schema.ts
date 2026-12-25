@@ -5,11 +5,86 @@
 //
 // Shops are Better Auth "organizations" (organization plugin, renamed via modelName): TS keys must match Better Auth field
 // names, DB columns use shop_* naming.
-import { sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import { boolean, check, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core'
 
 export const TENANT_STATUSES = ['active', 'suspended', 'archived'] as const
 export type TenantStatus = (typeof TENANT_STATUSES)[number]
+export const TENANT_DURATION_PERIODS = [
+  '15d',
+  '1m',
+  '2m',
+  '3m',
+  '4m',
+  '5m',
+  '6m',
+  '1y',
+  '2y',
+  '3y',
+  '4y',
+  '5y',
+] as const
+export type TenantDurationPeriod = (typeof TENANT_DURATION_PERIODS)[number]
+export const TENANT_VALIDITY_PERIODS = [...TENANT_DURATION_PERIODS, 'permanent'] as const
+export type TenantValidityPeriod = (typeof TENANT_VALIDITY_PERIODS)[number]
+export const TENANT_RENEW_MODES = ['extend', 'reset'] as const
+export type TenantRenewMode = (typeof TENANT_RENEW_MODES)[number]
+export const TENANT_EXPIRING_SOON_MS = 7 * 24 * 60 * 60 * 1000
+
+function addCalendarMonthsUtc(base: Date, months: number): Date {
+  const totalMonths = base.getUTCFullYear() * 12 + base.getUTCMonth() + months
+  const year = Math.floor(totalMonths / 12)
+  const month = totalMonths % 12
+  const maxDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  const day = Math.min(base.getUTCDate(), maxDay)
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      day,
+      base.getUTCHours(),
+      base.getUTCMinutes(),
+      base.getUTCSeconds(),
+      base.getUTCMilliseconds(),
+    ),
+  )
+}
+
+export function addTenantValidityPeriod(base: Date, period: TenantValidityPeriod): Date | null {
+  if (period === 'permanent') return null
+  if (period === '15d') return new Date(base.getTime() + 15 * 24 * 60 * 60 * 1000)
+  if (period.endsWith('m')) return addCalendarMonthsUtc(base, Number.parseInt(period.slice(0, -1), 10))
+  return addCalendarMonthsUtc(base, Number.parseInt(period.slice(0, -1), 10) * 12)
+}
+
+export function resolveNextTenantExpiry(
+  currentExpiresAt: Date | null,
+  period: TenantValidityPeriod,
+  mode: TenantRenewMode = 'extend',
+  now = new Date(),
+): Date | null {
+  if (period === 'permanent') return null
+  const anchor =
+    mode === 'extend' && currentExpiresAt !== null && currentExpiresAt.getTime() > now.getTime()
+      ? currentExpiresAt
+      : now
+  return addTenantValidityPeriod(anchor, period)
+}
+
+export function isTenantExpired(tenant: { expiresAt?: Date | null }, now = new Date()): boolean {
+  return tenant.expiresAt != null && tenant.expiresAt.getTime() <= now.getTime()
+}
+
+export function isTenantExpiringSoon(
+  tenant: { status?: TenantStatus; expiresAt?: Date | null },
+  now = new Date(),
+): boolean {
+  if (tenant.status && tenant.status !== 'active') return false
+  if (!tenant.expiresAt) return false
+  const remaining = tenant.expiresAt.getTime() - now.getTime()
+  return remaining > 0 && remaining <= TENANT_EXPIRING_SOON_MS
+}
+
 export const SHOP_STATUSES = ['active', 'paused'] as const
 export type ShopStatus = (typeof SHOP_STATUSES)[number]
 export const DEFAULT_TENANT_ID = 'default'
@@ -23,6 +98,7 @@ export const tenants = pgTable(
     slug: text('slug').notNull().unique(),
     maxShops: integer('max_shops').notNull().default(5),
     status: text('status').$type<TenantStatus>().notNull().default('active'),
+    expiresAt: timestamp('expires_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
     suspendedAt: timestamp('suspended_at'),
@@ -30,6 +106,9 @@ export const tenants = pgTable(
   },
   (t) => [check('tenants_max_shops_check', sql`${t.maxShops} >= 1`), check('tenants_status_check', sql`${t.status} in ('active', 'suspended', 'archived')`)],
 )
+
+export const activeTenantCondition = (now = new Date()) =>
+  and(eq(tenants.status, 'active'), or(isNull(tenants.expiresAt), gt(tenants.expiresAt, now)))
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -110,6 +189,8 @@ export const shops = pgTable('shops', {
   checkoutPhone: text('checkout_phone').$type<CheckoutFieldRule>().notNull().default('optional'),
   checkoutCompany: text('checkout_company').$type<CheckoutFieldRule>().notNull().default('optional'),
   checkoutAddress2: text('checkout_address2').$type<CheckoutFieldRule>().notNull().default('optional'),
+  // Optional platform shop template id this shop was initialized or provisioned from (no FK to avoid circular dependency with shop_templates.source_shop_id)
+  templateId: text('template_id'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => [check('shops_status_check', sql`${t.status} in ('active', 'paused')`), index('shops_tenant_idx').on(t.tenantId)])
 
@@ -121,6 +202,7 @@ export const API_SCOPES = [
   'read_products',
   'write_products',
   'read_orders',
+  'read_analytics',
   'write_orders',
   'read_customers',
   'write_customers',
@@ -159,6 +241,7 @@ export const API_SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   read_products: 'Products, variants and collections',
   write_products: 'Products, variants and collections',
   read_orders: 'Orders',
+  read_analytics: 'Read storefront traffic, funnel and behavior analytics',
   write_orders: 'Orders',
   read_customers: 'Customers',
   write_customers: 'Customers',

@@ -7,6 +7,7 @@ import { EnterShop } from '@/enter-shop'
 import {
   Badge,
   Empty,
+  isExpiredAt,
   ListFilter,
   PageHeader,
   Pager,
@@ -14,7 +15,8 @@ import {
   shopStatuses,
   Status,
   Table,
-  tenantStatuses,
+  tenantFilterStatuses,
+  TenantStatusBadge,
   useList,
 } from '@/ui'
 
@@ -24,7 +26,7 @@ function Shops() {
   const { platform } = Route.useRouteContext()
   const { t, date, number } = useAdminLocale()
   const list = useList()
-  const [status, setStatus] = useState<keyof typeof tenantStatuses>()
+  const [status, setStatus] = useState<keyof typeof tenantFilterStatuses>()
   const input = { ...list.input, status }
   const query = useQuery({
     queryKey: ['platform', 'shops', input],
@@ -38,7 +40,7 @@ function Shops() {
       <ListFilter
         list={list}
         placeholder={t('Search shops…')}
-        statuses={tenantStatuses}
+        statuses={tenantFilterStatuses}
         status={status}
         onStatus={setStatus}
       />
@@ -68,9 +70,9 @@ function Shops() {
                   <Link to="/tenants/$tenantId" params={{ tenantId: shop.tenantId }}>
                     {shop.tenantName}
                   </Link>
-                  {shop.status !== 'active' && (
+                  {(shop.status !== 'active' || isExpiredAt(shop.tenantExpiresAt)) && (
                     <div className="cell-sub">
-                      <Status value={shop.status} label={tenantStatuses[shop.status]} />
+                      <TenantStatusBadge status={shop.status} expiresAt={shop.tenantExpiresAt} />
                     </div>
                   )}
                 </td>
@@ -85,7 +87,7 @@ function Shops() {
                 <td>{number(shop.members)}</td>
                 <td className="muted">{date(shop.createdAt)}</td>
                 <td className="cell-actions">
-                  {shop.status === 'active' && platform.status === 'allowed' && (
+                  {shop.status === 'active' && !isExpiredAt(shop.tenantExpiresAt) && platform.status === 'allowed' && (
                     <EnterShop adminUrl={platform.adminUrl} tenantId={shop.tenantId} shopId={shop.id} />
                   )}
                 </td>

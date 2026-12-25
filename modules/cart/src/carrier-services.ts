@@ -233,8 +233,54 @@ async function quoteService(
 export async function quote(shopId: string, input: QuoteInput, conn: Conn): Promise<CarrierRate[]> {
   if (!input.destination.countryCode) return []
   const services = await list(shopId, { usableOnly: true }, conn)
-  const rates = (await Promise.all(services.map((s) => quoteService(s, shopId, input)))).flat()
-  return rates.sort((a, b) => a.priceCents - b.priceCents)
+  if (services.length === 0) return []
+  const quoted = await Promise.all(services.map(async (service) => ({ service, rates: await quoteService(service, shopId, input) })))
+
+  const dropshipClientIds = [...new Set(input.items.map((i) => i.fulfilledBy).filter((f): f is string => Boolean(f)))]
+  const hasMerchantItems = input.items.some((i) => !i.fulfilledBy)
+  const totalGroups = dropshipClientIds.length + (hasMerchantItems ? 1 : 0)
+  // Single fulfillment group (the common case): offer all returned carrier options directly
+  if (totalGroups <= 1) {
+    return quoted.flatMap((q) => q.rates).sort((a, b) => a.priceCents - b.priceCents)
+  }
+
+  // Mixed fulfillment cart (e.g. merchant-fulfilled items + CJ dropshipped items): combine each group's shipping cost
+  // so no fulfillment leg ships for free by accident.
+  const appRows = await conn
+    .select({ id: apps.id, clientId: apps.clientId })
+    .from(apps)
+    .where(inArray(apps.id, services.map((s) => s.appId)))
+  const clientIdByApp = new Map(appRows.map((a) => [a.id, a.clientId]))
+
+  let extraDropshipCents = 0
+  let primaryRates: CarrierRate[] | null = null
+
+  if (hasMerchantItems) {
+    const merchantRates = quoted
+      .filter((q) => !dropshipClientIds.includes(clientIdByApp.get(q.service.appId) ?? ''))
+      .flatMap((q) => q.rates)
+      .sort((a, b) => a.priceCents - b.priceCents)
+    if (merchantRates.length === 0) return []
+    primaryRates = merchantRates
+  }
+
+  for (const clientId of dropshipClientIds) {
+    const groupRates = quoted
+      .filter((q) => clientIdByApp.get(q.service.appId) === clientId)
+      .flatMap((q) => q.rates)
+      .sort((a, b) => a.priceCents - b.priceCents)
+    if (groupRates.length === 0) return []
+    if (!primaryRates) {
+      primaryRates = groupRates
+    } else {
+      extraDropshipCents += groupRates[0]!.priceCents
+    }
+  }
+
+  if (!primaryRates) return []
+  return primaryRates
+    .map((r) => ({ ...r, priceCents: r.priceCents + extraDropshipCents }))
+    .sort((a, b) => a.priceCents - b.priceCents)
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)

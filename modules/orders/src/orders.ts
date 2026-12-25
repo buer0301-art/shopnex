@@ -13,7 +13,8 @@ import { checkDiscount, redeemDiscount } from './discount-redemptions'
 import { formatMoney } from '@shopnex/storefront-sdk/money'
 import { emit } from '@shopnex/webhooks'
 import { OrderError } from './orders.errors'
-import { orderCreditRefunded, orderEvent, orderFullyRefunded } from './orders.hooks'
+import { orderCreditRefunded, orderEvent, orderFullyRefunded, orderRefundSettled } from './orders.hooks'
+import { products } from '@shopnex/catalog/schema'
 import { shops } from '@shopnex/core/schema'
 import {
   type CancelReason,
@@ -402,10 +403,26 @@ export async function create(shopId: string, input: CreateOrderInput, conn: Conn
         taxShipping: shops.taxShipping,
       })
 
-    // Tax follows the shipping address (no address, e.g. a manual order: no tax)
+    const lineProductIds = [...new Set(lines.map((l) => l.productId))]
+    const giftProductIds = new Set(
+      lineProductIds.length
+        ? (
+            await tx
+              .select({ id: products.id, isGiftCard: products.isGiftCard })
+              .from(products)
+              .where(inArray(products.id, lineProductIds))
+          )
+            .filter((p) => p.isGiftCard)
+            .map((p) => p.id)
+        : [],
+    )
+
+    // Tax follows the shipping address (no address, e.g. a manual order: no tax); gift cards are tax-exempt at purchase
     const taxRate = await taxService.rateForAddress(shopId, input.shippingAddress, tx)
     const totals = calculate({
       lines: lines.map((l) => l.unitPriceCents * l.quantity),
+      nonTaxableLines: lines.map((l) => giftProductIds.has(l.productId)),
+      currency: shop!.currency,
       shippingCents,
       discount: discount?.discount,
       taxRate,
@@ -419,6 +436,7 @@ export async function create(shopId: string, input: CreateOrderInput, conn: Conn
       )
     }
 
+    const freeOrder = totals.totalCents === 0
     const [order] = await tx
       .insert(orders)
       .values({
@@ -430,6 +448,7 @@ export async function create(shopId: string, input: CreateOrderInput, conn: Conn
         phone: input.phone ?? input.shippingAddress?.phone ?? null,
         currency: shop!.currency,
         languageCode: shop!.language,
+        financialStatus: freeOrder ? 'paid' : 'pending',
         subtotalCents,
         shippingCents,
         discountCents: totals.discountCents,
@@ -442,7 +461,7 @@ export async function create(shopId: string, input: CreateOrderInput, conn: Conn
         billingAddress: input.billingAddress ?? input.shippingAddress ?? null,
         paymentGateway: input.payment?.gateway ?? 'manual',
         paymentMethodName: input.payment?.name ?? null,
-        paymentInstructions: input.payment?.instructions ?? null,
+        paymentInstructions: freeOrder ? null : (input.payment?.instructions ?? null),
         note: input.note ?? null,
         customFields: await customFieldService.merge(shopId, 'order', input.customFields ?? {}, {}, tx),
       })
@@ -467,6 +486,10 @@ export async function create(shopId: string, input: CreateOrderInput, conn: Conn
     if (discount?.discount) await redeemDiscount(tx, discount.discount, order!)
     await emit(tx, shopId, 'order.created', () => getById(shopId, order!.id, tx))
     await orderEvent.run(tx, { shopId, event: 'order.created', load: () => getById(shopId, order!.id, tx) })
+    if (freeOrder) {
+      await emit(tx, shopId, 'order.paid', () => getById(shopId, order!.id, tx))
+      await orderEvent.run(tx, { shopId, event: 'order.paid', load: () => getById(shopId, order!.id, tx) })
+    }
     return { ...order!, items, shippingLines }
   })
 }
@@ -701,10 +724,16 @@ async function recordRefund(
     })
     settled = manual
   }
-  // A refund on its way counts: it is already spoken for
-  const money = await moneyOf(tx, order.id)
-  if (money.taken > 0 && money.refunded + money.refunding >= money.taken) {
-    await orderFullyRefunded.run(tx, { shopId, orderId: order.id })
+  // Revoke or claw back purchased cards only once the refund has actually settled (not while pending at a gateway)
+  if (settled || toCard > 0) {
+    const money = await moneyOf(tx, order.id)
+    if (money.taken > 0) {
+      const retainedCents = Math.max(0, money.taken - money.refunded)
+      await orderRefundSettled.run(tx, { shopId, orderId: order.id, retainedCents })
+      if (money.refunded >= money.taken) {
+        await orderFullyRefunded.run(tx, { shopId, orderId: order.id })
+      }
+    }
   }
   return settled
 }

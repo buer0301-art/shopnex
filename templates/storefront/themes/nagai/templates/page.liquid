@@ -1,0 +1,9 @@
+<main class="mx-auto max-w-[1280px] px-4 pb-20 sm:px-6 lg:px-8">
+  {% render 'breadcrumbs', current: page.title %}
+  <article class="mx-auto max-w-[780px] pt-6">
+    <h1 class="font-display m-0 text-center text-[38px] md:text-[52px]">{{ page.title }}</h1>
+    <div class="mx-auto my-6 h-px w-16 bg-acc"></div>
+    <div class="rte pt-4">{{ page.content }}</div>
+  </article>
+</main>
+{% sections 'page' %}

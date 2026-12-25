@@ -17,7 +17,7 @@ import {
   type CheckoutLine,
 } from './notifications'
 import { log } from './log'
-import { shops, tenants } from '@shopnex/core/schema'
+import { activeTenantCondition, shops, tenants } from '@shopnex/core/schema'
 import { productImages } from '@shopnex/catalog/schema'
 import {
   abandonedCartSettings as settings,
@@ -68,7 +68,7 @@ async function dueCarts(conn: Conn) {
     .select({ id: carts.id })
     .from(carts)
     .innerJoin(shops, and(eq(shops.id, carts.shopId), eq(shops.status, 'active')))
-    .innerJoin(tenants, and(eq(tenants.id, shops.tenantId), eq(tenants.status, 'active')))
+    .innerJoin(tenants, and(eq(tenants.id, shops.tenantId), activeTenantCondition()))
     .innerJoin(settings, and(eq(settings.shopId, carts.shopId), eq(settings.enabled, true)))
     .innerJoin(emailSettings, and(eq(emailSettings.shopId, carts.shopId), eq(emailSettings.active, true)))
     .where(

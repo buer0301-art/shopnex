@@ -53,6 +53,30 @@ export const storageBackends = pgTable(
 
 export type StorageBackend = typeof storageBackends.$inferSelect
 
+// Operator-configured shared S3/R2 bucket for shops without their own custom bucket (Platform → Settings).
+// Keyed by sha256(endpoint/bucket) matching `platform-s3:<fingerprint>` in files.storage so rotating buckets
+// never orphans historical uploads.
+export const platformStorageBackends = pgTable(
+  'platform_storage_backends',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    fingerprint: text('fingerprint').notNull(),
+    config: jsonb('config').$type<S3Config>().notNull(),
+    secretAccessKey: text('secret_access_key').notNull(),
+    active: boolean('active').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('platform_storage_backends_fingerprint_idx').on(t.fingerprint),
+    uniqueIndex('platform_storage_backends_active_idx')
+      .on(t.active)
+      .where(sql`${t.active} = true`),
+  ],
+)
+
+export type PlatformStorageBackend = typeof platformStorageBackends.$inferSelect
+
 export const files = pgTable(
   'files',
   {

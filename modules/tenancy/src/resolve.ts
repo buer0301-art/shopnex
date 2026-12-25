@@ -3,6 +3,11 @@ import { channelService, storefrontKeyService } from '@shopnex/channels'
 import { isMultiTenant } from './config'
 import { isPlatformHost, primaryRootDomain } from './platform-domains'
 import {
+  getCachedStorefrontResolution,
+  invalidateStorefrontResolutionCache,
+  setCachedStorefrontResolution,
+} from './resolution-cache'
+import {
   ensureDefaultShop,
   getFirstMembership,
   getFirstShop,
@@ -12,7 +17,7 @@ import {
   getShopBySubdomain,
   withStorefrontUrl,
 } from './shops'
-import { isShopActive, isTenantActive } from './tenants'
+import { getTenantAccess, isShopActive } from './tenants'
 import { subdomainSlug } from './subdomains'
 import { type ShopRole, type TenantRole } from './tenancy.schema'
 import { type Shop } from '@shopnex/core/schema'
@@ -20,7 +25,13 @@ import { type Shop } from '@shopnex/core/schema'
 export type { ShopRole }
 
 // superAdmin: platform super admin acting in this shop (may not be a member; acts as owner)
-export type AdminTenant = { shop: Shop; role: ShopRole; tenantRole: TenantRole | null; superAdmin: boolean }
+export type AdminTenant = {
+  shop: Shop
+  role: ShopRole
+  tenantRole: TenantRole | null
+  superAdmin: boolean
+  tenantExpiresAt: Date | null
+}
 
 // x-forwarded-host is client-controllable unless a trusted proxy sets it; fine for public
 // storefront reads, but never use it for admin authorization.
@@ -50,19 +61,37 @@ export async function resolveStorefrontShop(headers: Headers): Promise<Storefron
       : { ok: false, reason: 'invalid_key' }
   }
   if (!isMultiTenant) {
+    const cached = getCachedStorefrontResolution('__single__')
+    if (cached) return cached
     const shop = await ensureDefaultShop()
-    if (!(await isShopActive(shop))) return { ok: false, reason: 'shop_not_found' }
-    return { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
+    const res: StorefrontResolution = (await isShopActive(shop))
+      ? { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
+      : { ok: false, reason: 'shop_not_found' }
+    setCachedStorefrontResolution('__single__', res)
+    return res
   }
   const host = hostOf(headers)
+  const cacheKey = `host:${host}`
+  const cached = getCachedStorefrontResolution(cacheKey)
+  if (cached) return cached
+
   const root = await primaryRootDomain()
   const slug = root ? subdomainSlug(host, root) : null
-  if (!slug && (await isPlatformHost(host))) return { ok: false, reason: 'shop_not_found' }
+  if (!slug && (await isPlatformHost(host))) {
+    const miss: StorefrontResolution = { ok: false, reason: 'shop_not_found' }
+    setCachedStorefrontResolution(cacheKey, miss)
+    return miss
+  }
   const shop = slug ? await getShopBySubdomain(slug) : await getShopByDomain(host)
-  return shop && (await isShopActive(shop))
-    ? { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
-    : { ok: false, reason: 'shop_not_found' }
+  const res: StorefrontResolution =
+    shop && (await isShopActive(shop))
+      ? { ok: true, shop, channelId: (await channelService.getDefault(shop.id, db)).id }
+      : { ok: false, reason: 'shop_not_found' }
+  setCachedStorefrontResolution(cacheKey, res)
+  return res
 }
+
+export { invalidateStorefrontResolutionCache }
 
 // Admin: single → default shop; multi → session's active shop, else the user's first shop.
 // Super admins can act in any shop (falling back to the oldest shop) without membership.
@@ -79,10 +108,22 @@ export async function resolveAdminShop(input: {
     const shopId = input.activeShopId ?? (await getFirstMembership(input.userId))?.organizationId
     shop = shopId ? await getShopById(shopId) : input.superAdmin ? await getFirstShop() : null
   }
-  if (!shop || !(await isTenantActive(shop))) return null
+  if (!shop) return null
+  const access = await getTenantAccess(shop)
+  if (!access.active) return null
 
-  if (input.superAdmin) return { shop, role: 'owner', tenantRole: 'owner', superAdmin: true }
+  if (input.superAdmin) {
+    return { shop, role: 'owner', tenantRole: 'owner', superAdmin: true, tenantExpiresAt: access.expiresAt }
+  }
 
   const member = await getMembership(shop.id, input.userId)
-  return member ? { shop, role: member.role, tenantRole: member.tenantRole, superAdmin: false } : null
+  return member
+    ? {
+        shop,
+        role: member.role,
+        tenantRole: member.tenantRole,
+        superAdmin: false,
+        tenantExpiresAt: access.expiresAt,
+      }
+    : null
 }

@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLinkIcon, StoreIcon } from 'lucide-react'
+import { AlertTriangleIcon, ExternalLinkIcon, StoreIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
@@ -114,7 +114,15 @@ function AdminContent() {
   // No session: beforeLoad is redirecting. The context is stale for a moment while navigating
   // from /admin/login, so render nothing instead of flashing a message.
   if (!session) return null
-  if (!tenant) return <InactiveShopRecovery openSignup={access.openSignup} multiTenant={access.multiTenant} />
+  if (!tenant) {
+    return (
+      <InactiveShopRecovery
+        openSignup={access.openSignup}
+        multiTenant={access.multiTenant}
+        expiredTenants={access.expiredTenants}
+      />
+    )
+  }
   return (
     <TopBarContext.Provider value>
       <SidebarProvider defaultOpen>
@@ -134,10 +142,11 @@ function AdminContent() {
             <ImpersonationBanner shop={tenant.shop.name} expiresAt={session.session.platformImpersonation.expiresAt}
               platformUrl={access.platformUrl} />
           )}
-          <header className="relative flex h-12 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger className="-ml-1 md:hidden" />
-            <div id={TITLE_SLOT} className="flex min-w-0 items-center gap-2" />
-            <div id={ACTIONS_SLOT} className="ml-auto flex items-center gap-2" />
+          {tenant.tenantExpiresAt && <TenantExpiryBanner expiresAt={tenant.tenantExpiresAt} />}
+          <header className="relative flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-3 py-1.5 md:h-12 md:flex-nowrap md:px-4 md:py-0">
+            <SidebarTrigger className="-ml-1 shrink-0 md:hidden" />
+            <div id={TITLE_SLOT} className="flex min-w-24 flex-1 items-center gap-2" />
+            <div id={ACTIONS_SLOT} className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5 md:gap-2" />
             <div
               id={SAVE_BAR_SLOT}
               className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center empty:hidden"
@@ -183,10 +192,38 @@ function CollapseSidebarForEditors() {
   return null
 }
 
+const EXPIRING_SOON_MS = 7 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function TenantExpiryBanner({ expiresAt }: { expiresAt: Date | string }) {
+  const { t, date } = useAdminLocale()
+  const target = new Date(expiresAt)
+  const remaining = target.getTime() - Date.now()
+  if (remaining <= 0 || remaining > EXPIRING_SOON_MS) return null
+  const days = Math.max(1, Math.ceil(remaining / DAY_MS))
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-200"
+    >
+      <AlertTriangleIcon className="size-3.5 shrink-0" />
+      <span>{t('Tenant validity expiring soon', { days, date: date(target) })}</span>
+    </div>
+  )
+}
+
 // When a session's last active shop was revoked or its tenant suspended, resolveAdminShop stays fail-closed
 // so in-flight API calls never silently hit another shop. Offer remaining accessible shops here instead of locking the user out.
-function InactiveShopRecovery({ openSignup, multiTenant }: { openSignup: boolean; multiTenant: boolean }) {
-  const { t } = useAdminLocale()
+function InactiveShopRecovery({
+  openSignup,
+  multiTenant,
+  expiredTenants = [],
+}: {
+  openSignup: boolean
+  multiTenant: boolean
+  expiredTenants?: Array<{ tenantId: string; tenantName: string; expiresAt: Date | string }>
+}) {
+  const { t, date } = useAdminLocale()
   const [switching, setSwitching] = useState<string | null>(null)
   const { data: shops = [], isPending } = useQuery({
     queryKey: ['switchable-shops'],
@@ -212,10 +249,23 @@ function InactiveShopRecovery({ openSignup, multiTenant }: { openSignup: boolean
     )
   }
 
+  const firstExpired = expiredTenants[0]
+
   if (shops.length > 0) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6">
         <ShopnexBrand />
+        {firstExpired && (
+          <div className="w-full max-w-sm rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-200">
+            <p className="font-medium">{t('Tenant validity expired')}</p>
+            <p className="mt-1">
+              {t('Tenant expired notice', {
+                name: firstExpired.tenantName,
+                date: date(new Date(firstExpired.expiresAt)),
+              })}
+            </p>
+          </div>
+        )}
         <div className="w-full max-w-sm space-y-2 rounded-lg border bg-card p-4">
           <p className="text-sm font-medium">{t('Switch to shop')}</p>
           <ul className="divide-y">
@@ -246,11 +296,39 @@ function InactiveShopRecovery({ openSignup, multiTenant }: { openSignup: boolean
   if (openSignup) {
     return (
       <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md space-y-4">
           <ShopnexBrand />
           <CreateShopForm />
+          <div className="flex items-center justify-center gap-2">
+            <AdminLanguageSelect />
+            <SignOutButton />
+          </div>
         </div>
       </div>
+    )
+  }
+
+  if (firstExpired) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+        <ShopnexBrand />
+        <div className="w-full max-w-md space-y-2 rounded-lg border bg-card p-5 text-left">
+          <div className="flex items-center gap-2 text-sm font-semibold text-destructive">
+            <AlertTriangleIcon className="size-4 shrink-0" />
+            <span>{t('Tenant validity expired')}</span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {t('Tenant expired notice', {
+              name: firstExpired.tenantName,
+              date: date(new Date(firstExpired.expiresAt)),
+            })}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <AdminLanguageSelect />
+          <SignOutButton />
+        </div>
+      </main>
     )
   }
 

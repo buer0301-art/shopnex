@@ -29,6 +29,7 @@ describe('theme manifest', () => {
     assert.deepEqual(Object.keys(themeModule.router).sort(), [
       'add',
       'addFromStore',
+      'addFromTemplate',
       'delete',
       'deleteFile',
       'discardCode',
@@ -48,6 +49,7 @@ describe('theme manifest', () => {
       'saveDraft',
       'saveFile',
       'store',
+      'templates',
     ])
   })
 })

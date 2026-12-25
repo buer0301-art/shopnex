@@ -1,0 +1,26 @@
+{%- assign s = section.settings -%}
+{%- assign source = s.collection | default: collections.all -%}
+{%- assign limit = s.count | default: 4 -%}
+<section class="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 md:py-20 lg:px-8">
+  <div class="mb-10 flex flex-col items-center gap-2 text-center">
+    {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+    {%- if s.heading != blank %}<h2 class="font-display m-0 text-[30px] md:text-[40px]">{{ s.heading }}</h2>{%- endif %}
+    {%- if s.subheading != blank %}<p class="mt-1 mb-0 max-w-[54ch] text-[14px] text-soft">{{ s.subheading }}</p>{%- endif %}
+  </div>
+
+  {%- if source.products.size > 0 %}
+    <div class="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6 md:gap-y-10">
+      {%- for p in source.products limit: limit %}
+        {% render 'product-card', product: p %}
+      {%- endfor %}
+    </div>
+  {%- else %}
+    <p class="m-0 py-8 text-center text-[14px] text-soft">{{ 'collection.nothing_here_yet' | t }}</p>
+  {%- endif %}
+
+  {%- if s.button_label != blank %}
+    <div class="mt-10 text-center">
+      <a href="{{ source.url | default: '/products' }}" class="btn-line">{{ s.button_label }}</a>
+    </div>
+  {%- endif %}
+</section>

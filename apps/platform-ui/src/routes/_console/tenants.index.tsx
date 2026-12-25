@@ -16,12 +16,16 @@ import {
   MutationResult,
   PageHeader,
   Pager,
+  previewTenantExpiry,
   QueryResult,
   QuotaBar,
-  Status,
   Table,
-  tenantStatuses,
+  TenantExpiryCell,
+  tenantFilterStatuses,
+  TenantStatusBadge,
   useList,
+  ValidityPeriodSelect,
+  type ValidityPeriodValue,
 } from '@/ui'
 
 const COMMON_CURRENCIES = ['USD', 'CNY', 'EUR', 'GBP', 'JPY', 'HKD', 'SGD', 'AUD', 'CAD'] as const
@@ -38,7 +42,7 @@ function Tenants() {
   const { create: createParam } = Route.useSearch()
   const navigate = Route.useNavigate()
   const list = useList()
-  const [status, setStatus] = useState<keyof typeof tenantStatuses>()
+  const [status, setStatus] = useState<keyof typeof tenantFilterStatuses>()
   const [creating, setCreating] = useState(Boolean(createParam))
 
   useEffect(() => {
@@ -68,7 +72,7 @@ function Tenants() {
       <ListFilter
         list={list}
         placeholder={t('Search tenants…')}
-        statuses={tenantStatuses}
+        statuses={tenantFilterStatuses}
         status={status}
         onStatus={setStatus}
       />
@@ -79,6 +83,7 @@ function Tenants() {
             headings={[
               t('Tenant'),
               t('Status'),
+              t('Validity / Expiry'),
               t('Shops / Quota'),
               t('Members count'),
               t('Created'),
@@ -94,7 +99,10 @@ function Tenants() {
                   <div className="cell-sub mono">{tenant.slug}</div>
                 </td>
                 <td>
-                  <Status value={tenant.status} label={tenantStatuses[tenant.status]} />
+                  <TenantStatusBadge status={tenant.status} expiresAt={tenant.expiresAt} />
+                </td>
+                <td>
+                  <TenantExpiryCell status={tenant.status} expiresAt={tenant.expiresAt} />
                 </td>
                 <td>
                   <QuotaBar used={tenant.shopsCount} max={tenant.maxShops} />
@@ -129,12 +137,19 @@ function Tenants() {
 }
 
 function TenantCreateDrawer({ onClose }: { onClose: () => void }) {
-  const { t } = useAdminLocale()
+  const { t, date } = useAdminLocale()
   const toast = useToast()
   const queryClient = useQueryClient()
   const requestId = useRef<string | undefined>(undefined)
+  const [validityPeriod, setValidityPeriod] = useState<ValidityPeriodValue>('1y')
+  const [templateChoice, setTemplateChoice] = useState<string>('__default__')
   const [created, setCreated] = useState<Output['tenants']['create']>()
   const domain = useQuery({ queryKey: ['platform', 'domains'], queryFn: () => client.platform.domains.get() })
+  const activeTemplates = useQuery({
+    queryKey: ['platform', 'templates', 'active-picker'],
+    queryFn: () => client.platform.templates.list({ status: 'active', limit: 100, offset: 0 }),
+  })
+  const defaultTemplate = activeTemplates.data?.items.find((tpl) => tpl.isDefault) ?? activeTemplates.data?.items[0]
   const create = useMutation({
     mutationFn: (input: Input['tenants']['create']) => client.platform.tenants.create(input),
     gcTime: 0,
@@ -186,15 +201,23 @@ function TenantCreateDrawer({ onClose }: { onClose: () => void }) {
             pending={create.isPending}
             submit={(data) => {
               requestId.current ??= crypto.randomUUID()
+              const resolvedTemplateId =
+                templateChoice === '__default__'
+                  ? undefined
+                  : templateChoice === '__empty__'
+                    ? null
+                    : templateChoice
               create.mutate({
                 requestId: requestId.current,
                 name: formText(data, 'name'),
                 maxShops: Number(formText(data, 'maxShops')),
+                validityPeriod,
                 shopName: formText(data, 'shopName'),
                 currency: formText(data, 'currency').toUpperCase(),
                 adminName: formText(data, 'adminName'),
                 adminEmail: formText(data, 'adminEmail'),
                 subdomain: formText(data, 'subdomain') || undefined,
+                templateId: resolvedTemplateId,
               })
             }}
           >
@@ -204,7 +227,20 @@ function TenantCreateDrawer({ onClose }: { onClose: () => void }) {
                 <span className="form-section-desc">{t('Set the tenant name and maximum shop capacity.')}</span>
               </div>
               <Field label={t('Tenant name')} name="name" required maxLength={100} placeholder="Acme Corp" />
-              <Field label={t('Max shops')} name="maxShops" type="number" min={1} max={2147483647} defaultValue={5} required />
+              <div className="grid-2">
+                <Field label={t('Max shops')} name="maxShops" type="number" min={1} max={2147483647} defaultValue={5} required />
+                <ValidityPeriodSelect
+                  value={validityPeriod}
+                  onChange={setValidityPeriod}
+                  hint={
+                    validityPeriod === 'permanent'
+                      ? t('No expiration limit')
+                      : t('Expires on {date}', {
+                          date: date(previewTenantExpiry(null, validityPeriod, 'reset') ?? new Date()),
+                        })
+                  }
+                />
+              </div>
             </div>
 
             <div className="form-section">
@@ -226,6 +262,28 @@ function TenantCreateDrawer({ onClose }: { onClose: () => void }) {
                 </label>
                 <Field label={t('Optional subdomain')} name="subdomain" maxLength={63} placeholder="acme-store" />
               </div>
+              <label className="field">
+                <span className="field-label">{t('Initial shop template')}</span>
+                <select
+                  value={templateChoice}
+                  onChange={(e) => setTemplateChoice(e.currentTarget.value)}
+                >
+                  <option value="__default__">
+                    {defaultTemplate
+                      ? t('Platform default ({name})', { name: defaultTemplate.name })
+                      : t('Default template')}
+                  </option>
+                  {(activeTemplates.data?.items ?? [])
+                    .filter((tpl) => !tpl.isDefault)
+                    .map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} ({t(`Category: ${tpl.category}`)})
+                        {tpl.stats.productsCount > 0 ? ` · ${t('{count} products', { count: tpl.stats.productsCount })}` : ''}
+                      </option>
+                    ))}
+                  <option value="__empty__">{t('Empty shop (no starter template)')}</option>
+                </select>
+              </label>
             </div>
 
             <div className="form-section">

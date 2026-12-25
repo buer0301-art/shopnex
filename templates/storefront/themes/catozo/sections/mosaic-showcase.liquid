@@ -1,0 +1,65 @@
+{%- comment -%}
+  Catozo's signature 2x3 checkerboard mosaic showcase: photo tiles alternate with warm
+  editorial spotlight cards to highlight key pet categories and collections.
+{%- endcomment -%}
+{%- assign s = section.settings -%}
+<section class="mx-auto max-w-[1140px] px-4 py-16 md:py-20 sm:px-6 lg:px-8">
+  {%- if s.heading != blank or s.subheading != blank %}
+    <div class="mx-auto mb-10 max-w-[600px] text-center">
+      {%- if s.heading != blank %}
+        <h2 class="font-display m-0 text-[30px] md:text-[38px]">{{ s.heading }}</h2>
+      {%- endif %}
+      {%- if s.subheading != blank %}
+        <p class="mt-2.5 mb-0 text-[14px] leading-[22px] text-soft md:text-[15px]">{{ s.subheading }}</p>
+      {%- endif %}
+    </div>
+  {%- endif %}
+
+  {%- if section.blocks.size > 0 %}
+    <div class="grid grid-cols-1 overflow-hidden rounded-2xl border border-line sm:grid-cols-2 md:grid-cols-3">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        {%- if block.type == 'photo' %}
+          <a
+            {{ block.shopify_attributes }}
+            href="{{ b.link | default: b.collection.url | default: '/products' }}"
+            class="group relative block aspect-square overflow-hidden bg-photo"
+          >
+            {%- if b.image != blank -%}
+              <img
+                src="{{ b.image | image_url: width: 900 }}"
+                alt="{{ b.caption | default: 'Featured pet collection' }}"
+                class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+            {%- else -%}
+              <div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-[linear-gradient(135deg,var(--color-surface),color-mix(in_oklab,var(--color-acc)_14%,var(--color-surface)))] p-6 text-center">
+                {% render 'icon', name: 'paw', class: 'h-10 w-10 text-acc/50' %}
+                {%- if b.caption != blank %}
+                  <span class="font-display text-[18px] text-ink">{{ b.caption }}</span>
+                {%- endif %}
+              </div>
+            {%- endif %}
+          </a>
+        {%- else %}
+          <div
+            {{ block.shopify_attributes }}
+            class="flex aspect-square flex-col items-center justify-center gap-3.5 bg-page p-7 text-center"
+          >
+            {%- if b.title != blank %}
+              <h3 class="font-display m-0 text-[18px] tracking-[0.06em] text-ink uppercase">{{ b.title }}</h3>
+            {%- endif %}
+            {%- if b.text != blank %}
+              <p class="m-0 max-w-[26ch] text-[13px] leading-[21px] text-soft">{{ b.text }}</p>
+            {%- endif %}
+            {%- if b.button_label != blank %}
+              <a href="{{ b.link | default: b.collection.url | default: '/products' }}" class="btn-line mt-1 px-5 py-2 text-[11px]">
+                {{ b.button_label }}
+              </a>
+            {%- endif %}
+          </div>
+        {%- endif %}
+      {%- endfor %}
+    </div>
+  {%- endif %}
+</section>

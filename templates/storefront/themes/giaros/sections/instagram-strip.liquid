@@ -1,0 +1,24 @@
+{%- assign s = section.settings -%}
+{%- if section.blocks.size > 0 %}
+  <section class="mx-auto max-w-[1160px] px-4 py-12 sm:px-6 md:py-16 lg:px-8">
+    {%- if s.heading != blank %}
+      <div class="mb-8 text-center">
+        <h2 class="font-display m-0 text-[28px] md:text-[34px]">{{ s.heading }}</h2>
+        {%- if s.handle != blank %}<p class="mt-1 mb-0 text-[13px] font-medium text-acc">{{ s.handle }}</p>{%- endif %}
+      </div>
+    {%- endif %}
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        <a {{ block.shopify_attributes }} href="{{ b.link | default: settings.instagram_url | default: '/products' }}" class="group relative block aspect-square overflow-hidden bg-photo">
+          {%- if b.image != blank -%}
+            <img src="{{ b.image | image_url: width: 600 }}" alt="{{ b.caption | default: 'Lookbook' }}" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
+          {%- endif %}
+          <div class="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/35 group-hover:opacity-100">
+            {% render 'icon', name: 'instagram', class: 'h-5 w-5' %}
+          </div>
+        </a>
+      {%- endfor %}
+    </div>
+  </section>
+{%- endif %}

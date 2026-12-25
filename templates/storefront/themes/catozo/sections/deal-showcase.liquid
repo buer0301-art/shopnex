@@ -1,0 +1,26 @@
+{%- assign s = section.settings -%}
+{%- assign picked = s.products -%}
+{%- if picked.size == 0 -%}
+  {%- assign fallback = s.collection | default: collections.all -%}
+  {%- assign picked = fallback.products -%}
+{%- endif -%}
+<section class="mx-auto max-w-[1240px] px-4 py-14 md:py-16 sm:px-6 lg:px-8">
+  <div class="mb-10 text-center">
+    {%- if s.heading != blank %}
+      <h2 class="font-display m-0 text-[30px] md:text-[38px]">{{ s.heading }}</h2>
+    {%- endif %}
+    {%- if s.subheading != blank %}
+      <p class="mt-2 mb-0 text-[14px] text-soft">{{ s.subheading }}</p>
+    {%- endif %}
+  </div>
+
+  {%- if picked.size > 0 %}
+    <div class="grid grid-cols-2 gap-x-4 gap-y-7 md:grid-cols-4 md:gap-x-6">
+      {%- for p in picked limit: 4 %}
+        {% render 'product-card', product: p %}
+      {%- endfor %}
+    </div>
+  {%- else %}
+    <p class="m-0 py-8 text-center text-[15px] text-soft">{{ 'collection.nothing_here_yet' | t }}</p>
+  {%- endif %}
+</section>

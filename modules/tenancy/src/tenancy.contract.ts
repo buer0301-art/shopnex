@@ -3,8 +3,8 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
 import { maxShopsInput } from './platform.contract'
-import { TENANT_ROLES, shopDomains } from './tenancy.schema'
-import { API_SCOPES, CHECKOUT_FIELD_RULES, apiTokens, shops } from '@shopnex/core/schema'
+import { DOMAIN_SSL_MODES, SHOP_DOMAIN_SSL_STATUSES, TENANT_ROLES, shopDomains } from './tenancy.schema'
+import { API_SCOPES, CHECKOUT_FIELD_RULES, TENANT_VALIDITY_PERIODS, apiTokens, shops } from '@shopnex/core/schema'
 import { canonicalLanguage } from '@shopnex/languages/contract'
 import { isSubdomainSlug } from './subdomains'
 
@@ -74,19 +74,64 @@ export const staffListOutput = z.object({
 })
 
 // Settings → Domains. Normalised (scheme, path, case) and validated by the tenancy module.
-export const domainInput = z.object({ domain: z.string().trim().min(1).max(300) })
+export const domainInput = z.object({
+  domain: z.string().trim().min(1).max(300),
+  includeWww: z.boolean().optional(),
+})
+
+export const sslValidationRecordSchema = z.object({
+  type: z.enum(['TXT', 'CNAME', 'HTTP']),
+  name: z.string(),
+  value: z.string(),
+  purpose: z.enum(['ownership', 'ssl']).optional(),
+})
 
 const domainOutput = createSelectSchema(shopDomains)
-  .pick({ id: true, domain: true, isPrimary: true, verifiedAt: true, createdAt: true })
+  .pick({
+    id: true,
+    domain: true,
+    isPrimary: true,
+    verifiedAt: true,
+    sslAutoRenew: true,
+    sslIssuer: true,
+    sslExpiresAt: true,
+    sslCheckedAt: true,
+    sslError: true,
+    createdAt: true,
+  })
   .extend({
     /** verifiedAt is set */
     verified: z.boolean(),
+    sslMode: z.enum(DOMAIN_SSL_MODES),
+    sslStatus: z.enum(SHOP_DOMAIN_SSL_STATUSES),
+    sslValidationRecords: z.array(sslValidationRecordSchema),
     /** The DNS record that proves ownership */
     record: z.object({ type: z.literal('TXT'), name: z.string(), value: z.string() }),
   })
-export const domainsListOutput = z.object({ routing: z.boolean(), domains: z.array(domainOutput) })
+export const domainsListOutput = z.object({
+  routing: z.boolean(),
+  edgeIngress: z.string().nullable(),
+  directIngress: z.string().nullable(),
+  cloudflareEnabled: z.boolean(),
+  cloudflareCustomCertEnabled: z.boolean(),
+  domains: z.array(domainOutput),
+})
 export const domainVerifiedOutput = z.object({ verified: z.boolean(), domain: domainOutput })
 export const domainCreatedOutput = domainOutput
+
+export const domainSslConfigureInput = z.discriminatedUnion('mode', [
+  z.object({
+    id: z.uuid(),
+    mode: z.literal('auto'),
+    autoRenew: z.boolean().default(true),
+  }),
+  z.object({
+    id: z.uuid(),
+    mode: z.literal('custom'),
+    certificatePem: z.string().trim().min(1, 'Paste or upload a PEM certificate').max(100_000),
+    privateKeyPem: z.string().trim().min(1, 'Paste or upload a PEM private key').max(50_000),
+  }),
+])
 
 // Settings → API tokens
 export const apiTokenInput = z.object({
@@ -102,6 +147,7 @@ export const deletedOutput = z.object({ ok: z.boolean() })
 export * from './platform.contract'
 export const tenantCreateInput = z.object({
   maxShops: maxShopsInput.default(5),
+  validityPeriod: z.enum(TENANT_VALIDITY_PERIODS).optional(),
   requestId: z.uuid(),
   name: z.string().trim().min(1).max(100),
   shopName: z.string().trim().min(1).max(100),
@@ -109,6 +155,7 @@ export const tenantCreateInput = z.object({
   adminName: z.string().trim().min(1).max(100),
   adminEmail: z.email().trim().toLowerCase(),
   subdomain: z.string().refine(isSubdomainSlug, 'Choose a valid shop subdomain').optional(),
+  templateId: z.string().min(1).max(120).nullable().optional(),
 })
 export const tenantShopCreateInput = z.object({
   tenantId: z.string().min(1),
@@ -120,4 +167,5 @@ export const tenantShopCreateInput = z.object({
     themes: z.boolean(), fields: z.boolean(), catalog: z.boolean(),
   }).refine((options) => options.themes || options.fields || options.catalog, 'Select at least one item to copy').optional(),
   subdomain: z.string().refine(isSubdomainSlug, 'Choose a valid shop subdomain').optional(),
+  templateId: z.string().min(1).max(120).nullable().optional(),
 })

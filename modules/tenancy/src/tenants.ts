@@ -1,13 +1,32 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
-import { DEFAULT_TENANT_ID, shops, tenants, user, type Shop } from '@shopnex/core/schema'
+import { and, asc, eq, isNotNull, lte } from 'drizzle-orm'
+import {
+  DEFAULT_TENANT_ID,
+  activeTenantCondition,
+  isTenantExpired,
+  shops,
+  tenants,
+  user,
+  type Shop,
+} from '@shopnex/core/schema'
 import { db, type Conn } from '@shopnex/db'
 import { adminAuditLogs, tenantMembers } from './tenancy.schema'
 import { StaffError } from './tenancy.errors'
 
+export async function getTenantAccess(shop: Pick<Shop, 'tenantId'>, conn: Conn = db) {
+  const [tenant] = await conn
+    .select({ status: tenants.status, expiresAt: tenants.expiresAt })
+    .from(tenants)
+    .where(eq(tenants.id, shop.tenantId))
+  if (!tenant) return { active: false, expiresAt: null }
+  return {
+    active: tenant.status === 'active' && !isTenantExpired(tenant),
+    expiresAt: tenant.expiresAt,
+  }
+}
+
 export async function isTenantActive(shop: Pick<Shop, 'tenantId'>, conn: Conn = db) {
-  const [tenant] = await conn.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, shop.tenantId))
-  return tenant?.status === 'active'
+  return (await getTenantAccess(shop, conn)).active
 }
 
 export async function isShopActive(shop: Pick<Shop, 'tenantId' | 'status'>, conn: Conn = db) {
@@ -28,8 +47,30 @@ export async function hasShopTenantMembership(shopId: string, userId: string) {
     .from(tenantMembers)
     .innerJoin(shops, eq(shops.tenantId, tenantMembers.tenantId))
     .innerJoin(tenants, eq(tenants.id, shops.tenantId))
-    .where(and(eq(shops.id, shopId), eq(tenantMembers.userId, userId), eq(tenants.status, 'active')))
+    .where(and(eq(shops.id, shopId), eq(tenantMembers.userId, userId), activeTenantCondition()))
   return Boolean(member)
+}
+
+/** Active-status tenants of a user whose validity period has expired, shown on the admin recovery screen. */
+export async function listExpiredUserTenants(userId: string, now = new Date()) {
+  const rows = await db
+    .select({
+      tenantId: tenants.id,
+      tenantName: tenants.name,
+      expiresAt: tenants.expiresAt,
+    })
+    .from(tenantMembers)
+    .innerJoin(tenants, eq(tenants.id, tenantMembers.tenantId))
+    .where(
+      and(
+        eq(tenantMembers.userId, userId),
+        eq(tenants.status, 'active'),
+        isNotNull(tenants.expiresAt),
+        lte(tenants.expiresAt, now),
+      ),
+    )
+    .orderBy(asc(tenants.expiresAt), asc(tenants.name))
+  return rows.flatMap((r) => (r.expiresAt ? [{ tenantId: r.tenantId, tenantName: r.tenantName, expiresAt: r.expiresAt }] : []))
 }
 
 // Migration follow-up. A platform operator chooses the owner explicitly, without adding any shop grants.

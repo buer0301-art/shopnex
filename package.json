@@ -15,6 +15,8 @@
     "dev:platform": "pnpm --filter @shopnex/platform-ui dev",
     "build:platform": "pnpm --filter @shopnex/platform-ui build",
     "dev:app": "pnpm --filter @shopnex/admin-ui dev",
+    "dev:extension": "pnpm --filter @shopnex/collector-extension dev",
+    "build:extension": "pnpm --filter @shopnex/collector-extension build",
     "dev:docs": "pnpm --filter @shopnex/docs dev",
     "dev:stripe": "pnpm --filter @shopnex/stripe dev",
     "dev:cj": "pnpm --filter @shopnex/cj-dropshipping dev",

@@ -1,0 +1,69 @@
+{%- assign menu = linklists['main-menu'] %}
+<header class="sticky top-0 z-30 border-b border-white/10 bg-[#141517] text-white">
+  <div class="mx-auto flex max-w-[1280px] items-center gap-6 px-4 py-4 sm:px-6 lg:px-8">
+    <details class="group/menu md:hidden">
+      <summary aria-label="{{ 'general.menu' | t }}" class="flex cursor-pointer items-center">
+        <span class="group-open/menu:hidden">{% render 'icon', name: 'menu', class: 'ico' %}</span>
+        <span class="hidden group-open/menu:block">{% render 'icon', name: 'close', class: 'ico' %}</span>
+      </summary>
+      <nav aria-label="{{ 'general.main_navigation' | t }}" class="absolute inset-x-0 top-full flex max-h-[80vh] flex-col gap-1 overflow-y-auto border-b border-white/10 bg-[#141517] px-5 pt-3 pb-6">
+        {%- if menu -%}
+          {%- for link in menu.links %}
+            <a href="{{ link.url }}" class="py-2 text-[14px] font-semibold uppercase">{{ link.title }}</a>
+            {%- for child in link.links %}<a href="{{ child.url }}" class="py-1.5 pl-4 text-[13px] text-white/70">{{ child.title }}</a>{%- endfor %}
+          {%- endfor %}
+        {%- else -%}
+          <a href="/" class="py-2 text-[14px] font-semibold uppercase">{{ 'general.home' | t }}</a>
+          <a href="/products" class="py-2 text-[14px] font-semibold uppercase">{{ 'general.shop' | t }}</a>
+        {%- endif %}
+      </nav>
+    </details>
+
+    <a href="/" class="font-display flex items-center gap-2 text-[22px] tracking-[0.08em] text-white uppercase md:text-[26px]">
+      {%- if settings.logo != blank -%}
+        <img src="{{ settings.logo }}" alt="{{ shop.name }}" style="width: {{ settings.logo_width }}px" class="block h-auto max-w-full" />
+      {%- else -%}
+        <span class="inline-block h-2.5 w-2.5 rounded-full bg-acc"></span>
+        <span>{{ shop.name }}</span>
+      {%- endif -%}
+    </a>
+
+    <nav aria-label="{{ 'general.main_navigation' | t }}" class="ml-6 hidden items-center gap-7 text-[13px] font-semibold tracking-[0.1em] uppercase md:flex">
+      {%- if menu -%}
+        {%- for link in menu.links %}
+          <div class="group relative">
+            <a href="{{ link.url }}" class="flex items-center gap-1 text-white/80 transition hover:text-acc {% if link.active or link.child_active %}text-acc{% endif %}">
+              {{- link.title -}}
+              {%- if link.links.size > 0 %}{% render 'icon', name: 'chevron-down', class: 'ico-sm' %}{% endif -%}
+            </a>
+            {%- if link.links.size > 0 %}
+              <div class="invisible absolute top-full left-0 z-40 pt-4 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                <div class="flex min-w-[200px] flex-col rounded-lg border border-white/10 bg-[#1d1f22] p-2 shadow-xl">
+                  {%- for child in link.links %}<a href="{{ child.url }}" class="rounded px-3 py-2 text-[13px] normal-case tracking-normal text-white/80 transition hover:bg-white/10 hover:text-white">{{ child.title }}</a>{%- endfor %}
+                </div>
+              </div>
+            {%- endif %}
+          </div>
+        {%- endfor %}
+      {%- else -%}
+        <a href="/products" class="text-white/80 transition hover:text-acc">{{ 'general.shop' | t }}</a>
+        <a href="/products?sort=latest-desc" class="text-white/80 transition hover:text-acc">{{ 'general.new_arrivals' | t }}</a>
+      {%- endif %}
+    </nav>
+
+    <span class="flex-1"></span>
+    {% render 'language-selector' %}
+    {%- if routes.account_url != blank %}
+      <a href="{{ routes.account_url }}" aria-label="{{ 'general.account' | t }}" class="flex items-center text-white/85 transition hover:text-acc">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+      </a>
+    {%- endif %}
+    <a href="/search" aria-label="{{ 'general.search' | t }}" class="flex items-center text-white/85 transition hover:text-acc">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+    </a>
+    <button type="button" data-cart-open aria-label="{{ 'general.cart' | t }}" class="relative flex cursor-pointer items-center text-white/85 transition hover:text-acc">
+      {% render 'icon', name: 'cart', class: 'ico' %}
+      <span data-cart-count class="absolute -top-2 -right-2.5 hidden min-w-[18px] rounded-full bg-acc px-1 text-center text-[10px] leading-[18px] font-bold text-on-acc [&.show]:block"></span>
+    </button>
+  </div>
+</header>

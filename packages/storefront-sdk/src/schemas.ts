@@ -9,6 +9,7 @@
 //   - Lists are connections ({ nodes, pageInfo }) with opaque cursors, so pagination can change later
 //     without breaking clients. (Shopify also offers edges; nodes is enough.)
 import { z } from 'zod'
+import { publicTracking } from './analytics'
 
 // ── primitives ────────────────────────────────────────────────────────────────
 
@@ -67,6 +68,7 @@ export const Shop = z.object({
    * storefront decides for itself how to ask; the bundled one does it for every theme.
    */
   cookieBanner: z.boolean(),
+  tracking: publicTracking.optional(),
   /**
    * Whether the shop has customer accounts (Settings → General → Customer accounts). Off: a storefront shows no sign-in or
    * account link. Defaults to on, for a ShopNex that does not send it yet.

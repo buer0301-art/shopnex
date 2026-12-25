@@ -6,6 +6,7 @@ import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
+  CalendarClockIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   ExternalLinkIcon,
@@ -29,10 +30,12 @@ import {
   Field,
   Form,
   formText,
+  isExpiredAt,
   ListFilter,
   MutationResult,
   PageHeader,
   Pager,
+  previewTenantExpiry,
   QueryResult,
   QuotaBar,
   readRole,
@@ -42,8 +45,11 @@ import {
   shopStatuses,
   Status,
   Table,
-  tenantStatuses,
+  TenantExpiryCell,
+  TenantStatusBadge,
   useList,
+  ValidityPeriodSelect,
+  type ValidityPeriodValue,
 } from '@/ui'
 
 const tabs = [
@@ -77,7 +83,7 @@ function Tenant() {
       <PageHeader
         title={tenant?.name ?? t('Tenant')}
         description={tenant ? tenant.slug : undefined}
-        badge={tenant && <Status value={tenant.status} label={tenantStatuses[tenant.status]} />}
+        badge={tenant && <TenantStatusBadge status={tenant.status} expiresAt={tenant.expiresAt} />}
       >
         <Link to="/tenants" className="btn">
           <ArrowLeftIcon size={15} />
@@ -143,11 +149,24 @@ function TenantOverview({ tenant }: { tenant: TenantRecord }) {
   })
   const [confirm, setConfirm] = useState<StatusAction>()
   const [editing, setEditing] = useState(false)
+  const [renewing, setRenewing] = useState(false)
+  const [renewPeriod, setRenewPeriod] = useState<ValidityPeriodValue>('1y')
+  const [renewMode, setRenewMode] = useState<'extend' | 'reset'>('extend')
 
   const changed = (updated: TenantRecord) => {
     queryClient.setQueryData(['platform', 'tenant', tenant.id], updated)
     void queryClient.invalidateQueries({ queryKey: ['platform'] })
   }
+
+  const renew = useMutation({
+    mutationFn: (input: Input['tenants']['renew']) => client.platform.tenants.renew(input),
+    onSuccess: (updated) => {
+      setRenewing(false)
+      changed(updated)
+      toast.success(t('Tenant validity updated'))
+    },
+    onError: (err) => toast.error(errorMessage(err, t('Unknown error'))),
+  })
 
   const rename = useMutation({
     mutationFn: (input: Input['tenants']['update']) => client.platform.tenants.update(input),
@@ -182,17 +201,33 @@ function TenantOverview({ tenant }: { tenant: TenantRecord }) {
             <h2>{t('Basic info')}</h2>
             <span className="card-desc">{t('Set the tenant name and maximum shop capacity.')}</span>
           </div>
-          <button
-            type="button"
-            className="btn-sm"
-            onClick={() => {
-              rename.reset()
-              setEditing(true)
-            }}
-          >
-            <PencilIcon size={14} />
-            <span>{t('Edit')}</span>
-          </button>
+          <div className="actions">
+            {tenant.status !== 'archived' && (
+              <button
+                type="button"
+                className="primary btn-sm"
+                onClick={() => {
+                  renew.reset()
+                  setRenewMode(tenant.expiresAt && !isExpiredAt(tenant.expiresAt) ? 'extend' : 'reset')
+                  setRenewing(true)
+                }}
+              >
+                <CalendarClockIcon size={14} />
+                <span>{t('Grant validity')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={() => {
+                rename.reset()
+                setEditing(true)
+              }}
+            >
+              <PencilIcon size={14} />
+              <span>{t('Edit')}</span>
+            </button>
+          </div>
         </div>
         <div className="card-body">
           <dl className="definition">
@@ -206,7 +241,9 @@ function TenantOverview({ tenant }: { tenant: TenantRecord }) {
               </span>
             </dd>
             <dt>{t('Status')}</dt>
-            <dd><Status value={tenant.status} label={tenantStatuses[tenant.status]} /></dd>
+            <dd><TenantStatusBadge status={tenant.status} expiresAt={tenant.expiresAt} /></dd>
+            <dt>{t('Validity / Expiry')}</dt>
+            <dd><TenantExpiryCell status={tenant.status} expiresAt={tenant.expiresAt} /></dd>
             <dt>{t('Shop quota')}</dt>
             <dd style={{ maxWidth: 320 }}>
               <QueryResult query={usage} rows={1}>
@@ -275,6 +312,61 @@ function TenantOverview({ tenant }: { tenant: TenantRecord }) {
               />
             </Form>
             <MutationResult mutation={rename} />
+          </div>
+        </Drawer>
+      )}
+
+      {renewing && (
+        <Drawer
+          title={t('Grant validity')}
+          subtitle={t('Manually grant or extend the subscription validity period for this tenant.')}
+          onClose={() => setRenewing(false)}
+        >
+          <div className="stack">
+            <Form
+              action="Confirm grant"
+              pending={renew.isPending}
+              submit={(data) =>
+                renew.mutate({
+                  tenantId: tenant.id,
+                  validityPeriod: renewPeriod,
+                  mode: renewMode,
+                  note: formText(data, 'note') || undefined,
+                })
+              }
+            >
+              <ValidityPeriodSelect value={renewPeriod} onChange={setRenewPeriod} />
+              {renewPeriod !== 'permanent' && tenant.expiresAt && !isExpiredAt(tenant.expiresAt) && (
+                <label className="field">
+                  <span className="field-label">{t('Calculation mode')}</span>
+                  <select
+                    name="mode"
+                    value={renewMode}
+                    onChange={(e) => setRenewMode(e.currentTarget.value as 'extend' | 'reset')}
+                  >
+                    <option value="extend">{t('Extend from current expiry date')}</option>
+                    <option value="reset">{t('Recalculate from today')}</option>
+                  </select>
+                </label>
+              )}
+              <div className="alert" data-tone="info">
+                <div>
+                  <strong>{t('New expiry date')}: </strong>
+                  <span>
+                    {renewPeriod === 'permanent'
+                      ? t('Permanent (no expiry)')
+                      : date(previewTenantExpiry(tenant.expiresAt, renewPeriod, renewMode) ?? new Date())}
+                  </span>
+                </div>
+              </div>
+              <Field
+                name="note"
+                label={t('Credit note (optional)')}
+                maxLength={300}
+                placeholder={t('e.g. Offline contract #2026-001 or wire transfer reference')}
+              />
+            </Form>
+            <MutationResult mutation={renew} />
           </div>
         </Drawer>
       )}
@@ -352,7 +444,7 @@ function TenantShops({ tenant }: { tenant: TenantRecord }) {
                 <td><Badge>{shop.currency}</Badge></td>
                 <td className="muted">{date(shop.createdAt)}</td>
                 <td className="cell-actions">
-                  {tenant.status === 'active' && platform.status === 'allowed' && (
+                  {tenant.status === 'active' && !isExpiredAt(tenant.expiresAt) && platform.status === 'allowed' && (
                     <EnterShop adminUrl={platform.adminUrl} tenantId={tenant.id} shopId={shop.id} />
                   )}
                 </td>

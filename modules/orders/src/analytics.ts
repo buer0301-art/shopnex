@@ -43,7 +43,7 @@ async function inPostgres(name: string, conn: Conn) {
   }
   return ok
 }
-async function resolveTimezone(timezone: string, conn: Conn) {
+export async function resolveTimezone(timezone: string, conn: Conn) {
   for (const name of [timezone, RENAMED[timezone]]) if (name && (await inPostgres(name, conn))) return name
   return 'UTC'
 }

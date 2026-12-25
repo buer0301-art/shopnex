@@ -37,7 +37,7 @@ export function StorefrontThumbnail({
       to="/admin/online-store/editor/$id"
       params={{ id: themeId }}
       aria-label="Customize theme"
-      className="relative block aspect-[16/10] w-full overflow-hidden rounded-md border bg-muted ring-offset-background transition hover:ring-2 hover:ring-ring hover:ring-offset-2"
+      className="relative isolate block aspect-[16/10] w-full overflow-hidden rounded-md border bg-muted ring-offset-background transition hover:ring-2 hover:ring-ring hover:ring-offset-2"
     >
       {screenshot ? (
         <img src={screenshot} alt="" loading="lazy" className="size-full object-cover object-top" />
@@ -53,7 +53,7 @@ export function StorefrontThumbnail({
           aria-hidden
           onLoad={() => setLoaded(true)}
           className={cn(
-            'pointer-events-none origin-top-left border-0 bg-white transition-opacity',
+            'pointer-events-none absolute top-0 left-0 origin-top-left border-0 bg-white transition-opacity',
             loaded ? 'opacity-100' : 'opacity-0',
           )}
           style={{ width: VIEWPORT.width, height: VIEWPORT.height, transform: `scale(${scale})` }}

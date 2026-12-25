@@ -8,8 +8,8 @@ export default defineConfig(({ mode }) => {
   Object.assign(process.env, loadEnv(mode, envDir, ''))
   return {
   envDir,
-  server: { port: 3001, strictPort: true },
-  ssr: { external: ['pg'] },
+  server: { host: '127.0.0.1', port: 3101, strictPort: true },
+  ssr: { external: ['pg', 'sharp'] },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [tanstackStart(), react()],
   }

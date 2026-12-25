@@ -5,13 +5,14 @@ import {
   ArrowRightIcon,
   Building2Icon,
   GlobeIcon,
+  LayoutTemplateIcon,
   PlusIcon,
   StoreIcon,
   UsersIcon,
 } from 'lucide-react'
 import { client } from '@/rpc-client'
 import { EnterShop } from '@/enter-shop'
-import { Empty, PageHeader, QueryResult, Status, shopStatuses, tenantStatuses } from '@/ui'
+import { Empty, isExpiredAt, PageHeader, QueryResult, Status, shopStatuses, TenantStatusBadge } from '@/ui'
 
 export const Route = createFileRoute('/_console/')({ component: Overview })
 
@@ -37,6 +38,10 @@ function Overview() {
         title={t('Platform overview')}
         description={t('Monitor tenants, shops, users, and domain health in one place.')}
       >
+        <Link to="/templates" className="btn">
+          <LayoutTemplateIcon size={15} />
+          <span>{t('Shop templates')}</span>
+        </Link>
         <Link to="/domains" className="btn">
           <GlobeIcon size={15} />
           <span>{t('Configure domain')}</span>
@@ -58,7 +63,15 @@ function Overview() {
             </div>
             <div className="kpi-value">{data ? number(data.activeTenants) : '—'}</div>
             <div className="kpi-meta">
-              <span>{t('Tenants')}</span>
+              {data && (data.expiringTenants > 0 || data.expiredTenants > 0) ? (
+                <span>
+                  {data.expiringTenants > 0
+                    ? t('{count} expiring soon', { count: number(data.expiringTenants) })
+                    : t('{count} expired', { count: number(data.expiredTenants) })}
+                </span>
+              ) : (
+                <span>{t('Tenants')}</span>
+              )}
               <ArrowRightIcon size={12} />
             </div>
           </Link>
@@ -134,7 +147,7 @@ function Overview() {
                         <Link to="/tenants/$tenantId" params={{ tenantId: tenant.id }} className="item-list-title">
                           {tenant.name}
                         </Link>
-                        <Status value={tenant.status} label={tenantStatuses[tenant.status]} />
+                        <TenantStatusBadge status={tenant.status} expiresAt={tenant.expiresAt} />
                       </div>
                       <div className="item-list-meta">
                         <span>{t('{used} of {max} shops created', { used: tenant.shopsCount, max: tenant.maxShops })}</span>
@@ -186,7 +199,7 @@ function Overview() {
                         <time>{date(shop.createdAt)}</time>
                       </div>
                     </div>
-                    {shop.status === 'active' && platform.status === 'allowed' && (
+                    {shop.status === 'active' && !isExpiredAt(shop.tenantExpiresAt) && platform.status === 'allowed' && (
                       <EnterShop adminUrl={platform.adminUrl} tenantId={shop.tenantId} shopId={shop.id} />
                     )}
                   </li>

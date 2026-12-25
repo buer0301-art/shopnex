@@ -1,8 +1,10 @@
 import { and, count, desc, eq, gte, ilike, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '@shopnex/db'
-import { shops as shopsTable, tenants, user, type TenantStatus } from '@shopnex/core/schema'
+import { activeTenantCondition, shops as shopsTable, tenants, user } from '@shopnex/core/schema'
+import type { TenantListFilter } from './platform.contract'
 import { platformDomains } from './tenancy.schema'
 import { TenantError } from './tenancy.errors'
+import { tenantFilterCondition } from './tenant-management'
 
 // Platform-wide numbers for super admins: every shop and user on the install, whatever shop they are acting in.
 // Read-only; callers must check the platform role (the API does, with superAdminOnly).
@@ -24,8 +26,10 @@ export async function overview(now = new Date()) {
     db.select({ total: count() }).from(shopsTable).where(gte(shopsTable.createdAt, since)),
     db.select({ total: count() }).from(user).where(gte(user.createdAt, since)),
   ])
-  const [[activeTenants], [pendingDomains]] = await Promise.all([
-    db.select({ total: count() }).from(tenants).where(eq(tenants.status, 'active')),
+  const [[activeTenants], [expiringTenants], [expiredTenants], [pendingDomains]] = await Promise.all([
+    db.select({ total: count() }).from(tenants).where(activeTenantCondition(now)),
+    db.select({ total: count() }).from(tenants).where(tenantFilterCondition('expiring', now)),
+    db.select({ total: count() }).from(tenants).where(tenantFilterCondition('expired', now)),
     db.select({ total: count() }).from(platformDomains).where(eq(platformDomains.status, 'pending')),
   ])
   return {
@@ -35,17 +39,19 @@ export async function overview(now = new Date()) {
     newUsers: recentUsers?.total ?? 0,
     recentDays: RECENT_DAYS,
     activeTenants: activeTenants?.total ?? 0,
+    expiringTenants: expiringTenants?.total ?? 0,
+    expiredTenants: expiredTenants?.total ?? 0,
     pendingDomains: pendingDomains?.total ?? 0,
   }
 }
 
 // Newest first. Each row carries its member and order counts and its owner's email.
-export async function listShops({ limit, offset, search, status }: Paging & { status?: TenantStatus }) {
+export async function listShops({ limit, offset, search, status }: Paging & { status?: TenantListFilter }) {
   const where = and(
     search
       ? or(ilike(shopsTable.name, likePattern(search)), ilike(shopsTable.subdomain, likePattern(search)))
       : undefined,
-    status ? eq(tenants.status, status) : undefined,
+    tenantFilterCondition(status),
   )
   const [items, [counted]] = await Promise.all([
     db
@@ -57,6 +63,7 @@ export async function listShops({ limit, offset, search, status }: Paging & { st
         tenantId: shopsTable.tenantId,
         tenantName: tenants.name,
         status: tenants.status,
+        tenantExpiresAt: tenants.expiresAt,
         shopStatus: shopsTable.status,
         currency: shopsTable.currency,
         createdAt: shopsTable.createdAt,

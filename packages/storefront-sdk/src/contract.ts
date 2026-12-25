@@ -22,6 +22,7 @@ import {
   Shop,
   connection,
 } from './schemas'
+import { clientAnalyticsBatch, ingestAnalyticsOutput } from './analytics'
 import { ThemeDocument, ThemeFilePath } from './theme'
 
 // Every typed error the storefront can return. The server builds its errors from this map too,
@@ -85,6 +86,13 @@ const cartErrors = { NOT_FOUND, ...cartOnlyErrors }
 export const storefrontContract = {
   shop: oc.tag('Storefront · Shop').router({
     get: oc.route({ method: 'GET', path: '/storefront/shop' }).output(Shop),
+  }),
+
+  analytics: oc.tag('Storefront · Analytics').router({
+    events: oc.route({ method: 'POST', path: '/storefront/analytics/events' })
+      .input(clientAnalyticsBatch)
+      .errors({ TOO_MANY_REQUESTS })
+      .output(ingestAnalyticsOutput),
   }),
 
   products: oc.tag('Storefront · Products').router({
@@ -161,6 +169,10 @@ export const storefrontContract = {
       .input(z.object({ id: z.string() }))
       .errors(notFound)
       .output(Cart),
+    analyticsContext: oc
+      .route({ method: 'PUT', path: '/storefront/carts/{cartId}/analytics-context' })
+      .input(z.object({ cartId: z.string() }))
+      .output(z.object({ success: z.literal(true) })),
     /** Adds to existing quantities (same merchandise merges into one line) */
     linesAdd: oc
       .route({ method: 'POST', path: '/storefront/carts/{cartId}/lines' })

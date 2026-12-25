@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .sz-s { stroke: #111111; }
+    .sz-z { stroke: #EA580C; }
+    @media (prefers-color-scheme: dark) {
+      .sz-s { stroke: #FAFAFA; }
+      .sz-z { stroke: #F97316; }
+    }
+  </style>
+  <g stroke-width="12" stroke-linecap="butt" stroke-linejoin="round">
+    <path class="sz-s" d="M 102 39 V 34 A 20 20 0 0 0 82 14 H 38 A 20 20 0 0 0 18 34 V 36 A 18 18 0 0 0 36 54 H 44"/>
+    <path class="sz-s" d="M 18 81 V 86 A 20 20 0 0 0 38 106 H 82 A 20 20 0 0 0 102 86 V 84 A 18 18 0 0 0 84 66 H 76"/>
+    <rect class="sz-z" x="44" y="36" width="32" height="48" rx="10"/>
+    <line class="sz-z" x1="46" y1="74" x2="74" y2="46" stroke-width="11"/>
+  </g>
+</svg>

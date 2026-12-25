@@ -1,15 +1,16 @@
 // Claude (Anthropic API): one structured-output request per run. Loaded on first use (see ./index).
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
-import type { AiRunRequest, AiRunResponse } from '@shopnex/marketplace-sdk/ai'
-import { GenerationError, SYSTEM, prompt, type Settings } from './prompts'
+import type { AiRunRequest, AiRunResponse, AiUsage } from '@shopnex/marketplace-sdk/ai'
+import { tryLoadLocalOrDataImage } from './image-loader'
+import { GenerationError, SYSTEM, prompt, type Settings, type StructuredPrompt } from './prompts'
 
-// Staff are waiting: one attempt that answers (or fails) within a minute; they can press Try again
-const client = (apiKey: string) => new Anthropic({ apiKey, timeout: 55_000, maxRetries: 0 })
+const client = (apiKey: string, baseUrl?: string | null) =>
+  new Anthropic({ apiKey, ...(baseUrl ? { baseURL: baseUrl } : {}), timeout: 55_000, maxRetries: 0 })
 
 /** Checks the key can use the model */
-export async function verify(apiKey: string, model: string) {
-  await client(apiKey).models.retrieve(model)
+export async function verify(apiKey: string, model: string, baseUrl?: string | null) {
+  await client(apiKey, baseUrl).models.retrieve(model)
 }
 
 function explain(error: unknown, model: string): never {
@@ -31,26 +32,34 @@ function explain(error: unknown, model: string): never {
   throw error
 }
 
-export async function run(apiKey: string, settings: Settings, request: AiRunRequest): Promise<AiRunResponse> {
-  const { schema, text, maxTokens, images } = prompt(request, settings)
+export async function runPrompt<T>(
+  apiKey: string,
+  settings: Settings,
+  shopId: string,
+  spec: StructuredPrompt<T>,
+): Promise<{ output: T; usage?: AiUsage }> {
+  const { schema, text, maxTokens, images = [], system = SYSTEM } = spec
+  const imageBlocks = await Promise.all(
+    images.map(async (url) => {
+      const local = await tryLoadLocalOrDataImage(shopId, url)
+      return local
+        ? ({ type: 'image' as const, source: { type: 'base64' as const, media_type: local.mimeType, data: local.base64 } })
+        : ({ type: 'image' as const, source: { type: 'url' as const, url } })
+    }),
+  )
   let response
   try {
-    response = await client(apiKey).beta.messages.parse({
+    response = await client(apiKey, settings.baseUrl).beta.messages.parse({
       model: settings.model,
       max_tokens: maxTokens,
-      // Short marketing copy doesn't need deep thinking
       output_config: { effort: 'low', format: betaZodOutputFormat(schema) },
-      system: SYSTEM,
+      system,
       messages: [
         {
           role: 'user',
-          content: [
-            ...images.map((url) => ({ type: 'image' as const, source: { type: 'url' as const, url } })),
-            { type: 'text' as const, text },
-          ],
+          content: [...imageBlocks, { type: 'text' as const, text }],
         },
       ],
-      // A declined request is retried on the model Anthropic recommends (Haiku has no server-side fallback)
       ...(!settings.model.startsWith('claude-haiku') && {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default' as const,
@@ -65,11 +74,15 @@ export async function run(apiKey: string, settings: Settings, request: AiRunRequ
     throw new GenerationError("Claude's answer was cut off or incomplete. Try again.")
   }
   return {
-    output: response.parsed_output,
+    output: response.parsed_output as T,
     usage: {
       model: response.model,
       inputTokens: response.usage.input_tokens,
       outputTokens: response.usage.output_tokens,
     },
-  } as AiRunResponse
+  }
+}
+
+export async function run(apiKey: string, settings: Settings, request: AiRunRequest): Promise<AiRunResponse> {
+  return (await runPrompt(apiKey, settings, request.shopId, prompt(request, settings))) as AiRunResponse
 }

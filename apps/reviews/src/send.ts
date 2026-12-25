@@ -19,13 +19,28 @@ export async function sendDue(
   options: { appUrl: string; mailerFor: MailerFor; now?: number; holdUntil?: Map<string, number> },
 ) {
   const now = options.now ?? Date.now()
+  const excludedShops: ShopRef[] = []
+  if (options.holdUntil) {
+    for (const [key, until] of options.holdUntil) {
+      if (until <= now) {
+        options.holdUntil.delete(key)
+        continue
+      }
+      const sep = key.indexOf('|')
+      if (sep > 0) excludedShops.push({ instance: key.slice(0, sep), shopId: key.slice(sep + 1) })
+    }
+  }
   const mailers = new Map<string, Awaited<ReturnType<MailerFor>>>()
   // Shops that have email off: one answer is enough for this pass, the rest of their requests wait
   const off = new Set<string>()
   let sent = 0
-  for (const request of await store.due(now)) {
+  const claimed = store.claimDue ? await store.claimDue(now, excludedShops) : await store.due(now, excludedShops)
+  for (const request of claimed) {
     const key = `${request.instance}|${request.shopId}`
-    if (off.has(key) || (options.holdUntil?.get(key) ?? 0) > now) continue
+    if (off.has(key) || (options.holdUntil?.get(key) ?? 0) > now) {
+      await store.releaseClaim?.(request.token, request.sendAfter)
+      continue
+    }
     if (!mailers.has(key)) {
       mailers.set(
         key,
@@ -36,7 +51,10 @@ export async function sendDue(
       )
     }
     const target = mailers.get(key)
-    if (!target) continue
+    if (!target) {
+      await store.releaseClaim?.(request.token, request.sendAfter)
+      continue
+    }
     try {
       await target.mailer({
         to: request.email,
@@ -47,6 +65,7 @@ export async function sendDue(
       await store.markSent(request.token, now)
       sent++
     } catch (error) {
+      await store.releaseClaim?.(request.token, request.sendAfter)
       if (error instanceof EmailOffError) {
         off.add(key)
         options.holdUntil?.set(key, now + EMAIL_OFF_HOLD_MS)

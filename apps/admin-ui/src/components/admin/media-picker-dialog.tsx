@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckIcon, ImageIcon, SearchIcon, UploadIcon } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { AiMediaStudioDialog } from '@/components/admin/ai-media-studio'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -42,7 +43,7 @@ export function MediaPickerDialog({ open, value, onOpenChange, onSelect }: Media
     enabled: open,
   })
 
-  const items = data?.items ?? []
+  const items = useMemo(() => data?.items ?? [], [data?.items])
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -107,6 +108,14 @@ export function MediaPickerDialog({ open, value, onOpenChange, onSelect }: Media
               className="pl-8"
             />
           </div>
+          <AiMediaStudioDialog
+            defaultTab="banner"
+            onInsert={(url) => {
+              setPage(0)
+              setPicked(url)
+              toast.success('AI banner ready — click Select image to apply')
+            }}
+          />
           <Button
             type="button"
             variant="outline"

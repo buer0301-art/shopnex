@@ -28,12 +28,13 @@ const config = {
 } as const
 
 describe('keys', () => {
-  test('a generated key is {shop}/{id}.{ext}; anything that could leave the folder is not a key', () => {
+  test('a generated key is {tenant}/{shop}/{id}.{ext} (plus legacy {shop}/{id}.{ext}); anything that could leave the folder is not a key', () => {
+    assert.ok(KEY_PATTERN.test('default/default/0b9e8d3c-1111-4222-8333-444455556666.png'))
     assert.ok(KEY_PATTERN.test('default/0b9e8d3c-1111-4222-8333-444455556666.png'))
     for (const bad of [
       '../etc/passwd',
       'a/../b.png',
-      'shop/a/b.png',
+      'tenant/shop/extra/b.png',
       '/abs/x.png',
       'shop/x.PNG',
       'shop/x',

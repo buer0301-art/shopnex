@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
@@ -7,11 +7,12 @@ import { RPCHandler } from '@orpc/server/fetch'
 import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import { OpenAPIReferencePlugin } from '@orpc/openapi/plugins'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
-import { domainService } from '@shopnex/tenancy'
-import { auth } from '@shopnex/auth'
+import { domainService, isMultiTenant } from '@shopnex/tenancy'
+import { auth, withoutImpersonationCookie } from '@shopnex/auth'
 import { createLogger } from '@shopnex/log'
-import { readLocalFile, typeOfKey } from '@shopnex/files'
+import { readLocalFile, readResizedFile, snapWidth, typeOfKey } from '@shopnex/files'
 import { PUBLISHABLE_KEY_HEADER } from '@shopnex/storefront-sdk'
+import { pixelFrameHtml } from '@shopnex/storefront-sdk/pixels'
 import { router } from './router'
 import { createContext } from './orpc'
 import { assertRpcConfigured } from '@shopnex/rpc'
@@ -113,7 +114,36 @@ const apiReference = new OpenAPIReferencePlugin({
 </html>`,
 })
 
-const openapiHandler = new OpenAPIHandler(router, { interceptors: [onError(logError)], plugins: [apiReference] })
+const { platform: _internalPlatform, ...publicRouter } = router
+const openapiHandler = new OpenAPIHandler(publicRouter, { interceptors: [onError(logError)], plugins: [apiReference] })
+const platformOpenapiHandler = new OpenAPIHandler(
+  { platform: router.platform },
+  { interceptors: [onError(logError)] },
+)
+
+// In multi-tenant mode, tenant storefront hosts ({subdomain}.rootDomain or custom domains) must never serve
+// session-authenticated admin, auth, RPC or platform endpoints.
+function isStorefrontOnlyHost(c: { req: { url: string; header: (name: string) => string | undefined } }) {
+  if (!isMultiTenant || !process.env.APP_URL) return false
+  const forwarded = c.req.header('x-forwarded-host')?.split(',')[0]?.trim()
+  const hostHeader = c.req.header('host')?.trim()
+  const rawHost = (
+    (forwarded !== undefined && forwarded !== '' ? forwarded : undefined) ??
+    (hostHeader !== undefined && hostHeader !== '' ? hostHeader : undefined) ??
+    new URL(c.req.url).host
+  ).toLowerCase()
+  if (!rawHost || rawHost === 'localhost' || rawHost === '127.0.0.1') return false
+  const allowed = new Set<string>()
+  for (const configured of [process.env.APP_URL, process.env.PLATFORM_URL]) {
+    if (!configured) continue
+    try {
+      allowed.add(new URL(configured).host.toLowerCase())
+    } catch {
+      // Ignore malformed env values here; startup validation checks them separately.
+    }
+  }
+  return allowed.size > 0 && !allowed.has(rawHost)
+}
 
 export const app = new Hono().basePath(BASE)
 
@@ -131,22 +161,38 @@ app.use((c, next) => (c.req.path === `${BASE}/v1/health` ? next() : requestLogge
 // --- uploaded files on the local disk (other storage providers serve their own URLs) ---
 // Before secureHeaders, whose same-origin resource policy would keep storefronts on other origins from
 // loading them. Keys are random and never reused, so they cache forever.
-app.get('/files/:shopId/:name', async (c) => {
-  const key = `${c.req.param('shopId')}/${c.req.param('name')}`
+async function serveLocalFile(c: Context, key: string) {
   const type = typeOfKey(key)
-  const file = type && (await readLocalFile(key))
-  if (!file) return c.json({ error: 'Not found' }, 404)
-  return c.body(file.body, 200, {
-    'Content-Type': type,
-    'Content-Length': String(file.size),
-    'Cache-Control': 'public, max-age=31536000, immutable',
+  if (!type) return c.json({ error: 'Not found' }, 404)
+  // `?width=600`: a WebP copy no wider than that, made on the first request. Any problem serves the original.
+  const width = snapWidth(c.req.query('width'))
+  const resized = width ? await readResizedFile(key, width) : null
+  const sent = resized ?? (await readLocalFile(key))
+  if (!sent) return c.json({ error: 'Not found' }, 404)
+  // Do not mark fallback originals as immutable for a year when resize failed or sharp was unavailable (GIFs intentionally skip resize).
+  const resizeFallback = Boolean(width && !resized && !key.toLowerCase().endsWith('.gif'))
+  return c.body(sent.body, 200, {
+    'Content-Type': resized ? 'image/webp' : type,
+    'Content-Length': String(sent.size),
+    'Cache-Control': resizeFallback ? 'public, max-age=60' : 'public, max-age=31536000, immutable',
     'Cross-Origin-Resource-Policy': 'cross-origin',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
   })
-})
+}
+
+app.get('/files/:tenantId/:shopId/:name', (c) =>
+  serveLocalFile(c, `${c.req.param('tenantId')}/${c.req.param('shopId')}/${c.req.param('name')}`),
+)
+app.get('/files/:shopId/:name', (c) => serveLocalFile(c, `${c.req.param('shopId')}/${c.req.param('name')}`))
 
 app.use(secureHeaders())
+app.get('/v1/storefront/pixel-frame', (c) =>
+  c.html(pixelFrameHtml(), 200, {
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+  }),
+)
 app.get('/v1/internal/tls-domain', async (c) => {
   const allowed = await domainService.canIssueCertificate(c.req.query('domain') ?? '')
   return allowed ? c.text('OK') : c.notFound()
@@ -155,13 +201,17 @@ app.get('/v1/internal/tls-domain', async (c) => {
 app.use('/v1/*', cors())
 
 // --- Better Auth ---
-app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))
+app.on(['GET', 'POST'], '/auth/*', (c) => {
+  if (isStorefrontOnlyHost(c)) return c.json({ error: 'Not found' }, 404)
+  return auth.handler(c.req.raw)
+})
 
 // --- webhooks: plain Hono routes (raw body available via c.req.text()) ---
 // app.post('/webhooks/stripe', async (c) => { ... })
 
 // --- oRPC: typed RPC for the TanStack admin ---
 app.use('/rpc/*', async (c, next) => {
+  if (isStorefrontOnlyHost(c)) return c.json({ error: 'Not found' }, 404)
   const { matched, response } = await rpcHandler.handle(c.req.raw, {
     prefix: `${BASE}/rpc`,
     context: createContext(c.req.raw.headers),
@@ -174,6 +224,15 @@ app.use('/rpc/*', async (c, next) => {
 // Also serves the spec (/v1/openapi.json) and the API reference (/v1/docs)
 
 app.use('/v1/*', async (c, next) => {
+  if (isStorefrontOnlyHost(c)) {
+    if (c.req.path.startsWith(`${BASE}/v1/extension/`)) {
+      return c.json({ error: 'Not found' }, 404)
+    }
+    if (c.req.path.startsWith(`${BASE}/v1/admin/`)) {
+      const authorization = c.req.header('authorization') ?? ''
+      if (!/^bearer\s+\S+/i.test(authorization)) return c.json({ error: 'Forbidden' }, 403)
+    }
+  }
   const { matched, response } = await openapiHandler.handle(c.req.raw, {
     prefix: `${BASE}/v1`,
     context: createContext(c.req.raw.headers),
@@ -195,7 +254,8 @@ app.use('/v1/*', async (c, next) => {
 })
 
 app.use('/platform/*', async (c, next) => {
-  const { matched, response } = await openapiHandler.handle(c.req.raw, {
+  if (isStorefrontOnlyHost(c)) return c.json({ error: 'Not found' }, 404)
+  const { matched, response } = await platformOpenapiHandler.handle(c.req.raw, {
     prefix: BASE,
     context: createContext(c.req.raw.headers),
   })
@@ -205,20 +265,38 @@ app.use('/platform/*', async (c, next) => {
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404))
 
+const stripPlatformImpersonationRequest = (req: Request) => {
+  const cleaned = withoutImpersonationCookie(req.headers)
+  if (cleaned === req.headers) return req
+  const init: RequestInit & { duplex?: 'half' } = {
+    method: req.method,
+    headers: cleaned,
+    signal: req.signal,
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.body !== null) {
+    init.body = req.body
+    init.duplex = 'half'
+  }
+  return new Request(req.url, init)
+}
+
 // The Platform origin exposes only its own operations and shared account preferences.
 export const platformApp = new Hono().basePath(BASE)
 platformApp.use(secureHeaders())
-platformApp.on(['GET', 'POST'], ['/auth/get-session', '/auth/sign-in/email', '/auth/sign-out'], (c) =>
-  auth.handler(c.req.raw),
+platformApp.on(
+  ['GET', 'POST'],
+  ['/auth/get-session', '/auth/sign-in/email', '/auth/sign-out', '/auth/change-password'],
+  (c) => auth.handler(stripPlatformImpersonationRequest(c.req.raw)),
 )
 platformApp.use('/rpc/*', async (c, next) => {
-  const { matched, response } = await platformRpcHandler.handle(c.req.raw, {
+  const raw = stripPlatformImpersonationRequest(c.req.raw)
+  const { matched, response } = await platformRpcHandler.handle(raw, {
     prefix: `${BASE}/rpc`,
-    context: createContext(c.req.raw.headers),
+    context: createContext(raw.headers),
   })
   if (matched) return c.newResponse(response.body, response)
   await next()
 })
-platformApp.use('/platform/*', async (c) => app.fetch(c.req.raw))
+platformApp.use('/platform/*', async (c) => app.fetch(stripPlatformImpersonationRequest(c.req.raw)))
 
 export type App = typeof app

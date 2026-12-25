@@ -5,7 +5,7 @@
 // sends only the data the capability needs and returns the answer as a suggestion. Every run is kept as a
 // generation: what was asked, what came back, and whether staff used it.
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
-import { apps, shops, user } from '@shopnex/core/schema'
+import { apps, shops, tenants, user } from '@shopnex/core/schema'
 
 // One row per (shop, app, capability): several apps may provide the same capability, staff pick one
 export const aiProviders = pgTable(
@@ -28,23 +28,34 @@ export const aiProviders = pgTable(
   (t) => [uniqueIndex('ai_providers_shop_app_capability_idx').on(t.shopId, t.appId, t.capability)],
 )
 
-// Settings → AI: the provider built into ShopNex, called with the shop's own API key. One row per shop; no row
-// means built-in AI is off (apps can still provide capabilities).
-export const AI_BUILTIN_PROVIDERS = ['anthropic', 'openai'] as const
+// Settings → AI: tenant-level AI configuration (set by tenant owners/admins and shared across every shop in the
+// tenant). One row per tenant; no row means built-in AI is off (apps can still provide capabilities per shop).
+export const AI_BUILTIN_PROVIDERS = ['anthropic', 'openai', 'gemini', 'openai_compatible'] as const
 export type AiBuiltinProvider = (typeof AI_BUILTIN_PROVIDERS)[number]
 
+export const AI_IMAGE_PROVIDERS = ['gemini', 'openai'] as const
+export type AiImageProvider = (typeof AI_IMAGE_PROVIDERS)[number]
+
 export const aiSettings = pgTable('ai_settings', {
-  shopId: text('shop_id')
+  tenantId: text('tenant_id')
     .primaryKey()
-    .references(() => shops.id, { onDelete: 'cascade' }),
+    .references(() => tenants.id, { onDelete: 'cascade' }),
   provider: text('provider').$type<AiBuiltinProvider>().notNull(),
   model: text('model').notNull(),
-  // How the shop sounds, applied to everything written for it
+  // Required for openai_compatible (e.g. DeepSeek, Qwen, OpenRouter, OneAPI, Ollama); optional custom endpoint URL otherwise
+  baseUrl: text('base_url'),
+  // Tenant-wide brand voice / writing tone applied across shops
   brandVoice: text('brand_voice').notNull().default(''),
   // Turning it off keeps the key; it only stops being used
   enabled: boolean('enabled').notNull().default(true),
   // AES-256-GCM, keyed from SHOPNEX_SECRET (see @shopnex/db/secrets)
   apiKey: text('api_key').notNull(),
+  // Optional visual/media generation & retouching provider ('gemini' | 'openai')
+  imageProvider: text('image_provider').$type<AiImageProvider>(),
+  imageModel: text('image_model'),
+  imageBaseUrl: text('image_base_url'),
+  // Optional encrypted key for imageProvider; null reuses apiKey when imageProvider matches provider
+  imageApiKey: text('image_api_key'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })

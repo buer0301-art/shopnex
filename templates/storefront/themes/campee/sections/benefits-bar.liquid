@@ -1,0 +1,27 @@
+{%- assign items = section.blocks -%}
+{%- if items.size > 0 -%}
+<section class="border-b border-line bg-surface">
+  <div class="mx-auto grid max-w-[1280px] grid-cols-1 divide-y divide-line px-4 sm:px-6 md:grid-cols-3 md:divide-x md:divide-y-0 lg:px-8">
+    {%- for block in items -%}
+      <div {{ block.shopify_attributes }} class="flex items-start gap-4 py-7 md:px-6 first:md:pl-0 last:md:pr-0">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-acc/12 text-acc">
+          {%- assign idx = forloop.index -%}
+          {%- if idx == 1 -%}
+            {% render 'icon', name: 'check', class: 'ico' %}
+          {%- elsif idx == 2 -%}
+            {% render 'icon', name: 'star', class: 'ico' %}
+          {%- else -%}
+            {% render 'icon', name: 'sliders', class: 'ico' %}
+          {%- endif -%}
+        </span>
+        <div>
+          <h3 class="font-display m-0 text-[18px] font-bold text-ink">{{ block.settings.title }}</h3>
+          {%- if block.settings.text != blank -%}
+            <p class="m-0 mt-1 text-[13px] leading-[1.6] text-ink-2">{{ block.settings.text }}</p>
+          {%- endif -%}
+        </div>
+      </div>
+    {%- endfor -%}
+  </div>
+</section>
+{%- endif -%}

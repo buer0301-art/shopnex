@@ -22,7 +22,7 @@ import {
 import { APP_INSTALLED_PATH, signLifecycleRequest, type AppInstalledRequest } from '@shopnex/marketplace-sdk/lifecycle'
 import { SESSION_TOKEN_TYP, signSessionToken, type SessionTokenClaims } from '@shopnex/marketplace-sdk/session-token'
 import { normalizeScopes } from '@shopnex/core/scopes'
-import { isShopActive, mintToken, revokeTokenById, touchToken, type ApiToken } from '@shopnex/tenancy'
+import { isTenantActive, mintToken, revokeTokenById, touchToken, type ApiToken } from '@shopnex/tenancy'
 import { AppError } from './apps.errors'
 import { instanceSigner, ownKey } from './keys'
 import { callApp } from './call-app'
@@ -325,7 +325,7 @@ export async function resolveAccessToken(
         availableInShop(claims.shop_id),
       ),
     )
-  if (!row || !(await isShopActive(row.shop))) return null
+  if (!row || !(await isTenantActive(row.shop))) return null
   touchToken(row.token.id)
   return row
 }

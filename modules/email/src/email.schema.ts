@@ -98,7 +98,7 @@ export const emailCustomTemplates = pgTable(
 export type EmailCustomTemplate = typeof emailCustomTemplates.$inferSelect
 
 // What an email in the outbox is: one of the built-in notifications, or a custom email an automation sent
-export type DeliveryKind = Notification | 'custom'
+export type DeliveryKind = Notification | 'custom' | 'gift_card'
 
 export const EMAIL_DELIVERY_STATUSES = ['pending', 'sent', 'failed', 'skipped'] as const
 export type EmailDeliveryStatus = (typeof EMAIL_DELIVERY_STATUSES)[number]

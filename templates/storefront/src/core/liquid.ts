@@ -11,6 +11,7 @@
 //     `{% section 'announcement-bar' %}` one global section (static, like Shopify's). Sections see `section.settings`
 //     and `section.blocks` (each with `block.type`, `block.settings`, `{{ block.shopify_attributes }}`), as in Shopify.
 //   - `{% schema %}…{% endschema %}` in a section file is ignored: a ShopNex theme declares its settings in theme.json.
+import { createHash } from 'node:crypto'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -28,7 +29,7 @@ import {
 } from 'liquidjs'
 import { formatMoney, moneyAmount } from '@shopnex/storefront-sdk/money'
 import { APP_BLOCK_SECTION_TYPE } from '@shopnex/storefront-sdk/theme'
-import { THEME_SECTION_ATTRIBUTE } from '@shopnex/storefront-sdk/theme-preview'
+import { THEME_PREVIEW_PARAM, THEME_SECTION_ATTRIBUTE } from '@shopnex/storefront-sdk/theme-preview'
 import { ImageDrop, MoneyDrop, SafeHtml } from './drops'
 import { translateKey } from './locales'
 
@@ -51,6 +52,8 @@ export interface RenderData {
   sections(page: string): SectionObject[]
   /** One global section by name; `{% section 'announcement-bar' %}` renders it. Null: the theme has no such section. */
   section(name: string): SectionObject | null
+  /** Present inside the theme editor's preview so edited CSS/JS asset URLs load the draft */
+  previewToken?: string
 }
 
 const dev = import.meta.env?.DEV ?? false
@@ -89,6 +92,9 @@ function assetVersion(file: string) {
   return version
 }
 
+/** Deterministic short version hash for an edited asset stored in the database */
+export const editedAssetHash = (source: string) => createHash('sha256').update(source).digest('hex').slice(0, 10)
+
 /** Where a theme's assets are served (stable: image settings may store these URLs) */
 export const assetPath = (themeId: string, file: string) =>
   `/shopnex/assets/${encodeURIComponent(themeId)}/${file.split('/').map(encodeURIComponent).join('/')}`
@@ -122,6 +128,13 @@ function themeFs(dir: string, files: Record<string, string>): FS {
 }
 
 export function createLiquid(themeId: string, dir: string, files: Record<string, string> = {}) {
+  const editedAssetVersions = new Map<string, string>()
+  for (const [filePath, source] of Object.entries(files)) {
+    if (filePath.startsWith('assets/')) {
+      editedAssetVersions.set(filePath.slice('assets/'.length), editedAssetHash(source))
+    }
+  }
+
   const liquid = new Liquid({
     fs: themeFs(dir, files),
     root: [dir],
@@ -180,7 +193,7 @@ export function createLiquid(themeId: string, dir: string, files: Record<string,
   liquid.registerFilter('t', function (this: { context: Context }, key: unknown, ...args: unknown[]) {
     const vars: Record<string, unknown> = {}
     for (const arg of args) if (Array.isArray(arg) && typeof arg[0] === 'string') vars[arg[0]] = arg[1]
-    return translateKey(dir, languageOf(this.context), text(key), vars)
+    return translateKey(dir, languageOf(this.context), text(key), vars, files)
   })
   /** "19.99" (structured data, forms) */
   liquid.registerFilter('money_without_currency', (value: unknown) => {
@@ -188,12 +201,21 @@ export function createLiquid(themeId: string, dir: string, files: Record<string,
     return amount ? moneyAmount(amount) : ''
   })
 
-  liquid.registerFilter('asset_url', (file: unknown) => {
-    const name = text(file)
-    const path = join(dir, 'assets', name)
-    if (!path.startsWith(join(dir, 'assets') + sep)) return ''
-    const version = assetVersion(path)
-    return assetPath(themeId, name) + (version ? `?v=${version}` : '')
+  liquid.registerFilter('asset_url', function (this: { context: Context }, file: unknown) {
+    const name = text(file).replace(/^\/+/, '')
+    if (!name) return ''
+    const assetsDir = join(dir, 'assets')
+    const path = resolve(assetsDir, name)
+    if (!path.startsWith(assetsDir + sep)) return ''
+    const rel = path.slice(assetsDir.length + sep.length).split(sep).join('/')
+    const editedVersion = editedAssetVersions.get(rel)
+    const version = editedVersion ?? assetVersion(path)
+    const params = new URLSearchParams()
+    if (version) params.set('v', version)
+    const previewToken = (this.context.globals as Record<symbol, RenderData | undefined>)[RENDER]?.previewToken
+    if (previewToken && editedVersion !== undefined) params.set(THEME_PREVIEW_PARAM, previewToken)
+    const query = params.toString()
+    return assetPath(themeId, rel) + (query ? `?${query}` : '')
   })
   liquid.registerFilter('stylesheet_tag', {
     handler: (url: unknown) => `<link rel="stylesheet" href="${escapeHtml(text(url))}">`,
@@ -204,13 +226,41 @@ export function createLiquid(themeId: string, dir: string, files: Record<string,
     raw: true,
   })
 
-  /** An image's (or image URL's) absolute URL. Sizes aren't generated yet: `width:` is accepted and ignored. */
-  liquid.registerFilter('image_url', function (this: { context: Context }, value: unknown) {
+  const CLOUD_WIDTHS = [400, 800, 1600] as const
+  const V1_CLOUD_PATH = /^(.*\/)?v1\/((?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9-]+)\.([a-z0-9]+)$/
+  const TENANT_CLOUD_PATH =
+    /^(.*\/)?([A-Za-z0-9_-]+\/[A-Za-z0-9_-]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([a-z0-9]+)$/i
+
+  /**
+   * An image's (or image URL's) absolute URL. `{{ image | image_url: width: 600 }}` (or `image_url: 600`) asks for a copy
+   * no wider than that; files stored on the server are resized (WebP, never enlarged), pre-sliced cloud images map to
+   * their `.resized` WebP tier, and other URLs are left alone.
+   */
+  liquid.registerFilter('image_url', function (this: { context: Context }, value: unknown, ...args: unknown[]) {
     const src = value instanceof ImageDrop ? value.src : text(value)
     if (!src) return ''
     const origin = this.context.getSync(['request', 'origin'])
     try {
-      return new URL(src, typeof origin === 'string' ? origin : undefined).href
+      const url = new URL(src, typeof origin === 'string' ? origin : undefined)
+      const named = args.find((arg) => Array.isArray(arg) && arg[0] === 'width')
+      const width = Math.floor(Number(Array.isArray(named) ? named[1] : args[0]))
+      if (width > 0) {
+        if (url.pathname.startsWith('/api/files/')) {
+          url.searchParams.set('width', String(width))
+        } else {
+          const snapped = CLOUD_WIDTHS.find((step) => step >= width) ?? CLOUD_WIDTHS[CLOUD_WIDTHS.length - 1]
+          const v1Match = V1_CLOUD_PATH.exec(url.pathname)
+          if (v1Match && v1Match[3] !== 'gif') {
+            url.pathname = `${v1Match[1] ?? '/'}v1/.resized/${v1Match[2]!}-${String(snapped)}.webp`
+          } else {
+            const cloudMatch = TENANT_CLOUD_PATH.exec(url.pathname)
+            if (cloudMatch && cloudMatch[4]!.toLowerCase() !== 'gif') {
+              url.pathname = `${cloudMatch[1] ?? '/'}${cloudMatch[2]!}/.resized/${cloudMatch[3]!}-${String(snapped)}.webp`
+            }
+          }
+        }
+      }
+      return url.href
     } catch {
       return src
     }

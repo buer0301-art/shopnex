@@ -1,6 +1,7 @@
 import type { Message } from '@shopnex/admin-i18n'
 import type { ToOptions } from '@tanstack/react-router'
 import {
+  BarChart3Icon,
   BellIcon,
   BlocksIcon,
   BookOpenIcon,
@@ -18,6 +19,7 @@ import {
   NotebookTextIcon,
   PackageIcon,
   PercentIcon,
+  RadioIcon,
   Share2Icon,
   ShoppingCartIcon,
   SparklesIcon,
@@ -67,6 +69,8 @@ export const nav: { label: Message; items: NavItem[] }[] = [
     label: 'Store',
     items: [
       { href: '/admin', label: 'Home', icon: HouseIcon, exact: true },
+      { href: '/admin/analytics', label: 'Analytics', icon: BarChart3Icon },
+      { href: '/admin/diagnosis', label: 'Store diagnosis', icon: SparklesIcon },
       { href: '/admin/orders', label: 'Orders', icon: ShoppingCartIcon },
       { href: '/admin/products', label: 'Products', icon: PackageIcon },
       { href: '/admin/collections', label: 'Collections', icon: LayersIcon },
@@ -96,6 +100,7 @@ export const settingsNav: { label: Message; items: (NavItem | ExternalNavItem)[]
     label: 'Shop',
     items: [
       { href: '/admin/settings/general', label: 'General', icon: StoreIcon },
+      { href: '/admin/settings/tracking', label: 'Tracking and pixels', icon: RadioIcon },
       { href: '/admin/settings/shops', label: 'Shop management', icon: LayersIcon },
       { href: '/admin/settings/staff', label: 'Staff', icon: UserCogIcon },
       { href: '/admin/settings/ai', label: 'AI', icon: SparklesIcon },

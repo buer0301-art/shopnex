@@ -1,0 +1,25 @@
+{%- assign items = section.blocks -%}
+{%- if items.size > 0 -%}
+<section class="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 lg:px-8">
+  <div class="mb-10 text-center">
+    {%- if section.settings.eyebrow != blank -%}<span class="eyebrow">{{ section.settings.eyebrow }}</span>{%- endif -%}
+    <h2 class="section-title m-0 mt-1.5">{{ section.settings.heading }}</h2>
+  </div>
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+    {%- for block in items -%}
+      <figure {{ block.shopify_attributes }} class="m-0 flex flex-col justify-between rounded-2xl border border-line bg-surface/70 p-7">
+        <div>
+          <div class="stars" aria-label="5 stars">
+            {%- for i in (1..5) -%}{% render 'icon', name: 'star' %}{%- endfor -%}
+          </div>
+          <blockquote class="m-0 mt-4 text-[15px] leading-[1.8] italic text-ink">“{{ block.settings.quote }}”</blockquote>
+        </div>
+        <figcaption class="mt-6 border-t border-line pt-4">
+          <div class="font-display text-[15px] font-semibold text-ink">{{ block.settings.author }}</div>
+          {%- if block.settings.role != blank -%}<div class="text-[12px] text-ink-2">{{ block.settings.role }}</div>{%- endif -%}
+        </figcaption>
+      </figure>
+    {%- endfor -%}
+  </div>
+</section>
+{%- endif -%}

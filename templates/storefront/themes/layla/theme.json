@@ -1,0 +1,228 @@
+{
+  "id": "layla",
+  "name": "Layla",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 120 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Warm terracotta CTAs, accents and badges", "group": "Colors", "type": "color", "default": "#e97730" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#222222" },
+    { "id": "surface_color", "label": "Panel color", "group": "Colors", "type": "color", "default": "#f7f5f2" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#d64531" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Dosis", "label": "Dosis" },
+        { "value": "Jost", "label": "Jost" },
+        { "value": "Outfit", "label": "Outfit" },
+        { "value": "Cormorant Garamond", "label": "Cormorant Garamond" }
+      ],
+      "default": "Dosis"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Plus Jakarta Sans", "label": "Plus Jakarta Sans" },
+        { "value": "DM Sans", "label": "DM Sans" },
+        { "value": "Inter", "label": "Inter" }
+      ],
+      "default": "Plus Jakarta Sans"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Interior lookbooks and studio releases" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Architectural seating, solid oak tables, and warm plaster lighting made for calm Scandinavian living." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "dismissible", "label": "Allow dismissing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Message", "type": "text", "default": "Autumn Nordic oak and sculpted ceramic lighting now available" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Nordic Living Collection" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Quiet Form For Modern Spaces" },
+        { "id": "body", "label": "Subheading", "type": "textarea", "default": "Hand-finished solid timber, warm bouclé upholstery, and diffused lighting designed to anchor calm interiors." },
+        { "id": "image", "label": "Hero image", "type": "image", "default": "/shopnex/assets/layla/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Shop Furniture" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text", "default": "View Lighting" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url", "default": "/products?sort=latest-desc" }
+      ]
+    },
+    "masonry-banners": {
+      "name": "Masonry category banners",
+      "settings": [
+        { "id": "image_1", "label": "Large left image", "type": "image", "default": "/shopnex/assets/layla/masonry-1.jpg" },
+        { "id": "tag_1", "label": "Left tag", "type": "text", "default": "Dining & Lighting" },
+        { "id": "title_1", "label": "Left heading", "type": "text", "default": "Sculptural Pendants" },
+        { "id": "cta_1", "label": "Left CTA", "type": "text", "default": "Shop Lighting" },
+        { "id": "link_1", "label": "Left link", "type": "url", "default": "/products" },
+        { "id": "image_2", "label": "Top right image", "type": "image", "default": "/shopnex/assets/layla/masonry-2.jpg" },
+        { "id": "tag_2", "label": "Top right tag", "type": "text", "default": "Living Room" },
+        { "id": "title_2", "label": "Top right heading", "type": "text", "default": "Warm Lounge Corners" },
+        { "id": "cta_2", "label": "Top right CTA", "type": "text", "default": "Explore Seating" },
+        { "id": "link_2", "label": "Top right link", "type": "url", "default": "/products" },
+        { "id": "image_3", "label": "Bottom right image", "type": "image", "default": "/shopnex/assets/layla/hero.jpg" },
+        { "id": "tag_3", "label": "Bottom right tag", "type": "text", "default": "Solid Timber" },
+        { "id": "title_3", "label": "Bottom right heading", "type": "text", "default": "Fluted Oak Tables" },
+        { "id": "cta_3", "label": "Bottom right CTA", "type": "text", "default": "Discover Tables" },
+        { "id": "link_3", "label": "Bottom right link", "type": "url", "default": "/products" }
+      ]
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Curated Pieces" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Signature Studio Furniture" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "products_to_show", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 2, "default": 8 },
+        { "id": "show_view_all", "label": "Show view all button", "type": "checkbox", "default": true },
+        { "id": "view_all_label", "label": "Button label", "type": "text", "default": "View Catalog" }
+      ]
+    },
+    "promo-banner": {
+      "name": "Craftsmanship feature",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Material Honesty" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Kiln-Dried European Oak & Matte Plaster" },
+        { "id": "body", "label": "Description", "type": "textarea", "default": "Every join is mortise-and-tenon constructed and finished with natural plant oils so surfaces age with warmth and character." },
+        { "id": "image", "label": "Feature image", "type": "image", "default": "/shopnex/assets/layla/masonry-2.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Explore Materials" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "testimonials": {
+      "name": "Client reviews",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Home Stories" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Styled By Interior Architects" }
+      ],
+      "blocks": {
+        "review": {
+          "name": "Review",
+          "settings": [
+            { "id": "quote", "label": "Quote", "type": "textarea" },
+            { "id": "author", "label": "Author", "type": "text" },
+            { "id": "role", "label": "Role", "type": "text" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "brand-logos": {
+      "name": "Press & studio logos",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Featured In Architecture & Design" }
+      ],
+      "blocks": {
+        "logo": {
+          "name": "Studio",
+          "settings": [{ "id": "name", "label": "Name", "type": "text" }]
+        }
+      },
+      "max_blocks": 6
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Timeless Nordic Proportions" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": { "name": "Menu column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "menu", "label": "Menu", "type": "link_list" }] },
+        "text": { "name": "Text column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "text", "label": "Text", "type": "textarea" }] }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "dismissible": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        { "id": "masonry-banners", "type": "masonry-banners", "settings": {} },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "products_to_show": 8 } },
+        { "id": "promo-banner", "type": "promo-banner", "settings": {} },
+        { "id": "testimonials", "type": "testimonials", "settings": {}, "blocks": [] },
+        { "id": "brand-logos", "type": "brand-logos", "settings": {}, "blocks": [] }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "emerald_studio": {
+      "name": "Emerald Studio",
+      "description": "Botanical emerald accents with clean architectural typography",
+      "settings": { "accent_color": "#2d9d78", "background_color": "#ffffff", "text_color": "#1d2321", "surface_color": "#f3f6f4", "heading_font": "Jost", "body_font": "DM Sans" }
+    },
+    "warm_walnut": {
+      "name": "Warm Walnut",
+      "description": "Rich walnut tones and editorial serif display headings",
+      "settings": { "accent_color": "#9b6440", "background_color": "#fdfcfa", "text_color": "#26211e", "surface_color": "#f4efe9", "heading_font": "Cormorant Garamond", "body_font": "Inter" }
+    }
+  }
+}

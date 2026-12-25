@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3001 --strictPort",
+    "dev": "vite dev --port 3101 --strictPort",
     "build": "vite build",
     "start": "node server.mjs",
     "typecheck": "tsc --noEmit"

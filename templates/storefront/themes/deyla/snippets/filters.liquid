@@ -1,0 +1,62 @@
+{%- assign offering = true -%}
+{%- if search.performed and search.terms == blank -%}{%- assign offering = false -%}{%- endif -%}
+{%- if search.performed %}
+  <form action="/search" method="get" role="search" class="flex max-w-xl gap-2">
+    <input
+      type="search"
+      name="q"
+      value="{{ search.terms }}"
+      placeholder="{{ 'collection.search_products' | t }}"
+      aria-label="{{ 'collection.search_products' | t }}"
+      class="min-w-0 flex-1 rounded-full border border-line bg-surface px-5 py-3 text-[15px] outline-none focus:border-acc"
+      autofocus
+    />
+    <button type="submit" class="btn">{{ 'general.search' | t }}</button>
+  </form>
+{%- endif %}
+{%- if offering %}
+  {%- if collection.active_filters.size > 0 %}
+    <div class="flex flex-wrap items-center gap-2">
+      {%- for filter in collection.active_filters %}
+        <a href="{{ filter.url }}" class="rounded-full bg-surface px-4 py-1.5 text-[13px] font-semibold transition hover:text-acc">{{ filter.label }} ✕</a>
+      {%- endfor %}
+      <a href="{{ collection.clear_filters_url }}" class="text-[13px] font-semibold text-soft underline">{{ 'collection.clear_all' | t }}</a>
+    </div>
+  {%- endif %}
+  {%- if collection.filters.size > 0 %}
+    <details class="rounded-2xl border border-line px-5 py-3" {% if collection.active_filters.size > 0 %}open{% endif %}>
+      <summary class="flex cursor-pointer list-none items-center gap-2 text-[15px] font-bold">
+        {% render 'icon', name: 'sliders', class: 'ico-sm text-acc' %} {{ 'collection.filters' | t }}
+      </summary>
+      <div class="grid gap-6 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+        {%- for group in collection.filters %}
+          <div>
+            <div class="mb-2 text-[14px] font-bold">{{ group.label }}</div>
+            {%- if group.type == 'price_range' %}
+              <form action="{{ request.path }}" method="get" class="flex flex-wrap items-center gap-2">
+                {%- for field in group.hidden %}
+                  <input type="hidden" name="{{ field.name }}" value="{{ field.value }}" />
+                {%- endfor %}
+                <input type="number" name="{{ group.param_min }}" value="{{ group.selected_min }}" min="0" step="any" placeholder="{{ group.min }}" aria-label="{{ 'collection.lowest_price' | t }}" class="w-20 rounded-full bg-surface px-3 py-1.5 text-[13px] outline-none" />
+                <span aria-hidden="true">–</span>
+                <input type="number" name="{{ group.param_max }}" value="{{ group.selected_max }}" min="0" step="any" placeholder="{{ group.max }}" aria-label="{{ 'collection.highest_price' | t }}" class="w-20 rounded-full bg-surface px-3 py-1.5 text-[13px] outline-none" />
+                <button type="submit" class="btn-line px-3 py-1.5 text-[12px]">{{ 'collection.apply' | t }}</button>
+              </form>
+            {%- else %}
+              <ul class="m-0 flex max-h-48 list-none flex-col gap-1 overflow-y-auto p-0">
+                {%- for value in group.values %}
+                  <li>
+                    <a href="{{ value.url }}" class="flex justify-between gap-2 py-1 text-[14px] transition hover:text-acc {% if value.active %}font-bold text-acc{% else %}text-soft{% endif %}">
+                      <span>{% if value.active %}✓ {% endif %}{{ value.label }}</span>
+                      {%- if value.count %}<span class="text-faint">{{ value.count }}</span>{% endif %}
+                    </a>
+                  </li>
+                {%- endfor %}
+              </ul>
+            {%- endif %}
+          </div>
+        {%- endfor %}
+      </div>
+    </details>
+  {%- endif %}
+{%- endif %}

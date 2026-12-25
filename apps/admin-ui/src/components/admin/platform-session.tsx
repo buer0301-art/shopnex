@@ -11,7 +11,7 @@ export function AdminLanguageSelect() {
     mutationFn: (locale: Locale) => client.admin.me.preferences.update({ locale }),
     onSuccess: () => window.location.reload(),
   })
-  return <div className="flex items-center gap-2 text-sm">
+  return <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm">
     <LanguageSelect onChange={(locale) => save.mutate(locale)} disabled={save.isPending} />
     {save.isError && <span role="alert" className="text-destructive">{t('Unknown error')}</span>}
   </div>
@@ -23,7 +23,7 @@ export function ImpersonationBanner({ shop, expiresAt, platformUrl }: { shop: st
     const timer = window.setTimeout(() => window.location.replace('/admin/platform-session'), Math.max(0, new Date(expiresAt).getTime() - Date.now()))
     return () => window.clearTimeout(timer)
   }, [expiresAt])
-  return <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950" role="status">
+  return <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/60 dark:text-amber-100" role="status">
     <strong>{t('Impersonation notice', { shop })}</strong>
     <ExitImpersonation platformUrl={platformUrl} />
   </div>
@@ -50,7 +50,14 @@ export function ExitImpersonation({ platformUrl }: { platformUrl: string | null 
     }
   }
   return <div className="flex items-center gap-2">
-    <Button variant="outline" size="sm" type="button" disabled={pending} onClick={() => void exit()}>
+    <Button
+      variant="outline"
+      size="sm"
+      type="button"
+      className="text-foreground"
+      disabled={pending}
+      onClick={() => void exit()}
+    >
       {pending ? t('Loading') : t('Return to Platform')}
     </Button>
     {failed && <span role="alert" className="text-destructive">{t('Unknown error')}</span>}

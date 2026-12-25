@@ -74,7 +74,7 @@ export function MenuList() {
     }),
     col.display({
       id: 'items',
-      header: 'Items',
+      header: 'Menu items',
       cell: ({ row: { original: m } }) => countItems(m.items),
       meta: { className: 'text-right tabular-nums' },
     }),

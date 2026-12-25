@@ -5,6 +5,9 @@ export const DomainError = defineError('DomainError', {
   INVALID_DOMAIN: 'BAD_REQUEST',
   DOMAIN_TAKEN: 'CONFLICT',
   DOMAIN_NOT_FOUND: 'NOT_FOUND',
+  DOMAIN_NOT_VERIFIED: 'BAD_REQUEST',
+  INVALID_CERTIFICATE: 'BAD_REQUEST',
+  SSL_PROVISION_FAILED: 'BAD_GATEWAY',
 })
 export type DomainError = InstanceType<typeof DomainError>
 export type DomainErrorCode = ErrorCode<typeof DomainError>

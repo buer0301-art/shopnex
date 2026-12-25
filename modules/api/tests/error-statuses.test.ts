@@ -244,9 +244,22 @@ const cases: Case[] = [
     name: 'DomainError',
     cls: DomainError,
     make: (code, message) => new DomainError(code as never, message),
-    codes: ['INVALID_DOMAIN', 'DOMAIN_TAKEN', 'DOMAIN_NOT_FOUND'],
+    codes: [
+      'INVALID_DOMAIN',
+      'DOMAIN_TAKEN',
+      'DOMAIN_NOT_FOUND',
+      'DOMAIN_NOT_VERIFIED',
+      'INVALID_CERTIFICATE',
+      'SSL_PROVISION_FAILED',
+    ],
     status: (code) =>
-      code === 'DOMAIN_NOT_FOUND' ? 'NOT_FOUND' : code === 'DOMAIN_TAKEN' ? 'CONFLICT' : 'BAD_REQUEST',
+      code === 'DOMAIN_NOT_FOUND'
+        ? 'NOT_FOUND'
+        : code === 'DOMAIN_TAKEN'
+          ? 'CONFLICT'
+          : code === 'SSL_PROVISION_FAILED'
+            ? 'BAD_GATEWAY'
+            : 'BAD_REQUEST',
   },
   {
     name: 'StaffError',

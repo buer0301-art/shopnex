@@ -51,6 +51,9 @@ import {
 } from './drops'
 import { RENDER, assetPath, createLiquid, type RenderData, type SectionObject } from './liquid'
 import { consentScriptUrl } from './consent-script'
+import type { PublicTracking } from '@shopnex/storefront-sdk/analytics'
+import { cleanAnalyticsText } from '@shopnex/storefront-sdk/analytics-runtime'
+import { trackerScriptUrl } from './tracker-script'
 import { previewScriptUrl } from './preview-script'
 import { seoTags } from './seo'
 import { appHeaderTags } from './app-scripts'
@@ -60,7 +63,7 @@ import type { Messages } from '@shopnex/storefront-sdk/i18n'
 import { accountText, type Say as AccountSay } from './account-text'
 import { browserBaseUrl, browserConfig, publicOrigin, requestContext, shopnex } from './shopnex'
 
-const dev = import.meta.env.DEV
+const dev = import.meta.env?.DEV ?? false
 
 const escapeAttribute = (value: string) => value.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -115,20 +118,51 @@ export const findTheme = (id: string) => themes().find((t) => t.id === id)
 // Engines for copies with edited files, by copy and files version (a save makes a new one). The preview shows
 // the code draft, so it's keyed apart from the published files. Small: a shop renders its live copy, plus the
 // copy in the editor's preview.
+interface EditedBundle {
+  liquid: Liquid
+  files: Record<string, string>
+}
 const MAX_EDITED = 20
-const edited = new Map<string, Promise<Liquid>>()
+const edited = new Map<string, Promise<EditedBundle>>()
 
-function editedLiquid(theme: Theme, files: { copyId: string; version: number }, previewToken?: string) {
+function editedBundle(theme: Theme, files: { copyId: string; version: number }, previewToken?: string) {
   const key = `${theme.id}:${files.copyId}:${previewToken ? 'draft' : 'live'}:${files.version}`
-  let liquid = edited.get(key)
-  if (!liquid) {
-    liquid = shopnex.theme.files({ previewToken }).then((loaded) => createLiquid(theme.id, theme.dir, loaded.files))
+  let bundle = edited.get(key)
+  if (!bundle) {
+    bundle = shopnex.theme.files({ previewToken }).then((loaded) => ({
+      liquid: createLiquid(theme.id, theme.dir, loaded.files),
+      files: loaded.files,
+    }))
     // A failed load is retried on the next request
-    liquid.catch(() => edited.delete(key))
-    edited.set(key, liquid)
+    bundle.catch(() => edited.delete(key))
+    edited.set(key, bundle)
     if (edited.size > MAX_EDITED) edited.delete(edited.keys().next().value!)
   }
-  return liquid
+  return bundle
+}
+
+/**
+ * Resolves a merchant-edited CSS/JS asset (`assets/{relPath}`) from the shop's active or previewed theme copy,
+ * returning null when the shop has no override so the static disk asset is served instead.
+ */
+export async function loadEditedAsset(
+  themeId: string,
+  assetRelPath: string,
+  url: URL,
+): Promise<{ source: string; preview: boolean } | null> {
+  const theme = findTheme(themeId)
+  if (!theme) return null
+  const previewToken = url.searchParams.get(THEME_PREVIEW_PARAM) ?? undefined
+  try {
+    const current = await shopnex.theme.current({ previewToken })
+    if (current.themeId !== themeId || !current.files) return null
+    const { files } = await editedBundle(theme, current.files, previewToken)
+    const key = `assets/${assetRelPath}`
+    if (!Object.hasOwn(files, key)) return null
+    return { source: files[key]!, preview: current.preview }
+  } catch {
+    return null
+  }
 }
 
 export interface LoadedTheme {
@@ -137,6 +171,8 @@ export interface LoadedTheme {
   theme: Theme
   /** The theme's engine, with the merchant's edited files when there are some */
   liquid: Liquid
+  /** Merchant-edited theme files (`locales/*.json`, `assets/*`, Liquid overrides) for this copy */
+  editedFiles: Record<string, string>
   /** Global settings, every field resolved (defaults applied) */
   settings: ThemeSettings
   /** True inside the editor's preview: the draft is shown and the page listens to the editor */
@@ -173,9 +209,12 @@ export async function loadTheme(url: URL): Promise<LoadedTheme> {
   // What the theme owns (its global sections) is completed, so a document saved before the footer was editable still has one
   const document = resolveDocument(definition, (found && current.document) || defaults)
   let liquid = theme.liquid
+  let editedFiles: Record<string, string> = {}
   if (found && current.files) {
     try {
-      liquid = await editedLiquid(theme, current.files, previewToken)
+      const bundle = await editedBundle(theme, current.files, previewToken)
+      liquid = bundle.liquid
+      editedFiles = bundle.files
     } catch (error) {
       console.error('[theme] could not load the shop’s edited theme files:', error)
     }
@@ -185,6 +224,7 @@ export async function loadTheme(url: URL): Promise<LoadedTheme> {
     shopMissing,
     theme,
     liquid,
+    editedFiles,
     settings: resolveSettings(definition.settings, document.settings),
     preview: !!found && current.preview,
     sections(page) {
@@ -278,7 +318,7 @@ function templateObjects(
               ? page.search
                 ? `Search: ${page.search}`
                 : 'Search'
-              : (collection?.title ?? 'All products'),
+              : (collection?.seo.title ?? collection?.title ?? 'All products'),
           description: collection ? (collection.seo.description ?? collection.description) || null : null,
           image: collection?.image?.url ?? null,
         },
@@ -324,6 +364,25 @@ function templateObjects(
   }
 }
 
+function analyticsHeader(page: ThemePage, url: URL, tracking: PublicTracking, currency: string) {
+  const search = page.template === 'collection' && page.search !== null
+  const query = search && !url.searchParams.has('after') ? cleanAnalyticsText(page.search) : null
+  const searchInfo = query && page.template === 'collection' ? { query, results: page.products.length } : null
+  const context = {
+    tracking,
+    currency,
+    pageType: search ? 'search' : page.template === 'index' ? 'home' : page.template,
+    product: page.template === 'product'
+      ? { id: page.product.id, handle: page.product.handle, price: page.product.priceRange.minVariantPrice }
+      : null,
+    collection: page.template === 'collection' && !search ? page.collection?.handle : null,
+    search: searchInfo,
+  }
+  const data = JSON.stringify(context).replace(/</g, '\\u003c')
+  return '<script type="application/json" id="shopnex-page-context">' + data + '</script>' +
+    '<script type="module" src="' + trackerScriptUrl() + '"></script>'
+}
+
 const adminOrigin = new URL(browserConfig.baseUrl).origin
 
 /**
@@ -336,6 +395,7 @@ function contentForHeader(
   cookieBanner = false,
   apps: string[] = [],
   messages: Messages = {},
+  analytics?: { page: ThemePage; url: URL; tracking: PublicTracking; currency: string },
 ) {
   const attr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
   return [
@@ -348,6 +408,7 @@ function contentForHeader(
     // editor's preview, where a banner would be in the way of the page being edited
     !preview && `<meta name="shopnex-consent" content="${cookieBanner ? 'banner' : 'off'}">`,
     !preview && `<script type="module" src="${consentScriptUrl()}"></script>`,
+    !preview && analytics && analyticsHeader(analytics.page, analytics.url, analytics.tracking, analytics.currency),
     // The theme's text its scripts show (the cart drawer…), in the visitor's language; read there with `t` from @shopnex/storefront-sdk/i18n
     Object.keys(messages).length > 0 &&
       `<script type="application/json" id="shopnex-i18n">${JSON.stringify(messages).replace(/[<>&]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}</script>`,
@@ -370,6 +431,48 @@ function shopNotFound(): Response {
       `<p style="margin:0;color:#6b7280">There is no store at this address. Check the link and try again.</p></main></body></html>`,
     { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
   )
+}
+
+export function pageCacheHeaders(
+  page: ThemePage,
+  shopId: string | null | undefined,
+  preview: boolean,
+  url: URL,
+): Record<string, string> {
+  if (
+    preview ||
+    url.searchParams.has(THEME_PREVIEW_PARAM) ||
+    page.template === 'account' ||
+    page.template === '404' ||
+    !shopId
+  ) {
+    return {
+      'cache-control': 'private, no-store',
+      'cdn-cache-control': 'no-store',
+    }
+  }
+
+  const cleanTag = (part: string) => part.replace(/[^a-zA-Z0-9_.-]/g, '_')
+  const sid = cleanTag(shopId)
+  const tags = [`shop-${sid}`, `theme-${sid}`, `content-${sid}`]
+
+  if (page.template === 'index') {
+    tags.push(`catalog-${sid}`)
+  } else if (page.template === 'collection') {
+    tags.push(`catalog-${sid}`)
+    if (page.collection?.handle) tags.push(`collection-${sid}-${cleanTag(page.collection.handle)}`)
+  } else if (page.template === 'product') {
+    tags.push(`catalog-${sid}`, `product-${sid}-${cleanTag(page.product.handle)}`)
+  } else if (page.template === 'page') {
+    tags.push(`page-${sid}-${cleanTag(page.page.handle)}`)
+  }
+
+  return {
+    'cache-control': 'public, max-age=0, must-revalidate',
+    'cdn-cache-control': 'public, s-maxage=600, stale-while-revalidate=86400',
+    'cache-tag': tags.join(','),
+    'surrogate-key': tags.join(' '),
+  }
 }
 
 /**
@@ -412,9 +515,9 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
   )
   // The words core writes for a listing (sort, filters) in the theme's text, English where a theme has none
   const language = localization.language.iso_code
-  const messages = messagesFor(theme.dir, language)
+  const messages = messagesFor(theme.dir, language, loaded.editedFiles)
   const say = (key: string, vars?: Record<string, string>) =>
-    key in messages ? translateKey(theme.dir, language, key, vars) : undefined
+    key in messages ? translateKey(theme.dir, language, key, vars, loaded.editedFiles) : undefined
   const [objects, meta] = templateObjects(page, url, loader, say)
   // The account pages' words: core's, or the theme's own `customer.*` text
   const account = page.template === 'account' ? page.build(accountText(language, messages), language) : null
@@ -464,6 +567,7 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
       if (!definition) return null
       return objectOf({ id: name, type: name, settings: resolveSettings(definition.settings), blocks: [] })
     },
+    previewToken: loaded.preview ? (url.searchParams.get(THEME_PREVIEW_PARAM) ?? undefined) : undefined,
   }
   const globals = {
     shop: shopObject(shop),
@@ -488,7 +592,10 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
         seoTags(page, url, shop, loaded.preview),
         Boolean(shop?.cookieBanner),
         appHeaderTags(page, shop?.scripts ?? [], loaded.preview),
-        scriptMessages(theme.dir, localization.language.iso_code),
+        scriptMessages(theme.dir, localization.language.iso_code, loaded.editedFiles),
+        shop?.tracking && !url.searchParams.has(THEME_PREVIEW_PARAM)
+          ? { page, url, tracking: shop.tracking, currency: shop.currencyCode }
+          : undefined,
       ),
     ),
     [RENDER]: renderData,
@@ -507,8 +614,7 @@ async function renderPage(loaded: LoadedTheme, url: URL, page: ThemePage): Promi
       // Imported products point at the old store's images, and many stores refuse a request that comes with another
       // site's address as Referer (hotlink protection). Our own pages keep it; other sites get none.
       'referrer-policy': 'same-origin',
-      // Someone's own orders: never stored by a shared cache
-      ...(page.template === 'account' && { 'cache-control': 'private, no-store' }),
+      ...pageCacheHeaders(page, shop?.id, loaded.preview, url),
     },
   })
 }

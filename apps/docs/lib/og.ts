@@ -4,7 +4,7 @@ const image = {
   url: '/og.png',
   width: 1200,
   height: 630,
-  alt: 'ShopNex Docs: run a shop, build storefronts and apps',
+  alt: 'ShopZero Docs: run a shop, build storefronts and apps',
 }
 
 /**
@@ -13,7 +13,7 @@ const image = {
  */
 export function social(title: string, description?: string) {
   return {
-    openGraph: { type: 'website' as const, siteName: 'ShopNex Docs', title, description, images: [image] },
+    openGraph: { type: 'website' as const, siteName: 'ShopZero Docs', title, description, images: [image] },
     twitter: { card: 'summary_large_image' as const, title, description, images: [image.url] },
   }
 }

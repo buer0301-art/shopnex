@@ -9,6 +9,7 @@ import { shops, tenants, user } from '@shopnex/core/schema'
 import { ensureShopTenantMember } from './tenants'
 import { isSubdomainSlug } from './subdomains'
 import { TenantError } from './tenancy.errors'
+import { applyTemplateForNewShop } from './shop-templates'
 
 const DEFAULT_CURRENCY = 'USD'
 
@@ -107,6 +108,8 @@ export async function createPersonalTenant(userId: string) {
     const tenantId = randomUUID()
     await tx.insert(tenants).values({ id: tenantId, name: owner.name || NEW_SHOP_NAME, slug: `tenant-${tenantId}` })
     await tx.insert(tenantMembers).values({ id: randomUUID(), tenantId, userId, role: 'owner' })
-    return createShop({ ownerId: userId, name: NEW_SHOP_NAME, tenantId }, tx)
+    const shop = await createShop({ ownerId: userId, name: NEW_SHOP_NAME, tenantId }, tx)
+    const appliedTemplateId = await applyTemplateForNewShop(tx, shop.id)
+    return appliedTemplateId ? { ...shop, templateId: appliedTemplateId } : shop
   })
 }

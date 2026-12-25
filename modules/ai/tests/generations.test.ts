@@ -251,6 +251,38 @@ describe('run: what comes back is cleaned', () => {
     const other = await aiService.run(SHOP, { capability: 'page.content', input: { kind: 'shipping' } })
     assert.ok(other.output.bodyHtml.startsWith('<h2>Delivery times</h2>'))
   })
+
+  test('product.optimize_full sanitizes HTML, normalizes slugs, filters collections, and preserves compliance warnings', async () => {
+    await fx.aiApp({ capabilities: ['product.optimize_full', 'product.title'] })
+    const product = await fx.product({ title: '2026 Hot Jacket Cures Cold Velcro' })
+    await fx.collection({ slug: 'winter-gear', title: 'Winter Gear' })
+
+    fx.answers({
+      title: 'Alpine Waterproof Hardshell Jacket',
+      slug: 'Alpine Waterproof Jacket!!',
+      descriptionHtml: '<script>evil()</script><p>Stormproof shell with hook-and-loop cuffs.</p>',
+      seo: { title: 'Alpine Waterproof Jacket', description: 'Breathable 3-layer waterproof trail jacket.' },
+      productType: 'Jacket',
+      tags: ['waterproof', 'waterproof', ' hiking '],
+      collections: ['winter-gear', 'non-existent-collection'],
+      complianceWarnings: [
+        {
+          term: 'Velcro',
+          category: 'trademark',
+          reason: 'Registered trademark of Velcro IP Holdings',
+          safeReplacement: 'hook-and-loop strap',
+        },
+      ],
+    })
+
+    const res = await aiService.run(SHOP, { capability: 'product.optimize_full', subjectId: product.id })
+    assert.equal(res.output.slug, 'alpine-waterproof-jacket')
+    assert.equal(res.output.descriptionHtml, '<p>Stormproof shell with hook-and-loop cuffs.</p>')
+    assert.deepEqual(res.output.tags, ['waterproof', 'hiking'])
+    assert.deepEqual(res.output.collections, ['winter-gear'])
+    assert.equal(res.output.complianceWarnings.length, 1)
+    assert.equal(res.output.complianceWarnings[0]!.term, 'Velcro')
+  })
 })
 
 describe('run: when the provider fails', () => {

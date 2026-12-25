@@ -6,6 +6,7 @@
 // Templates may come from third parties: drops keep their data in private fields, and everything they expose
 // is read-only. Lazy values (a collection's products, menus) are fetched once per request by the Loader.
 import { Drop } from 'liquidjs'
+import sanitize from 'sanitize-html'
 import type {
   Collection,
   Image,
@@ -499,13 +500,16 @@ function menuSetting(handle: unknown, loader: Loader) {
   })
 }
 
-/** Minimal HTML sanitizer for merchant richtext settings: strips executable tags, event handlers, and unsafe URLs */
-function sanitizeRichText(html: string): string {
-  return html
-    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*\/?>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s(href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, '')
+/** Strict allowlist HTML sanitizer for merchant richtext settings */
+export function sanitizeRichText(html: string): string {
+  return sanitize(html, {
+    allowedTags: [...sanitize.defaults.allowedTags, 'img'],
+    allowedAttributes: {
+      ...sanitize.defaults.allowedAttributes,
+      img: ['src', 'alt', 'width', 'height'],
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+  }).trim()
 }
 
 // ── menus ─────────────────────────────────────────────────────────────────────

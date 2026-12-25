@@ -140,6 +140,33 @@ describe('email off', () => {
     await pass(2 + EMAIL_OFF_HOLD_MS)
     assert.equal(asked, 2, 'after the hold it does')
   })
+
+  test('a shop with email off and over 100 queued requests never starves other shops', async () => {
+    for (let i = 0; i < 120; i++) {
+      await store.addRequests(shop, order(`backlog-${String(i)}`), 0)
+    }
+    await store.addRequests(other, order('active-1'), 10)
+    const sentTo: string[] = []
+    const mailerFor = async (ref: { instance: string; shopId: string }) => ({
+      mailer: (async (mail: { to: string }) => {
+        if (ref.shopId === shop.shopId) throw new EmailOffError()
+        sentTo.push(mail.to)
+      }) as Mailer,
+      shopName: ref.shopId,
+    })
+    const holdUntil = new Map<string, number>()
+    const sent = await sendDue(store, { appUrl: 'https://reviews.example.com', mailerFor, now: 100, holdUntil })
+    assert.equal(sent, 1)
+    assert.deepEqual(sentTo, ['buyer@example.com'])
+    // Held shop's unsent backlog remains accurately counted
+    assert.equal(await store.unsent(shop, 100), 120)
+
+    // Subsequent pass while `shop` is held still delivers newly due requests for `other`
+    await store.addRequests(other, order('active-2'), 150)
+    const sentSecond = await sendDue(store, { appUrl: 'https://reviews.example.com', mailerFor, now: 200, holdUntil })
+    assert.equal(sentSecond, 1)
+    assert.equal(sentTo.length, 2)
+  })
 })
 
 describe('reviews', () => {

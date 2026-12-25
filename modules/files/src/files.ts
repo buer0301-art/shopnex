@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { and, count as countFn, desc, eq } from 'drizzle-orm'
 import type { Conn } from '@shopnex/db'
 import { shops } from '@shopnex/core/schema'
-import { PLATFORM_PREFIX } from './platform-storage'
 import { FilesError } from './files.errors'
 import { IMAGE_TYPES, sniffImage } from './sniff'
 import { activeStorage, providersFor } from './backends'
+import { CLOUD_RESIZE_WIDTHS, buildCloudWebpVariants, cloudVariantKey } from './resize'
 import { files, type StoredFile } from './files.schema'
 import type { StorageProvider } from './storage'
 
@@ -56,16 +56,30 @@ export async function upload(shopId: string, file: File, opts: { alt?: string | 
   if (!mimeType) throw new FilesError('UNSUPPORTED_TYPE', 'Upload a JPEG, PNG, GIF, WebP or AVIF image')
 
   const storage = await activeStorage(shopId, conn)
-  let prefix = shopId
-  if (storage.name.startsWith(PLATFORM_PREFIX)) {
-    const [shop] = await conn.select({ tenantId: shops.tenantId }).from(shops).where(eq(shops.id, shopId))
-    if (!shop || ![shop.tenantId, shopId].every((id) => /^[A-Za-z0-9_-]+$/.test(id)))
-      throw new FilesError('STORAGE_FAILED', 'Invalid storage namespace')
-    prefix = `${shop.tenantId}/${shopId}`
+  const [shop] = await conn.select({ tenantId: shops.tenantId }).from(shops).where(eq(shops.id, shopId))
+  if (!shop || ![shop.tenantId, shopId].every((id) => /^[A-Za-z0-9_-]+$/.test(id))) {
+    throw new FilesError('STORAGE_FAILED', 'Invalid storage namespace')
   }
-  const key = `${prefix}/${randomUUID()}.${IMAGE_TYPES[mimeType]}`
-  await storage.put(key, bytes, mimeType)
+  const prefix = `${shop.tenantId}/${shopId}`
+  const id = randomUUID()
+  const ext = IMAGE_TYPES[mimeType]
+  const cloudVariants = storage.name !== 'local' ? await buildCloudWebpVariants(bytes, mimeType) : null
+  const key = `${prefix}/${id}.${ext}`
+
+  const uploadedKeys: string[] = []
   try {
+    if (cloudVariants) {
+      await Promise.all(
+        cloudVariants.map(async (variant) => {
+          const vKey = cloudVariantKey(key, variant.width)
+          await storage.put(vKey, variant.body, 'image/webp')
+          uploadedKeys.push(vKey)
+        }),
+      )
+    }
+    await storage.put(key, bytes, mimeType)
+    uploadedKeys.push(key)
+
     const [row] = await conn
       .insert(files)
       .values({
@@ -81,7 +95,7 @@ export async function upload(shopId: string, file: File, opts: { alt?: string | 
     if (!row) throw new Error('The file was not saved')
     return { ...row, url: storage.url(key) }
   } catch (error) {
-    await storage.delete(key).catch(() => undefined)
+    await Promise.all(uploadedKeys.map((k) => storage.delete(k).catch(() => undefined)))
     throw error
   }
 }
@@ -94,6 +108,11 @@ export async function remove(shopId: string, id: string, conn: Conn) {
   if (!row) return null
   const provider = providerOf(await providersFor(shopId, [row.storage], conn), row)
   await provider.delete(row.key)
+  if (row.storage !== 'local' && !row.key.toLowerCase().endsWith('.gif')) {
+    await Promise.all(
+      CLOUD_RESIZE_WIDTHS.map((width) => provider.delete(cloudVariantKey(row.key, width)).catch(() => undefined)),
+    )
+  }
   await conn.delete(files).where(and(eq(files.shopId, shopId), eq(files.id, id)))
   return { ...row, url: provider.url(row.key) }
 }

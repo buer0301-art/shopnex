@@ -3,13 +3,14 @@
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { Conn } from '@shopnex/db'
+import { shops } from '@shopnex/core/schema'
 import { decryptSecret, encryptSecret } from '@shopnex/db/secrets'
 import { isMultiTenant } from '@shopnex/tenancy'
 import { assertPublicHost } from '@shopnex/webhooks/network'
 import { FilesError } from './files.errors'
 import { storageBackends, type S3Config, type StorageBackend } from './files.schema'
 import { publicFileUrl, s3Provider } from './s3'
-import { PLATFORM_PREFIX, platformStorage } from './platform-storage'
+import { PLATFORM_PREFIX, activePlatformStorage, platformProvidersFor } from './platform-storage'
 import { localDisk, type StorageProvider } from './storage'
 
 /** Omit secretAccessKey to keep the one already saved */
@@ -30,11 +31,11 @@ async function latest(shopId: string, conn: Conn) {
 
 // Never returns the secret, only whether one is saved
 export async function getSettings(shopId: string, conn: Conn) {
-  const row = await latest(shopId, conn)
-  const platform = Boolean(process.env.PLATFORM_S3_ENDPOINT?.trim())
+  const [row, platformActive] = await Promise.all([latest(shopId, conn), activePlatformStorage(conn)])
   return {
-    provider: row?.active ? ('s3' as const) : platform ? ('platform' as const) : ('local' as const),
-    ...(platform && { platformDefault: true }),
+    provider: row?.active ? ('s3' as const) : ('platform' as const),
+    platformDefault: true,
+    platformBackend: platformActive ? ('s3' as const) : ('local' as const),
     s3: row ? { ...row.config, hasSecret: true } : null,
   }
 }
@@ -44,15 +45,13 @@ export async function activeStorage(shopId: string, conn: Conn): Promise<Storage
     .select()
     .from(storageBackends)
     .where(and(eq(storageBackends.shopId, shopId), eq(storageBackends.active, true)))
-  return row ? providerOf(row) : platformStorage() ?? localDisk
+  return row ? providerOf(row) : (await activePlatformStorage(conn)) ?? localDisk
 }
 
 /** Providers for the backends files point at, by file.storage */
 export async function providersFor(shopId: string, names: string[], conn: Conn) {
-  const platform = names.some((name) => name.startsWith(PLATFORM_PREFIX)) ? platformStorage() : null
-  if (names.some((name) => name.startsWith(PLATFORM_PREFIX) && name !== platform?.name))
-    throw new FilesError('STORAGE_FAILED', 'The original platform bucket is unavailable')
-  const ids = [...new Set(names)].filter((n) => n !== localDisk.name && n !== platform?.name)
+  const platformMap = await platformProvidersFor(names, conn)
+  const ids = [...new Set(names)].filter((n) => n !== localDisk.name && !n.startsWith(PLATFORM_PREFIX))
   const rows = ids.length
     ? await conn
         .select()
@@ -61,7 +60,7 @@ export async function providersFor(shopId: string, names: string[], conn: Conn) 
     : []
   return new Map<string, StorageProvider>([
     [localDisk.name, localDisk],
-    ...(platform ? [[platform.name, platform] as const] : []),
+    ...platformMap.entries(),
     ...rows.map((r) => [r.id, providerOf(r)] as const),
   ])
 }
@@ -87,7 +86,9 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export async function testS3(shopId: string, input: S3Input, conn: Conn) {
   const config = configOf(input)
   const provider = s3Provider('test', config, await secretFor(shopId, input, conn))
-  const key = `${shopId}/shopnex-connection-test-${randomUUID()}.txt`
+  const [shop] = await conn.select({ tenantId: shops.tenantId }).from(shops).where(eq(shops.id, shopId))
+  const prefix = shop ? `${shop.tenantId}/${shopId}` : shopId
+  const key = `${prefix}/shopnex-connection-test-${randomUUID()}.txt`
   const steps: TestStep[] = []
   const run = async (step: TestStep['step'], fn: () => Promise<void>) => {
     try {
@@ -154,11 +155,13 @@ export async function useS3(shopId: string, input: S3Input, conn: Conn) {
   return getSettings(shopId, conn)
 }
 
-// Back to the deployment default for new uploads; files in the bucket stay there and keep working
-export async function useLocal(shopId: string, conn: Conn) {
+// Back to the platform-configured default for new uploads; files in the bucket stay there and keep working
+export async function usePlatformDefault(shopId: string, conn: Conn) {
   await conn
     .update(storageBackends)
     .set({ active: false, updatedAt: new Date() })
     .where(and(eq(storageBackends.shopId, shopId), eq(storageBackends.active, true)))
   return getSettings(shopId, conn)
 }
+
+export const useLocal = usePlatformDefault

@@ -1,0 +1,32 @@
+{%- assign s = section.settings -%}
+<section class="border-b border-line bg-surface/65 py-16 md:py-20">
+  <div class="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+    {%- if s.eyebrow != blank or s.heading != blank %}
+      <div class="mx-auto mb-12 flex max-w-[680px] flex-col items-center gap-3 text-center">
+        {%- if s.eyebrow != blank %}
+          <span class="eyebrow">{{ s.eyebrow }}</span>
+        {%- endif %}
+        {%- if s.heading != blank %}
+          <h2 class="font-display m-0 text-[32px] md:text-[42px]">{{ s.heading }}</h2>
+        {%- endif %}
+        <div class="mt-1 h-px w-14 bg-acc"></div>
+      </div>
+    {%- endif %}
+
+    {%- if section.blocks.size > 0 %}
+      <div class="grid gap-8 md:grid-cols-3 md:gap-10">
+        {%- for block in section.blocks %}
+          <div {{ block.shopify_attributes }} class="flex flex-col items-center gap-3 border-t border-acc/60 pt-6 text-center md:border-t-0 md:border-l md:border-line md:pt-0 md:pl-8 first:border-l-0 first:pl-0">
+            {%- render 'icon', name: 'diamond', class: 'h-6 w-6 text-acc' -%}
+            {%- if block.settings.title != blank %}
+              <h3 class="font-display m-0 text-[24px] text-ink">{{ block.settings.title }}</h3>
+            {%- endif %}
+            {%- if block.settings.text != blank %}
+              <p class="m-0 max-w-[34ch] text-[13px] leading-[22px] text-soft">{{ block.settings.text }}</p>
+            {%- endif %}
+          </div>
+        {%- endfor %}
+      </div>
+    {%- endif %}
+  </div>
+</section>

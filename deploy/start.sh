@@ -20,6 +20,14 @@ ensure_secret() {
     export "$name=$(cat "$path")"
   fi
 }
+# Uploaded files (when no S3 storage is configured) live on the /data volume too, so they survive the container
+# being recreated. FILES_DIR overrides it.
+export FILES_DIR="${FILES_DIR:-${DATA_DIR:-/data}/files}"
+export CERTS_DIR="${CERTS_DIR:-${DATA_DIR:-/data}/certs}"
+mkdir -p "$CERTS_DIR"
+chmod 700 "$CERTS_DIR" 2>/dev/null || true
+export CADDY_ADMIN_URL="${CADDY_ADMIN_URL:-http://127.0.0.1:2019}"
+export CADDYFILE_PATH="${CADDYFILE_PATH:-$(pwd)/deploy/Caddyfile}"
 ensure_secret SHOPNEX_SECRET shopnex-secret
 # Installs from before the single secret generated a separate session secret: keep using it so nobody is signed out
 legacy="${DATA_DIR:-/data}/better-auth-secret"
@@ -61,7 +69,7 @@ fi
 if [ -n "$DOMAIN" ] && [ "$TENANCY_MODE" = multi ]; then
   export CUSTOM_DOMAINS_CADDYFILE=Caddyfile.custom
 fi
-export AUTH_COOKIE_DOMAIN="${AUTH_COOKIE_DOMAIN:-}" PLATFORM_PUBLIC_INGRESS="${PLATFORM_PUBLIC_INGRESS:-}"
+export PLATFORM_PUBLIC_INGRESS="${PLATFORM_PUBLIC_INGRESS:-}"
 
 # The admin is served on one host only; /admin on any other host (a shop's <slug>.ROOT_DOMAIN, a mistyped subdomain)
 # redirects there. ADMIN_HOST sets it explicitly and works behind a proxy or CDN that terminates TLS (Cloudflare,
@@ -81,6 +89,10 @@ if [ -n "$admin_host" ]; then
   export ADMIN_HOST="$admin_host" SHOP_HOSTS_CADDYFILE=Caddyfile.shops
 fi
 export SHOP_HOSTS_CADDYFILE="${SHOP_HOSTS_CADDYFILE:-no-shops-*.caddy}"
+if [ -z "$SITE_TLS_FILE" ] && [ -n "$ORIGIN_TLS_CERT_FILE" ] && [ -n "$ORIGIN_TLS_KEY_FILE" ]; then
+  printf 'tls "%s" "%s"\n' "$ORIGIN_TLS_CERT_FILE" "$ORIGIN_TLS_KEY_FILE" > "$CERTS_DIR/origin-tls.caddy"
+  export SITE_TLS_FILE="$CERTS_DIR/origin-tls.caddy"
+fi
 export SITE_TLS_FILE="${SITE_TLS_FILE:-no-tls-*.caddy}"
 
 # Caddy serves the bundled storefront on the app's own origin, so a single shop that hasn't saved a
@@ -130,11 +142,32 @@ announce_ready() {
 announce_ready &
 disown
 
-(cd apps/admin-ui && HOST=127.0.0.1 PORT=$ADMIN_PORT node server.mjs) &
-(cd apps/platform-ui && HOST=127.0.0.1 PORT=$PLATFORM_PORT node server.mjs) &
-(cd templates/storefront && HOST=127.0.0.1 PORT=$STOREFRONT_PORT \
-  SHOPNEX_URL="http://127.0.0.1:$ADMIN_PORT" SHOPNEX_PUBLIC_URL="$APP_URL" node dist/server/entry.mjs) &
-caddy run --config deploy/Caddyfile --adapter caddyfile &
+pids=()
+shutdown() {
+  trap - TERM INT
+  for pid in "${pids[@]}"; do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  wait "${pids[@]}" 2>/dev/null || true
+  exit 0
+}
+trap shutdown TERM INT
 
-wait -n
-exit 1
+(cd apps/admin-ui && exec env HOST=127.0.0.1 PORT=$ADMIN_PORT node server.mjs) &
+pids+=($!)
+(cd apps/platform-ui && exec env HOST=127.0.0.1 PORT=$PLATFORM_PORT node server.mjs) &
+pids+=($!)
+(cd templates/storefront && exec env HOST=127.0.0.1 PORT=$STOREFRONT_PORT \
+  SHOPNEX_URL="http://127.0.0.1:$ADMIN_PORT" SHOPNEX_PUBLIC_URL="$APP_URL" node dist/server/entry.mjs) &
+pids+=($!)
+caddy run --config deploy/Caddyfile --adapter caddyfile &
+pids+=($!)
+
+set +e
+wait -n "${pids[@]}"
+exit_code=$?
+for pid in "${pids[@]}"; do
+  kill -TERM "$pid" 2>/dev/null || true
+done
+wait "${pids[@]}" 2>/dev/null || true
+exit "${exit_code:-1}"

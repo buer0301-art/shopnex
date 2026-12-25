@@ -1,7 +1,7 @@
 import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowDownRightIcon, ArrowUpRightIcon, ChevronRightIcon, PackageIcon } from 'lucide-react'
+import { ArrowDownRightIcon, ArrowUpRightIcon, BarChart3Icon, ChevronRightIcon, PackageIcon, SparklesIcon } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { useListParams } from '@/components/admin/list-params'
@@ -36,7 +36,7 @@ const METRICS: Record<Metric, { label: string; current: (d: Day) => number; prev
 
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
-export function HomeDashboard({ currency, shopId }: { currency: string; shopId: string }) {
+export function HomeDashboard({ currency, shopId, canManage = true }: { currency: string; shopId: string; canManage?: boolean }) {
   const { t, locale, number } = useAdminLocale()
   const { filter, setFilter } = useListParams()
   const days = RANGES.find((r) => String(r.days) === filter('range'))?.days ?? 30
@@ -67,7 +67,16 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
         }
       />
 
-      <GettingStarted shopId={shopId} />
+      {canManage && <GettingStarted shopId={shopId} />}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/admin/analytics" />}>
+          <BarChart3Icon /> {t('View storefront analytics')}
+        </Button>
+        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/admin/diagnosis" />}>
+          <SparklesIcon /> {t('Store diagnosis')}
+        </Button>
+      </div>
 
       {error ? (
         <p className="text-sm text-destructive">{t('Couldn’t load analytics: {error}', { error: error.message })}</p>
@@ -75,7 +84,7 @@ export function HomeDashboard({ currency, shopId }: { currency: string; shopId: 
         <>
           {data && <Attention attention={data.attention} />}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {(['sales', 'orders', 'aov'] as const).map((m) => (
               <StatTile
                 key={m}
@@ -190,7 +199,7 @@ function StatTile({
         <Skeleton className="mt-1 h-7 w-24" />
       ) : (
         <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-          <span className="text-2xl font-semibold tabular-nums">{value}</span>
+          <span className="text-xl font-semibold whitespace-nowrap tabular-nums sm:text-2xl">{value}</span>
           <Change value={change ?? null} />
         </div>
       )}
@@ -405,6 +414,7 @@ function TooltipRow({ color, label, value }: { color: string; label: string; val
 }
 
 function TopProducts({ products, money }: { products: Overview['topProducts']; money: (cents: number) => string }) {
+  const { t } = useAdminLocale()
   const max = products[0]?.salesCents || 1
   return (
     <ul className="space-y-3">
@@ -434,7 +444,7 @@ function TopProducts({ products, money }: { products: Overview['topProducts']; m
                   <div className="h-full rounded-full bg-brand" style={{ width: `${(p.salesCents / max) * 100}%` }} />
                 </div>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {p.units} {p.units === 1 ? 'unit' : 'units'}
+                  {t(p.units === 1 ? '{count} unit' : '{count} units', { count: p.units })}
                 </span>
               </div>
             </div>

@@ -119,15 +119,28 @@ export const translateCollection = async (scope: Scope, collection: Collection) 
 export const translatePage = async (scope: Scope, page: Page) => (await translatePages(scope, [page]))[0] ?? page
 
 /** Replaces translated text settings in a theme document for the visitor's published language */
-export async function translateThemeDocument<T extends ThemeDocument | null>(
+export async function translateThemeDocument(
   scope: Scope,
   themeCopyId: string | null | undefined,
-  document: T,
-): Promise<T> {
+  document: ThemeDocument,
+): Promise<ThemeDocument>
+export async function translateThemeDocument(
+  scope: Scope,
+  themeCopyId: string | null | undefined,
+  document: ThemeDocument | null,
+): Promise<ThemeDocument | null>
+export async function translateThemeDocument(
+  scope: Scope,
+  themeCopyId: string | null | undefined,
+  document: ThemeDocument | null,
+): Promise<ThemeDocument | null> {
   if (!document || !themeCopyId || !scope.language) return document
   const found = await translationsOf(scope, 'theme', [themeCopyId])
   const t = found.get(themeCopyId)
   if (!t) return document
+
+  // HTML5 tag-open state only triggers when `<` is immediately followed by an ASCII letter, `/`, `!`, or `?`
+  const cleanTranslatedSetting = (text: string) => (/<[a-z!/?]/i.test(text) ? sanitizeHtml(text) : text)
 
   const applySettings = (
     settings: ThemeDocument['settings'],
@@ -139,7 +152,7 @@ export async function translateThemeDocument<T extends ThemeDocument | null>(
       if (typeof value !== 'string') continue
       const translated = t[keyOf(id)]
       if (translated !== undefined) {
-        next[id] = translated
+        next[id] = cleanTranslatedSetting(translated)
         changed = true
       }
     }
@@ -165,5 +178,5 @@ export async function translateThemeDocument<T extends ThemeDocument | null>(
     ]),
   )
 
-  return { ...document, settings: nextSettings, pages: nextPages } as T
+  return { ...document, settings: nextSettings, pages: nextPages }
 }

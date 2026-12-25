@@ -1,9 +1,23 @@
+import { randomUUID } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import { z } from 'zod'
 import { addDirectMember, resetStaffPassword, createTenant, createImpersonation, revokeImpersonation, isSuperAdmin, resetUserPassword, setUserBanned } from '@shopnex/auth'
 import { impersonationCreateInput, impersonationCreatedOutput, impersonationRevokeInput } from '@shopnex/auth/contract'
+import { db } from '@shopnex/db'
+import { platformStorageService } from '@shopnex/files'
 import { cloneShop } from './clone-shop'
-import { teamService, tenantService, platformService, platformDomainService } from '@shopnex/tenancy'
+import {
+  TENANCY_MODE,
+  cloudflareSaas,
+  isOpenSignup,
+  platformDomainService,
+  platformService,
+  platformSettingsService,
+  shopTemplateService,
+  teamService,
+  tenantService,
+} from '@shopnex/tenancy'
+import { adminAuditLogs } from '@shopnex/tenancy/schema'
 import {
   platformListInput,
   tenantListInput,
@@ -11,6 +25,7 @@ import {
   tenantOutput,
   tenantListOutput,
   tenantNameInput,
+  tenantRenewInput,
   tenantShopListOutput,
   tenantMemberOutput,
   tenantMemberListOutput,
@@ -40,6 +55,30 @@ import {
   platformDomainsOutput,
   platformDomainIdInput,
   platformDomainConfigureInput,
+  platformDomainSslConfigureInput,
+  platformEdgeSettingsInput,
+  platformEdgeSettingsOutput,
+  platformCloudflareTestInput,
+  platformCloudflareTestOutput,
+  platformOriginTlsInput,
+  platformS3Input,
+  platformStorageInput,
+  platformStorageOutput,
+  platformStorageTestOutput,
+  platformSystemSettingsOutput,
+  platformTemplateListInput,
+  platformTemplateListOutput,
+  platformTemplateIdInput,
+  platformTemplateDetailOutput,
+  platformTemplateCreateInput,
+  platformTemplateUpdateInput,
+  platformTemplateStatusInput,
+  platformTemplateSyncShopInput,
+  platformTemplateApplyInput,
+  platformTemplateApplyOutput,
+  platformTemplateBundleSchema,
+  platformTemplateImportInput,
+  merchantTemplateListOutput,
 } from '@shopnex/tenancy/contract'
 import { authed } from './orpc'
 
@@ -48,6 +87,42 @@ const platformOnly = authed.use(({ context, next }) => {
   if (!isSuperAdmin(context.user)) throw new ORPCError('FORBIDDEN', { message: 'Superadmin required' })
   return next()
 })
+
+const keepSavedSecret = (secret: string | undefined) => (secret === '' ? undefined : secret)
+
+function toEdgeSettingsView(edge: platformSettingsService.EffectiveEdgeSettings) {
+  return {
+    publicIngress: edge.publicIngress,
+    publicIngressSource: edge.publicIngressSource,
+    envPublicIngress: edge.envPublicIngress,
+    directIngress: edge.directIngress,
+    directIngressSource: edge.directIngressSource,
+    envDirectIngress: edge.envDirectIngress,
+    cloudflareZoneId: edge.cloudflareZoneId,
+    cloudflareZoneIdSource: edge.cloudflareZoneIdSource,
+    envCloudflareZoneId: edge.envCloudflareZoneId,
+    hasCloudflareApiToken: edge.hasCloudflareApiToken,
+    hasDatabaseCloudflareApiToken: edge.hasDatabaseCloudflareApiToken,
+    cloudflareApiTokenSource: edge.cloudflareApiTokenSource,
+    cloudflareCustomCertEnabled: edge.cloudflareCustomCertEnabled,
+    cloudflareCustomCertSource: edge.cloudflareCustomCertSource,
+    cloudflareReady: Boolean(edge.cloudflareZoneId && edge.hasCloudflareApiToken),
+    originTls: edge.originTls,
+    updatedAt: edge.updatedAt,
+  }
+}
+
+function readRuntimeSettingsView() {
+  return {
+    tenancyMode: TENANCY_MODE,
+    openSignup: isOpenSignup,
+    appUrl: process.env.APP_URL?.trim() || null,
+    platformUrl: process.env.PLATFORM_URL?.trim() || null,
+    clientIpHeader: process.env.CLIENT_IP_HEADER?.trim() || 'x-forwarded-for',
+    certsDir: process.env.CERTS_DIR?.trim() || '.data/certs',
+    filesDir: process.env.FILES_DIR?.trim() || '.data/files',
+  }
+}
 
 export const platform = {
   impersonation: {
@@ -87,6 +162,99 @@ export const platform = {
       .input(platformDomainIdInput)
       .output(platformDomainOutput)
       .handler(({ input, context }) => platformDomainService.checkSsl(context.user.id, input.id)),
+    configureSsl: platformOnly
+      .route({ method: 'POST', path: '/platform/domains/{id}/ssl/configure' })
+      .input(platformDomainSslConfigureInput)
+      .output(platformDomainOutput)
+      .handler(({ input, context }) => platformDomainService.configureSsl(context.user.id, input)),
+  },
+  settings: {
+    get: platformOnly
+      .route({ method: 'GET', path: '/platform/settings/system' })
+      .output(platformSystemSettingsOutput)
+      .handler(async () => {
+        const [edge, storage] = await Promise.all([
+          platformSettingsService.getEffectiveEdgeSettings(),
+          platformStorageService.getPlatformStorageSettings(),
+        ])
+        return {
+          edge: toEdgeSettingsView(edge),
+          storage,
+          runtime: readRuntimeSettingsView(),
+        }
+      }),
+    updateEdge: platformOnly
+      .route({ method: 'PUT', path: '/platform/settings/edge' })
+      .input(platformEdgeSettingsInput)
+      .output(platformEdgeSettingsOutput)
+      .handler(async ({ input, context }) => {
+        const updated = await platformSettingsService.updateEdgeSettings(context.user.id, {
+          ...input,
+          cloudflareApiToken: keepSavedSecret(input.cloudflareApiToken),
+        })
+        return toEdgeSettingsView(updated)
+      }),
+    testCloudflare: platformOnly
+      .route({ method: 'POST', path: '/platform/settings/cloudflare/test' })
+      .input(platformCloudflareTestInput)
+      .output(platformCloudflareTestOutput)
+      .handler(({ input, context }) =>
+        cloudflareSaas.testCloudflareConnection(context.user.id, {
+          zoneId: input.zoneId,
+          apiToken: keepSavedSecret(input.apiToken),
+        }),
+      ),
+    updateOriginTls: platformOnly
+      .route({ method: 'PUT', path: '/platform/settings/origin-tls' })
+      .input(platformOriginTlsInput)
+      .output(platformEdgeSettingsOutput)
+      .handler(async ({ input, context }) => {
+        const updated = await platformSettingsService.updateOriginTlsCertificate(context.user.id, input)
+        return toEdgeSettingsView(updated)
+      }),
+    updateStorage: platformOnly
+      .route({ method: 'PUT', path: '/platform/settings/storage' })
+      .input(platformStorageInput)
+      .output(platformStorageOutput)
+      .handler(async ({ input, context }) => {
+        await tenantService.requirePlatformAdmin(context.user.id)
+        const result =
+          input.provider === 'local'
+            ? await platformStorageService.usePlatformLocal()
+            : await platformStorageService.usePlatformS3({
+                ...input.s3,
+                secretAccessKey: keepSavedSecret(input.s3.secretAccessKey),
+              })
+        await db.insert(adminAuditLogs).values({
+          id: randomUUID(),
+          actorUserId: context.user.id,
+          action: 'settings.storage.update',
+          resourceType: 'platform_storage',
+          resourceId: 'default',
+          metadataJson:
+            input.provider === 'local'
+              ? { provider: 'local' }
+              : {
+                  provider: 's3',
+                  preset: input.s3.preset,
+                  endpoint: input.s3.endpoint,
+                  bucket: input.s3.bucket,
+                  publicUrl: input.s3.publicUrl,
+                },
+        })
+        return result
+      }),
+    testStorage: platformOnly
+      .route({ method: 'POST', path: '/platform/settings/storage/test' })
+      .input(platformS3Input)
+      .output(platformStorageTestOutput)
+      .handler(async ({ input, context }) => {
+        await tenantService.requirePlatformAdmin(context.user.id)
+        return platformStorageService.testPlatformStorage({
+          ...input,
+          secretAccessKey: keepSavedSecret(input.secretAccessKey),
+        })
+      }),
   },
   overview: platformOnly
     .route({ method: 'GET', path: '/platform' })
@@ -97,6 +265,69 @@ export const platform = {
     .input(tenantListInput)
     .output(platformShopListOutput)
     .handler(({ input }) => platformService.listShops(input)),
+  templates: {
+    list: platformOnly
+      .route({ method: 'GET', path: '/platform/templates' })
+      .input(platformTemplateListInput)
+      .output(platformTemplateListOutput)
+      .handler(({ input }) => shopTemplateService.listPlatformTemplates(input)),
+    get: platformOnly
+      .route({ method: 'GET', path: '/platform/templates/{id}' })
+      .input(platformTemplateIdInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input }) => shopTemplateService.getPlatformTemplate(input.id)),
+    syncBuiltin: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/sync-builtin' })
+      .output(platformTemplateListOutput)
+      .handler(({ context }) => shopTemplateService.syncBuiltinPlatformTemplates(context.user.id)),
+    create: platformOnly
+      .route({ method: 'POST', path: '/platform/templates' })
+      .input(platformTemplateCreateInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) => shopTemplateService.createPlatformTemplate(context.user.id, input)),
+    import: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/import' })
+      .input(platformTemplateImportInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) => shopTemplateService.importPlatformTemplateBundle(context.user.id, input)),
+    export: platformOnly
+      .route({ method: 'GET', path: '/platform/templates/{id}/export' })
+      .input(platformTemplateIdInput)
+      .output(platformTemplateBundleSchema)
+      .handler(({ input, context }) => shopTemplateService.exportPlatformTemplateBundle(context.user.id, input.id)),
+    update: platformOnly
+      .route({ method: 'PATCH', path: '/platform/templates/{id}' })
+      .input(platformTemplateUpdateInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) => shopTemplateService.updatePlatformTemplate(context.user.id, input)),
+    setStatus: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/{id}/status' })
+      .input(platformTemplateStatusInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) =>
+        shopTemplateService.setPlatformTemplateStatus(context.user.id, input.id, input.status),
+      ),
+    setDefault: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/{id}/default' })
+      .input(platformTemplateIdInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) => shopTemplateService.setDefaultPlatformTemplate(context.user.id, input.id)),
+    syncFromShop: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/{id}/sync-shop' })
+      .input(platformTemplateSyncShopInput)
+      .output(platformTemplateDetailOutput)
+      .handler(({ input, context }) => shopTemplateService.syncPlatformTemplateFromShop(context.user.id, input)),
+    apply: platformOnly
+      .route({ method: 'POST', path: '/platform/templates/{id}/apply' })
+      .input(platformTemplateApplyInput)
+      .output(platformTemplateApplyOutput)
+      .handler(({ input, context }) => shopTemplateService.applyPlatformTemplateToShop(context.user.id, input)),
+    delete: platformOnly
+      .route({ method: 'DELETE', path: '/platform/templates/{id}' })
+      .input(platformTemplateIdInput)
+      .output(deletedOutput)
+      .handler(({ input, context }) => shopTemplateService.deletePlatformTemplate(context.user.id, input.id)),
+  },
   tenants: {
     create: platformOnly
       .route({ method: 'POST', path: '/platform/tenants' })
@@ -118,6 +349,11 @@ export const platform = {
       .input(tenantNameInput)
       .output(tenantOutput)
       .handler(({ input, context }) => tenantService.updateTenant(context.user.id, input.tenantId, input.name, input.maxShops)),
+    renew: platformOnly
+      .route({ method: 'POST', path: '/platform/tenants/{tenantId}/renew' })
+      .input(tenantRenewInput)
+      .output(tenantOutput)
+      .handler(({ input, context }) => tenantService.renewTenant(context.user.id, input)),
     suspend: platformOnly
       .route({ method: 'POST', path: '/platform/tenants/{tenantId}/suspend' })
       .input(tenantIdInput)
@@ -220,6 +456,10 @@ const tenantManager = authed.use(({ context, next }) => {
 })
 
 export const tenantManagement = {
+  templates: tenantManager
+    .route({ method: 'GET', path: '/admin/tenants/templates' })
+    .output(merchantTemplateListOutput)
+    .handler(() => shopTemplateService.listActiveMerchantTemplates()),
   shops: {
     list: tenantManager
       .route({ method: 'GET', path: '/admin/tenants/{tenantId}/shops' })

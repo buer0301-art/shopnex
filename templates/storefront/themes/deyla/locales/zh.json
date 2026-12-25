@@ -1,0 +1,99 @@
+{
+  "cart": {
+    "add_promo_code": "输入优惠码",
+    "go_to_checkout": "去结账",
+    "order_summary": "订单摘要",
+    "shipping_and_taxes_are_calculated_at": "运费和税费将在结账时计算。",
+    "subtotal": "小计",
+    "title": "购物车",
+    "total": "总计"
+  },
+  "collection": {
+    "all_products": "全部商品",
+    "apply": "应用",
+    "clear_all": "全部清除",
+    "clear_filters": "清除筛选",
+    "collections": "商品分类",
+    "filter_availability": "库存状态",
+    "filter_price": "价格",
+    "filter_product_type": "商品类型",
+    "filter_tag": "标签",
+    "filter_vendor": "品牌/供应商",
+    "filters": "筛选",
+    "first_page": "第一页",
+    "highest_price": "最高价",
+    "in_stock": "有货",
+    "lowest_price": "最低价",
+    "no_products_found": "未找到商品",
+    "no_products_match_these_filters": "没有符合当前筛选条件的商品",
+    "nothing_here_yet": "这里还没有商品",
+    "on_this_page": "本页",
+    "price_from": "最低 {{ amount }}",
+    "price_up_to": "最高 {{ amount }}",
+    "search_for_something": "请输入搜索关键词",
+    "search_products": "搜索商品",
+    "see_all_products": "查看全部商品",
+    "sort": "排序",
+    "sort_alphabetical": "按名称 A–Z",
+    "sort_by_colon": "排序：",
+    "sort_featured": "精选推荐",
+    "sort_latest_arrivals": "最新上架",
+    "sort_price_high_low": "价格从高到低",
+    "sort_price_low_high": "价格从低到高"
+  },
+  "error": {
+    "keep_shopping": "继续购物",
+    "the_page_youre_looking_for_doesnt": "您访问的页面不存在或已被移动。",
+    "this_page_isnt_here": "找不到该页面"
+  },
+  "general": {
+    "account": "账号",
+    "add_your_email_tools_form_url": "请在「主题设置 → 邮件订阅表单 URL」中填写表单地址以显示订阅框。",
+    "announcements": "公告",
+    "breadcrumb": "面包屑导航",
+    "cart": "购物车",
+    "close": "关闭",
+    "enter_your_email_address": "请输入您的邮箱地址",
+    "home": "首页",
+    "links": "链接",
+    "main_navigation": "主导航",
+    "menu": "菜单",
+    "new_arrivals": "新品上架",
+    "next": "下一页",
+    "no": "否",
+    "search": "搜索",
+    "shop": "商店",
+    "subscribe_to_newsletter": "订阅邮件资讯",
+    "yes": "是"
+  },
+  "js": {
+    "cart": {
+      "adding": "正在加入…",
+      "code_not_applicable": "优惠码“{{ code }}”不适用于当前购物车。",
+      "discount": "折扣（{{ code }}）",
+      "empty": "购物车还是空的。",
+      "not_enough_stock": "库存不足",
+      "one_fewer": "减少一件",
+      "one_more": "增加一件",
+      "remove": "移除",
+      "start_shopping": "开始购物"
+    },
+    "product": {
+      "add_to_cart": "加入购物车",
+      "sold_out": "已售罄",
+      "unavailable": "暂不可售"
+    }
+  },
+  "product": {
+    "add_to_cart": "加入购物车",
+    "from": "起",
+    "one_fewer": "减少一件",
+    "one_more": "增加一件",
+    "product_details": "商品详情",
+    "shipping_returns": "配送与退换",
+    "sold_out": "已售罄",
+    "specifications": "规格参数",
+    "view_file": "查看文件",
+    "you_might_also_like": "猜你喜欢"
+  }
+}

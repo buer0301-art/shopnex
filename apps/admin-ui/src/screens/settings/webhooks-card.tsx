@@ -76,7 +76,7 @@ export function WebhooksCard() {
       <CardHeader>
         <CardTitle>Webhooks</CardTitle>
         <CardDescription>
-          ShopNex POSTs a signed JSON payload to your URL when orders, products or customers change — connect Zapier,
+          ShopZero POSTs a signed JSON payload to your URL when orders, products or customers change — connect Zapier,
           n8n, Make or your own app. Failed deliveries are retried for about a day.
         </CardDescription>
         <CardAction>

@@ -1,0 +1,298 @@
+{
+  "id": "deyla",
+  "name": "Deyla",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 150 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Warm cocoa buttons, eyebrows and highlights", "group": "Colors", "type": "color", "default": "#7b5f43" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#fffaf5" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#332720" },
+    { "id": "surface_color", "label": "Panel color", "info": "Soft oat panels, cards and footer", "group": "Colors", "type": "color", "default": "#f4ebe2" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#b85346" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Montserrat", "label": "Montserrat" },
+        { "value": "Playfair Display", "label": "Playfair Display" },
+        { "value": "Cormorant Garamond", "label": "Cormorant Garamond" },
+        { "value": "Plus Jakarta Sans", "label": "Plus Jakarta Sans" }
+      ],
+      "default": "Montserrat"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Montserrat", "label": "Montserrat" },
+        { "value": "DM Sans", "label": "DM Sans" },
+        { "value": "Inter", "label": "Inter" },
+        { "value": "Poppins", "label": "Poppins" }
+      ],
+      "default": "Montserrat"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Ritual notes & new formulations" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Botanical skincare formulated in small batches for calm, luminous everyday balance." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "closable", "label": "Allow closing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Text", "type": "text", "default": "New botanical skincare rituals" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Skincare hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "The Royal Elegance" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Revitalizing Your Beauty Ritual" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Gentle plant-derived serums and barrier-loving creams designed to restore soft, luminous hydration." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/deyla/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Find Your Skincare Solutions" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url" }
+      ]
+    },
+    "grid-banners": {
+      "name": "Dual ritual banners",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Soft And Feathery Touch" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Curated Daily Rituals" }
+      ],
+      "blocks": {
+        "banner": {
+          "name": "Banner",
+          "settings": [
+            { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Formulation" },
+            { "id": "title", "label": "Title", "type": "text", "default": "Botanical Serums" },
+            { "id": "text", "label": "Summary", "type": "textarea", "default": "Concentrated plant actives layered effortlessly under daily moisture." },
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "collection", "label": "Collection", "type": "collection" },
+            { "id": "link", "label": "Custom link", "type": "url" },
+            { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop ritual" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Skin Essentials" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Signature Formulations" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Balanced textures crafted for sensitive and radiant skin" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "count", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 4, "default": 4 },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "View all skincare" }
+      ]
+    },
+    "specification-block": {
+      "name": "Ingredient & formula pillars",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Clean Formulation" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Thoughtfully Balanced Actives" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Every blend pairs gentle botanical extracts with clinically studied hydrators for calm, supple skin." },
+        { "id": "image", "label": "Feature image", "type": "image", "default": "/shopnex/assets/deyla/grid-2.jpg" }
+      ],
+      "blocks": {
+        "pillar": {
+          "name": "Pillar",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Incredible Radiance" },
+            { "id": "text", "label": "Description", "type": "textarea", "default": "Antioxidant-rich oils brighten dull tone without heavy residue." }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "testimonials": {
+      "name": "Client reviews",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Community Notes" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Loved in Daily Routines" }
+      ],
+      "blocks": {
+        "review": {
+          "name": "Review",
+          "settings": [
+            { "id": "quote", "label": "Quote", "type": "textarea" },
+            { "id": "author", "label": "Author", "type": "text" },
+            { "id": "role", "label": "Skin type or product", "type": "text" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "brand-logos": {
+      "name": "Editorial press marks",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Featured In" }
+      ],
+      "blocks": {
+        "logo": {
+          "name": "Mark",
+          "settings": [
+            { "id": "name", "label": "Name", "type": "text", "default": "AURA" },
+            { "id": "image", "label": "Logo image", "type": "image" }
+          ]
+        }
+      },
+      "max_blocks": 12
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Our Philosophy" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": {
+          "name": "Menu column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "menu", "label": "Menu", "type": "link_list" }
+          ]
+        },
+        "text": {
+          "name": "Text column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "text", "label": "Text", "type": "textarea" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "closable": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "grid-banners",
+          "type": "grid-banners",
+          "settings": {},
+          "blocks": [
+            { "id": "g1", "type": "banner", "settings": { "eyebrow": "Morning Glow", "title": "Hydrating Botanical Serums", "text": "Featherlight drops that cushion and brighten dry skin.", "image": "/shopnex/assets/deyla/grid-1.jpg", "button_label": "Explore serums" } },
+            { "id": "g2", "type": "banner", "settings": { "eyebrow": "Evening Calm", "title": "Restorative Spa Rituals", "text": "Nourishing oils and stone tools for mindful unwinding.", "image": "/shopnex/assets/deyla/grid-2.jpg", "button_label": "Shop rituals" } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "count": 4 } },
+        {
+          "id": "specification-block",
+          "type": "specification-block",
+          "settings": {},
+          "blocks": [
+            { "id": "p1", "type": "pillar", "settings": { "title": "Incredible Radiance", "text": "Cold-pressed botanicals support a soft, dewy complexion." } },
+            { "id": "p2", "type": "pillar", "settings": { "title": "Barrier Comfort", "text": "Ceramides and squalane replenish lasting daily moisture." } },
+            { "id": "p3", "type": "pillar", "settings": { "title": "Dermatologist Tested", "text": "Gentle fragrance-free textures crafted for sensitive skin." } },
+            { "id": "p4", "type": "pillar", "settings": { "title": "Mindful Packaging", "text": "Recyclable glass vessels designed for serene vanity shelves." } }
+          ]
+        },
+        { "id": "testimonials", "type": "testimonials", "settings": {}, "blocks": [] },
+        {
+          "id": "brand-logos",
+          "type": "brand-logos",
+          "settings": {},
+          "blocks": [
+            { "id": "b1", "type": "logo", "settings": { "name": "VELVET" } },
+            { "id": "b2", "type": "logo", "settings": { "name": "BOTANICA" } },
+            { "id": "b3", "type": "logo", "settings": { "name": "SEREIN" } },
+            { "id": "b4", "type": "logo", "settings": { "name": "ECLAT" } },
+            { "id": "b5", "type": "logo", "settings": { "name": "SOLACE" } },
+            { "id": "b6", "type": "logo", "settings": { "name": "PURETE" } }
+          ]
+        }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "rose_glow": {
+      "name": "Rose Glow",
+      "description": "Soft rose quartz accents paired with blush porcelain surfaces",
+      "settings": {
+        "accent_color": "#b46972",
+        "background_color": "#fffafb",
+        "text_color": "#342225",
+        "surface_color": "#f9eef0",
+        "heading_font": "Playfair Display",
+        "body_font": "DM Sans"
+      }
+    },
+    "botanical": {
+      "name": "Pure Botanical",
+      "description": "Calm sage-eucalyptus tone with clean linen surfaces",
+      "settings": {
+        "accent_color": "#4f6f52",
+        "background_color": "#fbfcfa",
+        "text_color": "#222c24",
+        "surface_color": "#eff4ee",
+        "heading_font": "Cormorant Garamond",
+        "body_font": "Inter"
+      }
+    }
+  }
+}

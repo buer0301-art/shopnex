@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { before, test, after } from 'node:test'
 import { eq } from 'drizzle-orm'
-import { tenants, shops, user } from '@shopnex/core/schema'
+import {
+  addTenantValidityPeriod,
+  resolveNextTenantExpiry,
+  shops,
+  TENANT_DURATION_PERIODS,
+  tenants,
+  user,
+} from '@shopnex/core/schema'
 import { adminAuditLogs, shopMembers, tenantMembers } from '@shopnex/tenancy/schema'
 import { sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
@@ -14,6 +21,7 @@ delete process.env.OPEN_SIGNUP
 const { db, prepareDatabase, requireEmbeddedDatabase } = await import('@shopnex/db')
 requireEmbeddedDatabase()
 const { auth, withSignUpAllowed } = await import('@shopnex/auth')
+const { listExpiredUserTenants } = await import('@shopnex/tenancy')
 const { app, platformApp } = await import('../src')
 let platformCookie = ''
 let tenantCookie = ''
@@ -353,4 +361,104 @@ test('Platform overview and filtered user/shop management enforce roles and revo
     audit.map((entry) => entry.action),
     ['user.ban', 'user.unban'],
   )
+})
+
+test('manual credit validity supports 15d, 1-6m, 1-5y, stacking renewals, instant expiry gating and recovery', async () => {
+  // 1. Calendar duration math across all 12 tiers + month/leap-year overflow safety
+  assert.deepEqual(TENANT_DURATION_PERIODS, [
+    '15d',
+    '1m',
+    '2m',
+    '3m',
+    '4m',
+    '5m',
+    '6m',
+    '1y',
+    '2y',
+    '3y',
+    '4y',
+    '5y',
+  ])
+  const jan31 = new Date('2026-01-31T10:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(jan31, '15d')?.toISOString(), '2026-02-15T10:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(jan31, '1m')?.toISOString(), '2026-02-28T10:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(jan31, '6m')?.toISOString(), '2026-07-31T10:00:00.000Z')
+  const leap = new Date('2028-02-29T12:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(leap, '1y')?.toISOString(), '2029-02-28T12:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(leap, '5y')?.toISOString(), '2033-02-28T12:00:00.000Z')
+  assert.equal(addTenantValidityPeriod(jan31, 'permanent'), null)
+
+  // 2. Superadmin creates a tenant with a 15-day credit validity period; non-superadmin cannot renew
+  const tenantId = randomUUID()
+  const beforeCreate = Date.now()
+  const createRes = await request('platform/tenants', platformCookie, 'POST', {
+    requestId: tenantId,
+    name: 'Timed Tenant',
+    maxShops: 2,
+    validityPeriod: '15d',
+    shopName: 'Timed Store',
+    currency: 'USD',
+    adminName: 'Timed Owner',
+    adminEmail: 'owner@example.test',
+    subdomain: 'timed-store',
+  })
+  assert.equal(createRes.status, 200)
+  const createdBody = (await createRes.json()) as { tenant: { id: string; expiresAt: string | null } }
+  assert.ok(createdBody.tenant.expiresAt)
+  const initialExpiry = new Date(createdBody.tenant.expiresAt)
+  const fifteenDaysMs = 15 * 24 * 60 * 60 * 1000
+  assert.ok(Math.abs(initialExpiry.getTime() - (beforeCreate + fifteenDaysMs)) < 15_000)
+
+  assert.equal(
+    (await request(`platform/tenants/${tenantId}/renew`, tenantCookie, 'POST', { validityPeriod: '1m' })).status,
+    403,
+  )
+
+  // 3. Extending an unexpired tenant stacks onto its current expiresAt instead of losing remaining days
+  const expectedStacked = resolveNextTenantExpiry(initialExpiry, '3m', 'extend', new Date())
+  const extendRes = await request(`platform/tenants/${tenantId}/renew`, platformCookie, 'POST', {
+    validityPeriod: '3m',
+    mode: 'extend',
+    note: 'Contract #2026-Q1',
+  })
+  assert.equal(extendRes.status, 200)
+  const extendedTenant = (await extendRes.json()) as { expiresAt: string | null }
+  assert.equal(extendedTenant.expiresAt, expectedStacked?.toISOString())
+
+  // 4. Expiring Tenant A blocks admin, tenant management and storefront access immediately without cron
+  assert.equal((await request('v1/admin/shop', tenantCookie)).status, 200)
+  await db
+    .update(tenants)
+    .set({ expiresAt: new Date(Date.now() - 60_000) })
+    .where(eq(tenants.id, 'a'))
+
+  assert.equal((await request('v1/admin/tenants/a/shops', tenantCookie)).status, 403)
+  const expiredForOwner = await listExpiredUserTenants(ownerId)
+  assert.ok(expiredForOwner.some((item) => item.tenantId === 'a'))
+
+  const expiredList = (await (await request('platform/tenants?status=expired')).json()) as {
+    items: { id: string }[]
+  }
+  assert.ok(expiredList.items.some((item) => item.id === 'a'))
+  const overviewWhileExpired = (await (await request('platform')).json()) as { expiredTenants: number }
+  assert.ok(overviewWhileExpired.expiredTenants >= 1)
+
+  // 5. Renewing an expired tenant recalculates from now and restores access immediately
+  const renewExpiredRes = await request('platform/tenants/a/renew', platformCookie, 'POST', {
+    validityPeriod: '2y',
+    mode: 'extend',
+    note: 'Wire transfer confirmed',
+  })
+  assert.equal(renewExpiredRes.status, 200)
+  const renewedA = (await renewExpiredRes.json()) as { expiresAt: string | null }
+  assert.ok(renewedA.expiresAt && new Date(renewedA.expiresAt).getTime() > Date.now() + 365 * 24 * 60 * 60 * 1000)
+  assert.equal((await request('v1/admin/tenants/a/shops', tenantCookie)).status, 200)
+  assert.equal((await request('v1/admin/shop', tenantCookie)).status, 200)
+
+  // Reset to permanent (null) also works cleanly
+  const permRes = await request('platform/tenants/a/renew', platformCookie, 'POST', {
+    validityPeriod: 'permanent',
+  })
+  assert.equal(permRes.status, 200)
+  assert.equal(((await permRes.json()) as { expiresAt: string | null }).expiresAt, null)
 })

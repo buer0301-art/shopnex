@@ -76,7 +76,7 @@ export function Home() {
           Commerce you run yourself
         </h1>
         <p className="max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
-          ShopNex is an open-source Shopify alternative. An admin, a themeable storefront, hosted checkout, a typed API
+          ShopZero is an open-source Shopify alternative. An admin, a themeable storefront, hosted checkout, a typed API
           and webhooks, with apps that extend it from outside. MIT licensed, no platform fees, your data in your
           database.
         </p>
@@ -128,12 +128,12 @@ export function Home() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Shot
             src={admin.src}
-            alt="ShopNex admin dashboard with sales analytics"
+            alt="ShopZero admin dashboard with sales analytics"
             caption="Admin: products, orders, shipping, payments, staff and settings, all in the browser."
           />
           <Shot
             src={storefront.src}
-            alt="ShopNex storefront home page with a hero banner"
+            alt="ShopZero storefront home page with a hero banner"
             caption="Storefront: an Astro app that renders Liquid themes you edit under Online store."
           />
         </div>

@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { db, type Conn } from '@shopnex/db'
-import { shops, tenants } from '@shopnex/core/schema'
+import { activeTenantCondition, shops, tenants, user as userTable } from '@shopnex/core/schema'
 import { adminAuditLogs } from '@shopnex/tenancy/schema'
 import { getShopById, tenantService, TenantError, type AdminTenant } from '@shopnex/tenancy'
-import { platformImpersonationGrants } from './auth.schema'
+import { platformImpersonationGrants, session as sessionTable } from './auth.schema'
 import { isSuperAdmin } from './roles'
 
 export const IMPERSONATION_COOKIE = 'shopnex.platform-impersonation'
@@ -22,6 +22,21 @@ export function impersonationToken(headers: Headers) {
     ?.split(';')
     .find((part) => part.trim().startsWith(`${IMPERSONATION_COOKIE}=`))
   return entry === undefined ? null : entry.trim().slice(IMPERSONATION_COOKIE.length + 1)
+}
+
+/** Strips the shop-scoped impersonation marker so Platform Console requests on the same host are never downgraded. */
+export function withoutImpersonationCookie(headers: Headers) {
+  const cookie = headers.get('cookie')
+  if (!cookie?.includes(IMPERSONATION_COOKIE)) return headers
+  const filtered = cookie
+    .split(';')
+    .filter((part) => !part.trim().startsWith(`${IMPERSONATION_COOKIE}=`))
+    .join(';')
+    .trim()
+  const next = new Headers(headers)
+  if (filtered) next.set('cookie', filtered)
+  else next.delete('cookie')
+  return next
 }
 
 export function requireImpersonationOrigin(headers: Headers, app: 'platform' | 'admin') {
@@ -47,11 +62,11 @@ async function audit(conn: Conn, grant: Grant, action: string, reason?: string) 
 
 async function activeTarget(conn: Conn, tenantId: string, shopId: string) {
   const [target] = await conn
-    .select({ id: shops.id })
+    .select({ id: shops.id, expiresAt: tenants.expiresAt })
     .from(shops)
     .innerJoin(tenants, eq(tenants.id, shops.tenantId))
-    .where(and(eq(shops.id, shopId), eq(shops.tenantId, tenantId), eq(tenants.status, 'active')))
-  return !!target
+    .where(and(eq(shops.id, shopId), eq(shops.tenantId, tenantId), activeTenantCondition()))
+  return target ?? null
 }
 
 export async function createImpersonation(
@@ -85,7 +100,23 @@ export async function createImpersonation(
   })
 }
 
-export async function consumeImpersonation(actor: ActorSession, headers: Headers, token: string) {
+async function activeSourceActor(conn: Conn, grant: Pick<Grant, 'actorUserId' | 'sourceSessionId'>) {
+  const [row] = await conn
+    .select({ session: sessionTable, user: userTable })
+    .from(sessionTable)
+    .innerJoin(userTable, eq(userTable.id, sessionTable.userId))
+    .where(
+      and(
+        eq(sessionTable.id, grant.sourceSessionId),
+        eq(userTable.id, grant.actorUserId),
+        gt(sessionTable.expiresAt, new Date()),
+      ),
+    )
+  if (!row || row.user.banned || row.user.mustChangePassword || !isSuperAdmin(row.user)) return null
+  return row
+}
+
+export async function consumeImpersonation(actor: ActorSession | null, headers: Headers, token: string) {
   // A failed attempt must commit its audit while leaving a valid grant available to its owner.
   const result = await db.transaction(async (tx) => {
     const [grant] = await tx
@@ -94,35 +125,42 @@ export async function consumeImpersonation(actor: ActorSession, headers: Headers
       .where(eq(platformImpersonationGrants.tokenHash, hash(token)))
       .for('update')
     if (!grant) {
-      await tx.insert(adminAuditLogs).values({
-        id: randomUUID(), actorUserId: actor.user.id, action: 'impersonation.failure',
-        resourceType: 'impersonation', resourceId: 'unknown', metadataJson: { reason: 'unknown_credential' },
-      })
+      if (actor) {
+        await tx.insert(adminAuditLogs).values({
+          id: randomUUID(),
+          actorUserId: actor.user.id,
+          action: 'impersonation.failure',
+          resourceType: 'impersonation',
+          resourceId: 'unknown',
+          metadataJson: { reason: 'unknown_credential' },
+        })
+      }
       return null
     }
     let reason: string | null = null
+    const source = await activeSourceActor(tx, grant)
     try {
       requireImpersonationOrigin(headers, 'admin')
-      await tenantService.requirePlatformAdmin(actor.user.id, tx)
+      await tenantService.requirePlatformAdmin(grant.actorUserId, tx)
     } catch (error) {
       if (!(error instanceof TenantError)) throw error
       reason = 'invalid_origin_or_actor'
     }
+    if (!source) reason ??= 'invalid_origin_or_actor'
     if (
-      grant.actorUserId !== actor.user.id ||
-      grant.sourceSessionId !== actor.session.id ||
+      (actor && (grant.actorUserId !== actor.user.id || grant.sourceSessionId !== actor.session.id)) ||
       grant.sourceApp !== 'platform' ||
       grant.sourceOrigin !== (process.env.PLATFORM_URL ? new URL(process.env.PLATFORM_URL).origin : null)
     )
       reason = 'source_mismatch'
     if (grant.consumedAt || grant.revokedAt || grant.expiresAt.getTime() <= Date.now()) reason = 'expired_or_used'
     if (!(await activeTarget(tx, grant.tenantId, grant.shopId))) reason = 'inactive_target'
-    if (reason) {
-      await audit(tx, grant, 'failure', reason)
+    if (reason || !source) {
+      await audit(tx, grant, 'failure', reason ?? 'invalid_origin_or_actor')
       return null
     }
     const sessionToken = secret()
-    const sessionExpiresAt = new Date(Math.min(Date.now() + 15 * 60_000, actor.session.expiresAt.getTime()))
+    const sessionExpiresAt = new Date(Math.min(Date.now() + 15 * 60_000, source.session.expiresAt.getTime()))
     await tx
       .update(platformImpersonationGrants)
       .set({
@@ -138,22 +176,27 @@ export async function consumeImpersonation(actor: ActorSession, headers: Headers
   return result
 }
 
-export async function resolveImpersonation(actor: ActorSession, token: string) {
-  if (!isSuperAdmin(actor.user)) return null
+export async function resolveImpersonation(actor: ActorSession | null, token: string) {
+  if (!token) return null
   const [grant] = await db
     .select()
     .from(platformImpersonationGrants)
     .where(
       and(
         eq(platformImpersonationGrants.sessionTokenHash, hash(token)),
-        eq(platformImpersonationGrants.actorUserId, actor.user.id),
-        eq(platformImpersonationGrants.sourceSessionId, actor.session.id),
         isNull(platformImpersonationGrants.revokedAt),
         gt(platformImpersonationGrants.sessionExpiresAt, new Date()),
       ),
     )
-  if (!grant?.sessionExpiresAt || !(await activeTarget(db, grant.tenantId, grant.shopId))) return null
-  return { id: grant.id, tenantId: grant.tenantId, shopId: grant.shopId, expiresAt: grant.sessionExpiresAt }
+  if (!grant?.sessionExpiresAt) return null
+  if (actor && (actor.user.id !== grant.actorUserId || actor.session.id !== grant.sourceSessionId)) return null
+  const source = await activeSourceActor(db, grant)
+  if (!source || !(await activeTarget(db, grant.tenantId, grant.shopId))) return null
+  return {
+    impersonation: { id: grant.id, tenantId: grant.tenantId, shopId: grant.shopId, expiresAt: grant.sessionExpiresAt },
+    session: source.session,
+    user: source.user,
+  }
 }
 
 export async function revokeImpersonation(actor: ActorSession, id: string) {
@@ -180,20 +223,28 @@ export async function resolveImpersonatedShop(input: {
   tenantId: string
 }): Promise<AdminTenant | null> {
   const shop = await getShopById(input.shopId)
-  if (shop?.tenantId !== input.tenantId || !(await activeTarget(db, input.tenantId, input.shopId))) return null
-  return { shop, role: 'owner', tenantRole: null, superAdmin: false }
+  const target = shop?.tenantId === input.tenantId ? await activeTarget(db, input.tenantId, input.shopId) : null
+  if (!shop || !target) return null
+  return { shop, role: 'owner', tenantRole: null, superAdmin: false, tenantExpiresAt: target.expiresAt }
 }
 
-export async function revokeCurrentImpersonation(actor: ActorSession, token: string) {
+export async function revokeCurrentImpersonation(actor: ActorSession | null, token: string) {
+  if (!token) return
   const [grant] = await db
-    .select({ id: platformImpersonationGrants.id })
+    .select({
+      id: platformImpersonationGrants.id,
+      actorUserId: platformImpersonationGrants.actorUserId,
+      sourceSessionId: platformImpersonationGrants.sourceSessionId,
+    })
     .from(platformImpersonationGrants)
-    .where(
-      and(
-        eq(platformImpersonationGrants.sessionTokenHash, hash(token)),
-        eq(platformImpersonationGrants.sourceSessionId, actor.session.id),
-        eq(platformImpersonationGrants.actorUserId, actor.user.id),
-      ),
-    )
-  if (grant) await revokeImpersonation(actor, grant.id)
+    .where(eq(platformImpersonationGrants.sessionTokenHash, hash(token)))
+  if (!grant) return
+  if (actor && (actor.user.id !== grant.actorUserId || actor.session.id !== grant.sourceSessionId)) return
+  await revokeImpersonation(
+    actor ?? {
+      user: { id: grant.actorUserId, role: 'superadmin' },
+      session: { id: grant.sourceSessionId, expiresAt: new Date(Date.now() + 60_000) },
+    },
+    grant.id,
+  )
 }

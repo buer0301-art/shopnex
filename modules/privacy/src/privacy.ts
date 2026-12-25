@@ -6,6 +6,7 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { session } from '@shopnex/auth/schema'
+import { storefrontEvents } from '@shopnex/analytics/schema'
 import { webhookDeliveries } from '@shopnex/webhooks/schema'
 import { emit } from '@shopnex/webhooks'
 import { automationRuns } from '@shopnex/automations/schema'
@@ -252,13 +253,45 @@ export async function erase(shopId: string, customerId: string, conn: Conn) {
         .where(inArray(ordersTable.id, orderIds))
     }
 
-    // Carts: the address a checkout was started with
+    // Carts: capture any pseudonymous visitor IDs before clearing the buyer's address, customer link and analytics context
+    const priorCarts = await tx
+      .select({ id: cartsTable.id, analyticsContext: cartsTable.analyticsContext })
+      .from(cartsTable)
+      .where(theirCarts(shopId, customerId, email))
     const carts = await tx
       .update(cartsTable)
-      .set({ email: null, customerId: null })
+      .set({ email: null, customerId: null, analyticsContext: null })
       .where(theirCarts(shopId, customerId, email))
       .returning({ id: cartsTable.id })
     const cartIds = carts.map((c) => c.id)
+    const visitorIds = [
+      ...new Set(
+        priorCarts.flatMap((c) =>
+          c.analyticsContext?.visitorId && c.analyticsContext.visitorId !== 'marketing-only'
+            ? [c.analyticsContext.visitorId]
+            : [],
+        ),
+      ),
+    ]
+    const eventMatch = or(
+      orderIds.length > 0 ? inArray(storefrontEvents.orderId, orderIds) : undefined,
+      cartIds.length > 0 ? inArray(storefrontEvents.cartId, cartIds) : undefined,
+      visitorIds.length > 0 ? inArray(storefrontEvents.visitorId, visitorIds) : undefined,
+    )
+    if (eventMatch) {
+      await tx
+        .update(storefrontEvents)
+        .set({
+          visitorId: sql`'erased-' || ${storefrontEvents.id}`,
+          sessionId: sql`'erased-' || ${storefrontEvents.sessionId}`,
+          searchQuery: null,
+          referrerHost: null,
+          utmSource: null,
+          utmMedium: null,
+          utmCampaign: null,
+        })
+        .where(and(eq(storefrontEvents.shopId, shopId), eventMatch))
+    }
 
     // Stored emails: the ones sent to this person lose recipient, subject and body. Copies sent to the shop about this
     // person's orders (the "new order" mail) lose the body, which carries the buyer's details. The row stays so a

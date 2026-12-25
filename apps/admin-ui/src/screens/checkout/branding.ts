@@ -9,6 +9,7 @@ import {
 } from '@shopnex/storefront-sdk/theme'
 import { db } from '@shopnex/db'
 import { themeService } from '@shopnex/theme'
+import { storefrontFetch } from '@shopnex/webhooks/network'
 
 export type CheckoutBranding = {
   style: Record<string, string>
@@ -24,7 +25,9 @@ const definitions = new Map<string, { at: number; themes: ThemeDefinition[] }>()
 async function storefrontThemes(storefrontUrl: string) {
   const cached = definitions.get(storefrontUrl)
   if (cached && Date.now() - cached.at < DEFINITIONS_TTL_MS) return cached.themes
-  const res = await fetch(new URL(THEME_DEFINITION_PATH, storefrontUrl), { signal: AbortSignal.timeout(3000) })
+  const res = await storefrontFetch(new URL(THEME_DEFINITION_PATH, storefrontUrl), {
+    signal: AbortSignal.timeout(3000),
+  })
   if (!res.ok) return []
   const parsed = parseThemeManifest(await res.json())
   const themes = parsed.success ? parsed.themes : []

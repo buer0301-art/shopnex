@@ -1,17 +1,8 @@
 // ✨ Generate for collections: description and search listing. "Use" puts the suggestion into the collection form
 // as an unsaved change; nothing is saved until staff press Save.
 import { AI_LENGTHS, AI_TONES, aiCapabilities } from '@shopnex/marketplace-sdk/ai'
-import { AiDialog, options } from '@/components/admin/ai-dialog'
+import { AiDialog, options, sanitizePreviewHtml } from '@/components/admin/ai-dialog'
 import { SelectField, TextareaField, useZodForm } from '@/components/admin/form'
-
-/** Collections keep a plain-text description next to the HTML one: paragraphs and list items become lines */
-export function htmlToPlainText(html: string) {
-  const doc = new DOMParser().parseFromString(
-    html.replace(/<\/(p|li|h[1-6])>/gi, '\n').replace(/<li>/gi, '• '),
-    'text/html',
-  )
-  return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
-}
 
 const descriptionInput = aiCapabilities['collection.description'].input
 
@@ -49,10 +40,10 @@ export function GenerateCollectionDescription({
       preview={(output) => (
         <div
           className="[&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_strong]:font-semibold [&_em]:italic"
-          dangerouslySetInnerHTML={{ __html: output.descriptionHtml }}
+          dangerouslySetInnerHTML={{ __html: sanitizePreviewHtml(output.descriptionHtml) }}
         />
       )}
-      onUse={(output) => onUse(output.descriptionHtml)}
+      onUse={(output) => onUse(sanitizePreviewHtml(output.descriptionHtml))}
     />
   )
 }

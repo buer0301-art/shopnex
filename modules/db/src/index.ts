@@ -32,9 +32,11 @@ type Embedded = { migrate: () => Promise<void> }
 type Database = NodePgDatabase & { $client: Pool }
 type Created = { db: Database; embedded?: Embedded; pool?: Pool; migrate?: () => Promise<void> }
 
+export const MIGRATION_LOCK_KEY = 739_281_645
+
 // Where the migrations are: SHOPNEX_MIGRATIONS_DIR, next to this module (source), or relative to the working
 // directory (a built server, started from the repository or from apps/admin-ui)
-function migrationsFolder() {
+export function migrationsFolder() {
   const candidates = [
     process.env.SHOPNEX_MIGRATIONS_DIR,
     fileURLToPath(new URL('../migrations', import.meta.url)),
@@ -87,12 +89,12 @@ async function createDb(): Promise<Created> {
   })()
   log.info('PostgreSQL %s', target)
   const db = drizzle({ client: pool })
-  // Opt-in (create-shopnex sets it): a server-side PostgreSQL is otherwise migrated by `pnpm db:migrate` or the deploy
+  // Opt-in (create-shopnex sets it): serialized across replicas via pg_advisory_lock
   const migrateAtStart =
     process.env.SHOPNEX_AUTO_MIGRATE === 'true'
       ? async () => {
           const { migrate } = await import('drizzle-orm/node-postgres/migrator')
-          await migrate(db, { migrationsFolder: migrationsFolder() })
+          await withAdvisoryLock(MIGRATION_LOCK_KEY, () => migrate(db, { migrationsFolder: migrationsFolder() }))
         }
       : undefined
   return { db, pool, migrate: migrateAtStart }

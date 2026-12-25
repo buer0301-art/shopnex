@@ -1,0 +1,9 @@
+<span class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[14px]">
+  <span class="font-medium text-ink">
+    {%- if product.price_varies %}<span class="font-normal text-soft">{{ 'product.from' | t }}</span> {% endif -%}
+    {{- product.price | money -}}
+  </span>
+  {%- if product.compare_at_price > product.price -%}
+    <s class="text-[13px] text-faint">{{ product.compare_at_price | money }}</s>
+  {%- endif -%}
+</span>

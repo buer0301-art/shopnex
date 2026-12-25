@@ -14,6 +14,7 @@ import {
   deletedOutput,
   domainCreatedOutput,
   domainInput,
+  domainSslConfigureInput,
   domainVerifiedOutput,
   domainsListOutput,
   shopInput,
@@ -62,6 +63,14 @@ const view = (d: ShopDomain) => ({
   isPrimary: d.isPrimary,
   verified: d.verifiedAt !== null,
   verifiedAt: d.verifiedAt,
+  sslMode: d.sslMode,
+  sslAutoRenew: d.sslAutoRenew,
+  sslStatus: d.sslStatus,
+  sslIssuer: d.sslIssuer,
+  sslExpiresAt: d.sslExpiresAt,
+  sslCheckedAt: d.sslCheckedAt,
+  sslError: d.sslError,
+  sslValidationRecords: d.sslValidationRecords ?? [],
   createdAt: d.createdAt,
   record: { type: 'TXT' as const, name: domainService.challengeHost(d.domain), value: d.verificationToken },
 })
@@ -74,6 +83,7 @@ export const domains = {
     .output(domainsListOutput)
     .handler(async ({ context }) => ({
       routing: isMultiTenant,
+      ...(await domainService.ingressTargets()),
       domains: (await domainService.listDomains(context.shop.id)).map((d) => view(d)),
     })),
 
@@ -81,7 +91,9 @@ export const domains = {
     .route({ method: 'POST', path: '/admin/domains' })
     .output(domainCreatedOutput)
     .input(domainInput)
-    .handler(async ({ input, context }) => view(await domainService.addDomain(context.shop.id, input.domain))),
+    .handler(async ({ input, context }) =>
+      view(await domainService.addDomain(context.shop.id, input.domain, { includeWww: input.includeWww })),
+    ),
 
   verify: shopManager
     .route({ method: 'POST', path: '/admin/domains/{id}/verify' })
@@ -91,6 +103,28 @@ export const domains = {
       const { domain, verified } = await domainService.verifyDomain(context.shop.id, input.id)
       return { verified, domain: view(domain) }
     }),
+
+  configureSsl: shopManager
+    .route({ method: 'POST', path: '/admin/domains/{id}/ssl' })
+    .output(domainCreatedOutput)
+    .input(domainSslConfigureInput)
+    .handler(async ({ input, context }) =>
+      view(
+        await domainService.configureDomainSsl(
+          context.shop.id,
+          input.id,
+          input.mode === 'auto'
+            ? { mode: 'auto', autoRenew: input.autoRenew }
+            : { mode: 'custom', certificatePem: input.certificatePem, privateKeyPem: input.privateKeyPem },
+        ),
+      ),
+    ),
+
+  checkSsl: shopManager
+    .route({ method: 'POST', path: '/admin/domains/{id}/ssl/check' })
+    .output(domainCreatedOutput)
+    .input(id)
+    .handler(async ({ input, context }) => view(await domainService.checkDomainSsl(context.shop.id, input.id))),
 
   makePrimary: shopManager
     .route({ method: 'POST', path: '/admin/domains/{id}/primary' })
@@ -108,25 +142,37 @@ export const domains = {
     }),
 }
 
-// Settings → API tokens. Staff only: a token can't list, create or revoke tokens.
+function forbidImpersonation(session: object) {
+  if ('platformImpersonation' in session && session.platformImpersonation)
+    throw new ORPCError('FORBIDDEN', { message: 'Exit Platform impersonation first' })
+}
+
+// Settings → API tokens. Staff only: a token can't list, create or revoke tokens; impersonated platform sessions cannot mint backdoor tokens.
 export const apiTokens = {
   list: shopManager
     .route({ method: 'GET', path: '/admin/api-tokens' })
     .output(z.array(apiTokenOutput))
-    .handler(({ context }) => listApiTokens(context.shop.id)),
+    .handler(({ context }) => {
+      forbidImpersonation(context.session)
+      return listApiTokens(context.shop.id)
+    }),
 
   // The response is the only time `token` is returned
   create: shopManager
     .route({ method: 'POST', path: '/admin/api-tokens' })
     .output(apiTokenCreatedOutput)
     .input(apiTokenInput)
-    .handler(({ input, context }) => createApiToken(context.shop.id, { ...input, createdById: context.user.id })),
+    .handler(({ input, context }) => {
+      forbidImpersonation(context.session)
+      return createApiToken(context.shop.id, { ...input, createdById: context.user.id })
+    }),
 
   revoke: shopManager
     .route({ method: 'POST', path: '/admin/api-tokens/{id}/revoke' })
     .output(apiTokenOutput)
     .input(z.object({ id: z.uuid() }))
     .handler(async ({ input, context }) => {
+      forbidImpersonation(context.session)
       const token = await revokeApiToken(context.shop.id, input.id)
       if (!token) throw new ORPCError('NOT_FOUND')
       return token

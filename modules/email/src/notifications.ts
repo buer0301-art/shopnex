@@ -1,6 +1,7 @@
 // Notifications: the emails ShopNex sends by itself when an order changes, rendered from the shop's Liquid
 // (Settings → Notifications, built-in defaults until edited). `notify` runs inside the transaction that made the
 // change and queues rendered emails in the outbox (email_deliveries); the worker sends them.
+import { formatMoney } from '@shopnex/storefront-sdk/money'
 import { hostedCheckoutUrl, withStorefrontUrl } from '@shopnex/tenancy'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
@@ -332,6 +333,66 @@ async function notificationsFor(conn: Conn, event: OrderEvent, order: OrderView)
  * if it commits, and `load` sees its writes. Shops with email off pay one indexed query. Never throws: a failure
  * here is logged, so an email problem can't fail the order change.
  */
+const escapeHtmlText = (value: string) =>
+  value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
+
+/**
+ * Queues an email delivering the gift card codes purchased in a paid order.
+ * Runs in a savepoint so an email issue never rolls back the payment or card issuance.
+ */
+export async function notifyGiftCards(
+  conn: Conn,
+  input: {
+    shopId: string
+    orderId: string
+    orderNumber: number
+    recipientEmail: string
+    cards: { code: string; amountCents: number; currency: string }[]
+  },
+) {
+  if (!input.recipientEmail || input.cards.length === 0) return
+  const [settings] = await conn
+    .select({ active: emailSettings.active })
+    .from(emailSettings)
+    .where(eq(emailSettings.shopId, input.shopId))
+  if (!settings?.active) return
+  try {
+    await conn.transaction(async (tx) => {
+      const [row] = await tx.select().from(shops).where(eq(shops.id, input.shopId))
+      if (!row) return
+      const shop = await withStorefrontUrl(row, tx)
+      const listHtml = input.cards
+        .map((card) => {
+          const formatted = escapeHtmlText(formatMoney({ amountMinor: card.amountCents, currencyCode: card.currency }))
+          const grouped = escapeHtmlText(card.code.replace(/(.{4})(?=.)/g, '$1-'))
+          return `<li style="margin:8px 0"><strong>${formatted}</strong>: <code style="font-size:15px;letter-spacing:0.05em">${grouped}</code></li>`
+        })
+        .join('')
+      const linkHtml = shop.storefrontUrl
+        ? `<p><a href="${escapeHtmlText(shop.storefrontUrl)}">Visit ${escapeHtmlText(shop.name)}</a></p>`
+        : ''
+      const subject =
+        input.cards.length === 1
+          ? `Your gift card from ${shop.name} (Order #${String(input.orderNumber)})`
+          : `Your ${String(input.cards.length)} gift cards from ${shop.name} (Order #${String(input.orderNumber)})`
+      const html = `<div><h2>Your gift card${input.cards.length > 1 ? 's are' : ' is'} ready</h2><p>Thank you for your order #${String(input.orderNumber)} at ${escapeHtmlText(shop.name)}. Use the code${input.cards.length > 1 ? 's' : ''} below at checkout:</p><ul>${listHtml}</ul>${linkHtml}</div>`
+      await tx
+        .insert(emailDeliveries)
+        .values({
+          shopId: input.shopId,
+          notification: 'gift_card',
+          orderId: input.orderId,
+          to: input.recipientEmail,
+          subject,
+          html,
+        })
+        .onConflictDoNothing()
+    })
+  } catch (error) {
+    log.error({ err: error, shopId: input.shopId, orderId: input.orderId }, 'could not queue gift card email')
+  }
+}
+
 export async function notify(conn: Conn, shopId: string, event: OrderEvent, load: () => Promise<OrderView | null>) {
   const [settings] = await conn
     .select({ active: emailSettings.active })

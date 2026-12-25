@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { THEME_PREVIEW_PARAM } from '@shopnex/storefront-sdk/theme-preview'
 import { ExternalLinkIcon, PlusIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,8 +25,20 @@ type Props = {
   storefront: Storefront | null
 }
 
+const CATEGORY_ORDER = [
+  'general',
+  'fashion',
+  'beauty',
+  'home',
+  'electronics',
+  'food',
+  'outdoor',
+  'jewelry',
+] as const
+
 export function ThemePicker({ storefront }: Props) {
   const { t, locale } = useAdminLocale()
+  const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const queryClient = useQueryClient()
   const { data, error, isPending } = useQuery(orpc.admin.themes.list.queryOptions())
   const { open, dialogs } = useThemeDialogs()
@@ -40,10 +53,21 @@ export function ThemePicker({ storefront }: Props) {
   )
 
   const store = useQuery(orpc.admin.themes.store.queryOptions())
+  const platformTemplates = useQuery(orpc.admin.themes.templates.queryOptions())
   const addFromStore = useMutation(
     orpc.admin.themes.addFromStore.mutationOptions({
       onSuccess: (copy) => {
         toast.success(`Added ${copy.name}. Customize it, then use it when it’s ready.`)
+        return queryClient.invalidateQueries({ queryKey: orpc.admin.themes.key() })
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+  )
+
+  const addFromTemplate = useMutation(
+    orpc.admin.themes.addFromTemplate.mutationOptions({
+      onSuccess: (copy) => {
+        toast.success(`Added ${copy.name}.`)
         return queryClient.invalidateQueries({ queryKey: orpc.admin.themes.key() })
       },
       onError: (e) => toast.error(e.message),
@@ -64,7 +88,33 @@ export function ThemePicker({ storefront }: Props) {
   const themeOf = (t: Theme) => storefront?.themes.find((d) => d.id === t.themeId)
   const ours = data?.filter((t) => !storefront || themeOf(t)) ?? []
   const others = data?.filter((t) => storefront && !themeOf(t)) ?? []
-  // Every theme the storefront includes can be added again: each copy starts from the theme's defaults
+  // Active platform templates supported by the shop's storefront; falls back to raw storefront themes only while loading
+  const listedTemplates = useMemo(
+    () =>
+      platformTemplates.data?.filter((tpl) => !storefront || storefront.themes.some((d) => d.id === tpl.baseThemeId)) ??
+      null,
+    [platformTemplates.data, storefront],
+  )
+  const templateCategories = useMemo(() => {
+    if (!listedTemplates) return []
+    const counts = new Map<string, number>()
+    for (const tpl of listedTemplates) {
+      counts.set(tpl.category, (counts.get(tpl.category) ?? 0) + 1)
+    }
+    const order = new Map<string, number>(CATEGORY_ORDER.map((cat, idx) => [cat, idx]))
+    return [...counts.entries()]
+      .sort(([a], [b]) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
+      .map(([category, count]) => ({ category, count }))
+  }, [listedTemplates])
+  const activeCategory =
+    selectedCategory === 'all' || templateCategories.some((item) => item.category === selectedCategory)
+      ? selectedCategory
+      : 'all'
+  const filteredTemplates = useMemo(() => {
+    if (!listedTemplates) return null
+    if (activeCategory === 'all') return listedTemplates
+    return listedTemplates.filter((tpl) => tpl.category === activeCategory)
+  }, [listedTemplates, activeCategory])
   const available = storefront?.themes ?? []
   const copiesOf = (themeId: string) => data?.filter((t) => t.themeId === themeId).length ?? 0
   // The name of a new copy: the theme's own, then "Name 2", "Name 3"… so copies can be told apart
@@ -149,43 +199,178 @@ export function ThemePicker({ storefront }: Props) {
             </CardContent>
           </Card>
 
-          {available.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Add a theme</CardTitle>
-                <CardDescription>
-                  Included with your storefront. A new copy starts from the theme’s defaults, whatever you already have.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="divide-y">
-                  {available.map((d) => (
-                    <li key={d.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
-                      <Screenshot url={d.screenshot} />
-                      <div className="mr-auto min-w-0">
-                        <p className="truncate font-medium">{d.name}</p>
-                        {copiesOf(d.id) > 0 && (
-                          <p className="text-sm text-muted-foreground">
-                            {t('You have {count} copies', { count: copiesOf(d.id) })}
-                          </p>
-                        )}
-                      </div>
+          {platformTemplates.isPending ? (
+            <Skeleton className="h-32 w-full" />
+          ) : listedTemplates ? (
+            listedTemplates.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t('Platform shop templates')}</CardTitle>
+                  <CardDescription>
+                    {t(
+                      'Curated templates managed by the platform. Adding one creates a customizable theme copy in your library.',
+                    )}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {templateCategories.length > 0 && (
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label={t('Industry category')}
+                    >
                       <Button
+                        type="button"
                         size="sm"
-                        variant="outline"
-                        disabled={add.isPending}
-                        onClick={() =>
-                          add.mutate({ themeId: d.id, name: nameForNewCopy(d.name), document: d.defaults })
-                        }
+                        variant={activeCategory === 'all' ? 'default' : 'outline'}
+                        aria-pressed={activeCategory === 'all'}
+                        className="h-7 rounded-full px-3 text-xs"
+                        onClick={() => setSelectedCategory('all')}
                       >
-                        <PlusIcon />
-                        Add
+                        {t('All')}
+                        <span className="ml-1 opacity-75 tabular-nums">{listedTemplates.length}</span>
                       </Button>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+                      {templateCategories.map(({ category, count }) => {
+                        const isSelected = activeCategory === category
+                        return (
+                          <Button
+                            key={category}
+                            type="button"
+                            size="sm"
+                            variant={isSelected ? 'default' : 'outline'}
+                            aria-pressed={isSelected}
+                            className="h-7 rounded-full px-3 text-xs"
+                            onClick={() => setSelectedCategory(isSelected ? 'all' : category)}
+                          >
+                            {t(`Category: ${category}`)}
+                            <span className="ml-1 opacity-75 tabular-nums">{count}</span>
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {filteredTemplates && filteredTemplates.length > 0 ? (
+                    <ul className="divide-y">
+                      {filteredTemplates.map((tpl) => {
+                        const baseDef = storefront?.themes.find((d) => d.id === tpl.baseThemeId)
+                        const coverUrl =
+                          tpl.screenshotUrl?.startsWith('/') && storefront
+                            ? new URL(tpl.screenshotUrl, storefront.url).toString()
+                            : (tpl.screenshotUrl ?? baseDef?.screenshot ?? null)
+                        return (
+                          <li key={tpl.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                            <Screenshot url={coverUrl} />
+                            <div className="mr-auto min-w-0 flex-1">
+                              <p className="flex flex-wrap items-center gap-2 font-medium">
+                                <span className="truncate">{tpl.name}</span>
+                                {tpl.isDefault && <Badge variant="secondary">{t('Default template')}</Badge>}
+                                <button
+                                  type="button"
+                                  className="inline-flex cursor-pointer"
+                                  onClick={() =>
+                                    setSelectedCategory(activeCategory === tpl.category ? 'all' : tpl.category)
+                                  }
+                                >
+                                  <Badge variant={activeCategory === tpl.category ? 'default' : 'outline'}>
+                                    {t(`Category: ${tpl.category}`)}
+                                  </Badge>
+                                </button>
+                                {tpl.stats.hasCustomTheme && (
+                                  <Badge variant="secondary">{t('Custom theme settings')}</Badge>
+                                )}
+                              </p>
+                              {tpl.description && (
+                                <p className="line-clamp-2 text-sm text-muted-foreground">{tpl.description}</p>
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                {baseDef && baseDef.name !== tpl.name ? `${baseDef.name} · ` : ''}
+                                {copiesOf(tpl.baseThemeId) > 0
+                                  ? t('You have {count} copies', { count: copiesOf(tpl.baseThemeId) })
+                                  : tpl.baseThemeId}
+                              </p>
+                            </div>
+                            {tpl.previewUrl && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                nativeButton={false}
+                                render={<a href={tpl.previewUrl} target="_blank" rel="noopener noreferrer" />}
+                              >
+                                {t('Preview')}
+                                <ExternalLinkIcon />
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={addFromTemplate.isPending}
+                              onClick={() =>
+                                addFromTemplate.mutate({
+                                  id: tpl.id,
+                                  name: nameForNewCopy(tpl.name),
+                                  document: baseDef?.defaults,
+                                })
+                              }
+                            >
+                              <PlusIcon />
+                              {t('Add')}
+                            </Button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                      <span>{t('No templates match this category.')}</span>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setSelectedCategory('all')}>
+                        {t('Show all')}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )
+          ) : (
+            available.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t('Add a theme')}</CardTitle>
+                  <CardDescription>
+                    {t(
+                      'Included with your storefront. A new copy starts from the theme’s defaults, whatever you already have.',
+                    )}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ul className="divide-y">
+                    {available.map((d) => (
+                      <li key={d.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                        <Screenshot url={d.screenshot} />
+                        <div className="mr-auto min-w-0">
+                          <p className="truncate font-medium">{d.name}</p>
+                          {copiesOf(d.id) > 0 && (
+                            <p className="text-sm text-muted-foreground">
+                              {t('You have {count} copies', { count: copiesOf(d.id) })}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={add.isPending}
+                          onClick={() =>
+                            add.mutate({ themeId: d.id, name: nameForNewCopy(d.name), document: d.defaults })
+                          }
+                        >
+                          <PlusIcon />
+                          {t('Add')}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )
           )}
 
           {styles.length > 0 && (

@@ -53,8 +53,9 @@ one way, with no cycles; domain errors (e.g. `OrderError`) are answered with the
 
 ```text
 <!-- modules:graph:start -->
-ai → apps, catalog, content, core, db, rpc, tenancy
-api → ai, apps, auth, automations, cart, catalog, channels, content, core, custom-fields, customers, db, email, files, gift-cards, languages, orders, payments, pricing, privacy, rpc, store-import, storefront, tenancy, theme, webhooks
+ai → analytics, apps, cart, catalog, content, core, db, files, orders, payments, rpc, tenancy, theme, webhooks
+analytics → cart, catalog, core, db, orders, rpc
+api → ai, analytics, apps, auth, automations, cart, catalog, channels, content, core, custom-fields, customers, db, email, files, gift-cards, languages, orders, payments, pricing, privacy, rpc, store-import, storefront, tenancy, theme, webhooks
 apps → core, db, rpc, tenancy, theme, webhooks
 auth → content, core, db, tenancy
 automations → core, db, rpc, webhooks
@@ -67,7 +68,7 @@ custom-fields → core, db, rpc
 customers → auth, core, custom-fields, db, rpc, webhooks
 db → (nothing)
 drafts → core, db
-email → cart, catalog, core, customers, db, orders, rpc, tenancy, webhooks
+email → cart, catalog, core, customers, db, gift-cards, orders, rpc, tenancy, webhooks
 files → core, db, rpc, tenancy, webhooks
 gift-cards → auth, cart, catalog, core, db, orders, rpc
 kit → (nothing)
@@ -76,12 +77,12 @@ log → (nothing)
 orders → catalog, channels, core, custom-fields, customers, db, pricing, rpc, webhooks
 payments → apps, core, customers, db, orders, rpc, webhooks
 pricing → core, db, rpc
-privacy → auth, automations, cart, core, custom-fields, customers, db, email, gift-cards, orders, rpc, tenancy, webhooks
+privacy → analytics, auth, automations, cart, core, custom-fields, customers, db, email, gift-cards, orders, rpc, tenancy, webhooks
 rpc → core
 store-import → catalog, content, core, custom-fields, db, rpc, theme, webhooks
-storefront → apps, auth, cart, catalog, channels, content, custom-fields, customers, db, email, languages, orders, rpc, tenancy, theme
-tenancy → channels, content, core, db, languages, rpc, webhooks
-theme → core, db, drafts, rpc
+storefront → analytics, apps, auth, cart, catalog, channels, content, custom-fields, customers, db, email, languages, orders, rpc, tenancy, theme
+tenancy → catalog, channels, content, core, db, languages, rpc, webhooks
+theme → core, db, drafts, rpc, tenancy, webhooks
 webhooks → core, db, rpc
 <!-- modules:graph:end -->
 ```

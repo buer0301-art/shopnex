@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import { db, withAdvisoryLock, type Conn } from '@shopnex/db'
-import { shops, tenants, user } from '@shopnex/core/schema'
-import { createShop, allocateShopSubdomain, nameSlug, tenantService, teamService, TenantError, type StaffAccess } from '@shopnex/tenancy'
+import { addTenantValidityPeriod, shops, tenants, user, type TenantValidityPeriod } from '@shopnex/core/schema'
+import { createShop, allocateShopSubdomain, nameSlug, shopTemplateService, tenantService, teamService, TenantError, type StaffAccess } from '@shopnex/tenancy'
 import { tenantMembers } from '@shopnex/tenancy/schema'
 import { auth } from './index'
 import { account } from './auth.schema'
@@ -11,11 +11,13 @@ interface CreateTenantInput {
   requestId: string
   name: string
   maxShops?: number
+  validityPeriod?: TenantValidityPeriod
   shopName: string
   currency: string
   adminName: string
   adminEmail: string
   subdomain?: string
+  templateId?: string | null
 }
 
 const PROVISIONING_LOCK = 1937007984
@@ -78,10 +80,12 @@ export async function createTenant(actorUserId: string, input: CreateTenantInput
         return { tenant: existing, shop, temporaryPassword: null, created: false, accountCreated: false }
       }
       const subdomain = await allocateShopSubdomain(input.shopName, input.requestId, input.subdomain, tx)
+      const expiresAt = input.validityPeriod ? addTenantValidityPeriod(new Date(), input.validityPeriod) : null
       const [tenant] = await tx.insert(tenants).values({
         id: input.requestId,
         name: input.name,
         maxShops: input.maxShops,
+        expiresAt,
         slug: `${nameSlug(input.name) || 'tenant'}-${input.requestId}`,
       }).returning()
       if (!tenant) throw new Error('Tenant creation returned no row')
@@ -91,10 +95,17 @@ export async function createTenant(actorUserId: string, input: CreateTenantInput
         { ownerId, name: input.shopName, currency: input.currency, tenantId: tenant.id, subdomain },
         tx,
       )
+      const appliedTemplateId = await shopTemplateService.applyTemplateForNewShop(tx, shop.id, input.templateId)
+      const finalShop = appliedTemplateId ? { ...shop, templateId: appliedTemplateId } : shop
       await tenantService.recordTenantAudit(tx, actorUserId, tenant.id, 'tenant.create', {
-        shopId: shop.id, ownerUserId: ownerId, maxShops: tenant.maxShops, accountCreated: result.accountCreated,
+        shopId: finalShop.id,
+        ownerUserId: ownerId,
+        maxShops: tenant.maxShops,
+        accountCreated: result.accountCreated,
+        ...(appliedTemplateId ? { templateId: appliedTemplateId } : {}),
+        ...(input.validityPeriod ? { validityPeriod: input.validityPeriod, expiresAt: expiresAt?.toISOString() ?? null } : {}),
       })
-      return { tenant, shop, ...result, created: true }
+      return { tenant, shop: finalShop, ...result, created: true }
     }),
   )
 }

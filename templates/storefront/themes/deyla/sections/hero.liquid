@@ -1,0 +1,23 @@
+{%- assign s = section.settings -%}
+<section class="relative overflow-hidden bg-surface">
+  {%- if s.image != blank -%}
+    <img src="{{ s.image | image_url: width: 1600 }}" alt="{{ s.heading }}" class="absolute inset-0 h-full w-full object-cover" />
+    <div class="absolute inset-0 bg-gradient-to-r from-[#fff3e8]/92 via-[#fff3e8]/65 to-transparent"></div>
+  {%- else -%}
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_78%_38%,rgba(201,154,120,0.28),transparent_52%),linear-gradient(120deg,#fff5ec_0%,#f4e4d6_100%)]"></div>
+  {%- endif %}
+
+  <div class="relative mx-auto flex min-h-[520px] max-w-[1280px] items-center px-4 py-20 sm:px-6 md:min-h-[620px] lg:px-8">
+    <div class="flex max-w-[560px] flex-col items-start gap-5">
+      {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+      {%- if s.heading != blank %}<h1 class="font-display m-0 text-[38px] leading-[1.1] text-ink md:text-[56px]">{{ s.heading }}</h1>{%- endif %}
+      {%- if s.text != blank %}<p class="m-0 max-w-[46ch] text-[15px] leading-[26px] text-soft">{{ s.text }}</p>{%- endif %}
+      {%- if s.button_label != blank %}
+        <div class="mt-2 flex flex-wrap gap-3">
+          <a href="{{ s.button_link | default: '/products' }}" class="btn">{{ s.button_label }}</a>
+          {%- if s.secondary_label != blank %}<a href="{{ s.secondary_link | default: '/products' }}" class="btn-line">{{ s.secondary_label }}</a>{%- endif %}
+        </div>
+      {%- endif %}
+    </div>
+  </div>
+</section>

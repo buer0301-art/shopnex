@@ -1,0 +1,18 @@
+{%- comment -%}
+  Hawki's signature 4-metric hardware telemetry strip: crisp numerical specs
+  for single-product Dropshipping / 3C landing pages.
+{%- endcomment -%}
+{%- if section.blocks.size > 0 %}
+  <section class="border-b border-line bg-[#181a1f] text-white">
+    <div class="mx-auto grid max-w-[1280px] grid-cols-2 divide-y divide-white/10 px-4 sm:px-6 md:grid-cols-4 md:divide-x md:divide-y-0 lg:px-8">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        <div {{ block.shopify_attributes }} class="flex flex-col items-center gap-1 px-4 py-8 text-center">
+          <span class="font-display text-[32px] text-acc md:text-[38px]">{{ b.metric }}</span>
+          <span class="text-[12px] font-bold tracking-[0.14em] text-white uppercase">{{ b.label }}</span>
+          {%- if b.detail != blank %}<span class="text-[12px] text-white/60">{{ b.detail }}</span>{%- endif %}
+        </div>
+      {%- endfor %}
+    </div>
+  </section>
+{%- endif %}

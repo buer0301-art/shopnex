@@ -1,0 +1,35 @@
+{%- assign v = product.first_available_variant -%}
+<article class="group flex flex-col">
+  <a href="{{ product.url }}" class="relative block aspect-square overflow-hidden rounded-xl bg-photo">
+    {%- if product.featured_image -%}
+      <img src="{{ product.featured_image | image_url: width: 800 }}" alt="{{ product.featured_image.alt | default: product.title }}" loading="lazy" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+    {%- else -%}
+      <div class="flex h-full w-full items-center justify-center text-ink-2/35">{% render 'icon', name: 'image', class: 'h-10 w-10' %}</div>
+    {%- endif -%}
+    {%- if product.available == false -%}
+      <span class="absolute top-3 left-3 rounded-full bg-ink px-3 py-1 text-[10px] font-semibold tracking-[0.08em] uppercase text-white">{{ 'product.sold_out' | t }}</span>
+    {%- elsif product.compare_at_price > product.price -%}
+      {%- assign pct = product.compare_at_price | minus: product.price | times: 100.0 | divided_by: product.compare_at_price | round -%}
+      <span class="absolute top-3 left-3 rounded-full bg-acc px-3 py-1 text-[10px] font-semibold tracking-[0.08em] uppercase text-white">-{{ pct }}%</span>
+    {%- endif -%}
+    {%- if product.has_only_default_variant and v and v.available -%}
+      <button type="button" data-add-to-cart="{{ v.id }}" class="absolute inset-x-3 bottom-3 translate-y-2 rounded-full bg-ink/90 py-2.5 text-[11px] font-semibold tracking-[0.12em] uppercase text-white opacity-0 transition duration-200 hover:bg-acc group-hover:translate-y-0 group-hover:opacity-100">
+        {{ 'product.add_to_cart' | t }}
+      </button>
+    {%- endif -%}
+  </a>
+
+  <div class="mt-3.5 flex flex-col items-center gap-1 text-center">
+    {%- if product.vendor != blank -%}
+      <span class="text-[11px] tracking-[0.14em] uppercase text-acc">{{ product.vendor }}</span>
+    {%- endif -%}
+    <a href="{{ product.url }}" class="font-display line-clamp-1 text-[16px] font-semibold text-ink transition hover:text-acc">{{ product.title }}</a>
+    <div class="mt-0.5 flex items-center gap-2 text-[14px]">
+      {%- if product.price_varies -%}<span class="text-[12px] text-ink-2">{{ 'product.from' | t }}</span>{%- endif -%}
+      <span class="font-semibold text-ink">{{ product.price | money }}</span>
+      {%- if product.compare_at_price > product.price -%}
+        <s class="text-[12px] text-ink-2/60">{{ product.compare_at_price | money }}</s>
+      {%- endif -%}
+    </div>
+  </div>
+</article>

@@ -111,10 +111,11 @@ export function paymentRoutes(deps: PaymentDeps) {
 }
 
 export async function refund(deps: Pick<PaymentDeps, 'clientFor'>, shop: ShopContext, request: RefundSessionRequest) {
+  let result: Awaited<ReturnType<Awaited<ReturnType<PaymentDeps['clientFor']>>['refundCapture']>>
   try {
     if (!request.payment.externalId) throw new Error('No PayPal payment to refund')
     const { cents, currency } = request.amount
-    const result = await (
+    result = await (
       await deps.clientFor(shop)
     ).refundCapture(
       request.payment.externalId,
@@ -125,14 +126,20 @@ export async function refund(deps: Pick<PaymentDeps, 'clientFor'>, shop: ShopCon
       },
       `shopnex-refund-${request.id}`,
     )
-    // PENDING stays open: PayPal tells us when it settles or fails, so an order is never "Refunded" on a promise
+  } catch (error) {
+    log.error({ err: error, refundId: request.id }, 'refund failed at PayPal')
+    await shop.payments
+      .reject(request.id, message(error))
+      .catch((e) => log.error({ err: e, refundId: request.id }, 'reject refund failed'))
+    return
+  }
+
+  // PayPal already accepted or completed the refund: never call reject() if reporting back to ShopNex fails transiently.
+  try {
     await settleRefund(shop, request.id, result)
     if (result.status === 'PENDING')
       log.info({ refundId: request.id, paypalRefund: result.id }, 'refund not settled yet')
   } catch (error) {
-    log.error({ err: error, refundId: request.id }, 'refund failed')
-    await shop.payments
-      .reject(request.id, message(error))
-      .catch((e) => log.error({ err: e, refundId: request.id }, 'reject refund failed'))
+    log.error({ err: error, refundId: request.id, paypalRefund: result.id }, 'reporting PayPal refund outcome failed')
   }
 }

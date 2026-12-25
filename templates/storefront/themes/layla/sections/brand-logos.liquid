@@ -1,0 +1,17 @@
+{%- assign items = section.blocks -%}
+{%- if items.size > 0 -%}
+<section class="border-y border-line bg-surface/60 py-10">
+  <div class="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+    {%- if section.settings.heading != blank -%}
+      <p class="m-0 mb-6 text-center text-[11px] font-bold tracking-[0.22em] uppercase text-ink-2">{{ section.settings.heading }}</p>
+    {%- endif -%}
+    <div class="grid grid-cols-2 items-center gap-6 text-center sm:grid-cols-3 lg:grid-cols-6">
+      {%- for block in items -%}
+        <div {{ block.shopify_attributes }} class="font-display text-[18px] font-semibold tracking-[0.14em] uppercase text-ink/55 transition hover:text-ink">
+          {{ block.settings.name }}
+        </div>
+      {%- endfor -%}
+    </div>
+  </div>
+</section>
+{%- endif -%}

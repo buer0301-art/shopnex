@@ -1,0 +1,26 @@
+{%- assign s = section.settings -%}
+<section class="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 md:py-20 lg:px-8">
+  {%- if s.heading != blank %}
+    <div class="mb-10 flex flex-col items-center gap-2 text-center">
+      {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+      <h2 class="font-display m-0 text-[30px] md:text-[40px]">{{ s.heading }}</h2>
+    </div>
+  {%- endif %}
+  <div class="grid gap-6 md:grid-cols-2">
+    {%- for block in section.blocks %}
+      {%- assign b = block.settings -%}
+      <a {{ block.shopify_attributes }} href="{{ b.link | default: b.collection.url | default: '/products' }}" class="group relative flex min-h-[340px] items-end overflow-hidden rounded-3xl bg-surface p-8 md:min-h-[400px]">
+        {%- if b.image != blank -%}
+          <img src="{{ b.image | image_url: width: 1200 }}" alt="{{ b.title }}" class="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-105" loading="lazy" />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#2a1f19]/75 via-[#2a1f19]/20 to-transparent"></div>
+        {%- endif %}
+        <div class="relative z-10 flex max-w-[420px] flex-col items-start gap-2 text-white">
+          {%- if b.eyebrow != blank %}<span class="text-[11px] font-semibold tracking-[0.2em] text-[#f5dec8] uppercase">{{ b.eyebrow }}</span>{%- endif %}
+          {%- if b.title != blank %}<h3 class="font-display m-0 text-[26px] text-white md:text-[32px]">{{ b.title }}</h3>{%- endif %}
+          {%- if b.text != blank %}<p class="m-0 text-[13px] leading-[21px] text-white/85">{{ b.text }}</p>{%- endif %}
+          {%- if b.button_label != blank %}<span class="mt-2 inline-flex items-center gap-2 rounded-full bg-page px-5 py-2 text-[12px] font-semibold text-ink transition group-hover:bg-acc group-hover:text-on-acc">{{ b.button_label }}</span>{%- endif %}
+        </div>
+      </a>
+    {%- endfor %}
+  </div>
+</section>

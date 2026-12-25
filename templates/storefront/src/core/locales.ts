@@ -20,6 +20,7 @@ interface Catalog {
 
 const FILE = /^([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)(\.default)?\.json$/
 const catalogs = new Map<string, Catalog>()
+const editedCatalogs = new WeakMap<Record<string, string>, Map<string, Catalog>>()
 
 function read(dir: string, stamp: number): Catalog {
   const folder = join(dir, 'locales')
@@ -41,18 +42,47 @@ function read(dir: string, stamp: number): Catalog {
   return { languages, defaultLanguage, stamp, merged: new Map() }
 }
 
-function catalogOf(dir: string): Catalog {
+function catalogOf(dir: string, editedFiles?: Record<string, string>): Catalog {
   const stamp = dev ? (existsSync(join(dir, 'locales')) ? statSync(join(dir, 'locales')).mtimeMs : 0) : 0
-  const found = catalogs.get(dir)
-  if (found && found.stamp === stamp) return found
-  const catalog = read(dir, stamp)
-  catalogs.set(dir, catalog)
-  return catalog
+  let base = catalogs.get(dir)
+  if (!base || base.stamp !== stamp) {
+    base = read(dir, stamp)
+    catalogs.set(dir, base)
+  }
+  if (!editedFiles) return base
+
+  const localeEntries = Object.entries(editedFiles).filter(([path]) => path.startsWith('locales/'))
+  if (localeEntries.length === 0) return base
+
+  let byDir = editedCatalogs.get(editedFiles)
+  if (!byDir) {
+    byDir = new Map()
+    editedCatalogs.set(editedFiles, byDir)
+  }
+  const cached = byDir.get(dir)
+  if (cached && cached.stamp === stamp) return cached
+
+  const languages = new Map(base.languages)
+  let defaultLanguage = base.defaultLanguage
+  for (const [path, source] of localeEntries.sort(([a], [b]) => a.localeCompare(b))) {
+    const file = path.slice('locales/'.length)
+    const match = FILE.exec(file)
+    if (!match?.[1]) continue
+    try {
+      languages.set(match[1].toLowerCase(), flattenMessages(JSON.parse(source)))
+    } catch {
+      continue
+    }
+    if (match[2]) defaultLanguage = match[1].toLowerCase()
+  }
+  const overlaid: Catalog = { languages, defaultLanguage, stamp, merged: new Map() }
+  byDir.set(dir, overlaid)
+  return overlaid
 }
 
 /** Everything the theme says to a language: its default language's text, with the language's own (and its base's) over it */
-export function messagesFor(dir: string, language: string): Messages {
-  const catalog = catalogOf(dir)
+export function messagesFor(dir: string, language: string, editedFiles?: Record<string, string>): Messages {
+  const catalog = catalogOf(dir, editedFiles)
   const key = language.toLowerCase()
   let merged = catalog.merged.get(key)
   if (!merged) {
@@ -64,12 +94,20 @@ export function messagesFor(dir: string, language: string): Messages {
 }
 
 /** `{{ 'cart.empty' | t }}`: the text for a key, in a language. A key the theme has no text for says so, like Shopify's. */
-export function translateKey(dir: string, language: string, key: string, vars?: Record<string, unknown>) {
-  const message = messagesFor(dir, language)[key]
+export function translateKey(
+  dir: string,
+  language: string,
+  key: string,
+  vars?: Record<string, unknown>,
+  editedFiles?: Record<string, string>,
+) {
+  const message = messagesFor(dir, language, editedFiles)[key]
   return message === undefined ? `translation missing: ${key}` : formatMessage(message, vars, language)
 }
 
 /** What a theme's scripts need in a language: its `js.*` text, embedded in the page (read there with `t` from the SDK) */
-export function scriptMessages(dir: string, language: string): Messages {
-  return Object.fromEntries(Object.entries(messagesFor(dir, language)).filter(([key]) => key.startsWith('js.')))
+export function scriptMessages(dir: string, language: string, editedFiles?: Record<string, string>): Messages {
+  return Object.fromEntries(
+    Object.entries(messagesFor(dir, language, editedFiles)).filter(([key]) => key.startsWith('js.')),
+  )
 }

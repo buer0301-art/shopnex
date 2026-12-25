@@ -109,6 +109,23 @@ function clean<C extends AiCapability>(request: AiRunRequest, output: AiOutput<C
         collections: [...new Set(o.collections)].filter((handle) => handles.has(handle)),
       } as AiOutput<C>
     }
+    case 'product.optimize_full': {
+      const o = output as AiOutput<'product.optimize_full'>
+      const handles = new Set(request.shop.catalog?.collections.map((c) => c.handle))
+      const normalizedSlug =
+        o.slug
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 120) || 'product'
+      return {
+        ...o,
+        slug: normalizedSlug,
+        descriptionHtml: sanitizeHtml(o.descriptionHtml),
+        tags: [...new Set(o.tags.map((t) => t.trim()).filter(Boolean))],
+        collections: [...new Set(o.collections)].filter((handle) => handles.has(handle)),
+      } as AiOutput<C>
+    }
     case 'theme.copy': {
       const o = output as AiOutput<'theme.copy'>
       return { text: request.input.richText ? sanitizeHtml(o.text) : o.text } as AiOutput<C>
@@ -162,6 +179,7 @@ export async function run<C extends AiCapability>(
   // Only what the capability needs: the catalog is shared with those that organize or write about the shop
   const withCatalog =
     capability === 'product.classify' ||
+    capability === 'product.optimize_full' ||
     capability === 'page.content' ||
     capability === 'theme.copy' ||
     capability === 'theme.palette'

@@ -1,0 +1,68 @@
+{%- assign nav = linklists['main-menu'] -%}
+<header class="sticky top-0 z-30 border-b border-line bg-page/95 backdrop-blur">
+  <div class="mx-auto flex h-[80px] max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center gap-3">
+      <button type="button" class="inline-flex h-10 w-10 items-center justify-center text-ink hover:bg-surface lg:hidden" aria-label="{{ 'general.menu' | t }}" data-menu-open>
+        {% render 'icon', name: 'menu', class: 'ico' %}
+      </button>
+      <a href="/" class="font-display flex items-center gap-2.5 text-[26px] font-bold tracking-[0.14em] uppercase text-ink">
+        {%- if settings.logo != blank -%}
+          <img src="{{ settings.logo }}" alt="{{ shop.name }}" style="width: {{ settings.logo_width }}px" class="block h-auto max-w-full" />
+        {%- else -%}
+          <span class="inline-block h-5 w-1.5 bg-acc"></span>
+          <span>{{ shop.name }}</span>
+        {%- endif -%}
+      </a>
+    </div>
+
+    <nav aria-label="{{ 'general.main_navigation' | t }}" class="hidden items-center gap-8 lg:flex">
+      {%- if nav and nav.links.size > 0 -%}
+        {%- for link in nav.links -%}
+          <a href="{{ link.url }}" class="text-[13px] font-semibold tracking-[0.08em] uppercase text-ink transition hover:text-acc">{{ link.title }}</a>
+        {%- endfor -%}
+      {%- else -%}
+        <a href="/" class="text-[13px] font-semibold tracking-[0.08em] uppercase text-ink transition hover:text-acc">{{ 'general.home' | t }}</a>
+        <a href="/products" class="text-[13px] font-semibold tracking-[0.08em] uppercase text-ink transition hover:text-acc">{{ 'general.shop' | t }}</a>
+        <a href="/products?sort=latest-desc" class="text-[13px] font-semibold tracking-[0.08em] uppercase text-ink transition hover:text-acc">{{ 'general.new_arrivals' | t }}</a>
+      {%- endif -%}
+    </nav>
+
+    <div class="flex items-center gap-2">
+      {% render 'language-selector' %}
+      <a href="/search" aria-label="{{ 'general.search' | t }}" class="flex h-10 w-10 items-center justify-center text-ink transition hover:text-acc">
+        {% render 'icon', name: 'search', class: 'ico' %}
+      </a>
+      {%- if routes.account_url != blank -%}
+        <a href="{{ routes.account_url }}" aria-label="{{ 'general.account' | t }}" class="hidden h-10 w-10 items-center justify-center text-ink transition hover:text-acc sm:flex">
+          {% render 'icon', name: 'user', class: 'ico' %}
+        </a>
+      {%- endif -%}
+      <button type="button" aria-label="{{ 'general.cart' | t }}" data-cart-open class="relative flex h-10 w-10 items-center justify-center text-ink transition hover:text-acc">
+        {% render 'icon', name: 'cart', class: 'ico' %}
+        <span data-cart-count class="absolute top-0.5 right-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-acc px-1 text-[10px] font-bold text-white {% if cart.item_count == 0 %}hidden{% endif %}">{{ cart.item_count }}</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div id="menu-drawer" class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-[2px]" data-menu-drawer>
+  <div class="animate-drawer-l flex h-full w-[300px] max-w-[85vw] flex-col bg-page p-6">
+    <div class="flex items-center justify-between border-b border-line pb-4">
+      <span class="font-display text-[22px] font-bold tracking-[0.12em] uppercase">{{ shop.name }}</span>
+      <button type="button" aria-label="{{ 'general.close' | t }}" data-menu-close class="flex h-9 w-9 items-center justify-center hover:bg-surface">
+        {% render 'icon', name: 'x-mark', class: 'ico' %}
+      </button>
+    </div>
+    <nav class="mt-6 flex flex-col gap-4">
+      {%- if nav and nav.links.size > 0 -%}
+        {%- for link in nav.links -%}
+          <a href="{{ link.url }}" class="text-[14px] font-semibold tracking-[0.08em] uppercase text-ink hover:text-acc">{{ link.title }}</a>
+        {%- endfor -%}
+      {%- else -%}
+        <a href="/" class="text-[14px] font-semibold tracking-[0.08em] uppercase text-ink hover:text-acc">{{ 'general.home' | t }}</a>
+        <a href="/products" class="text-[14px] font-semibold tracking-[0.08em] uppercase text-ink hover:text-acc">{{ 'general.shop' | t }}</a>
+        <a href="/search" class="text-[14px] font-semibold tracking-[0.08em] uppercase text-ink hover:text-acc">{{ 'general.search' | t }}</a>
+      {%- endif -%}
+    </nav>
+  </div>
+</div>

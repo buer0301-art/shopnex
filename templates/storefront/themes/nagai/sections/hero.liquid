@@ -1,0 +1,39 @@
+{%- assign s = section.settings -%}
+{%- assign align = s.alignment | default: 'center' -%}
+<section class="relative overflow-hidden bg-[#171513] text-white">
+  {%- if s.image != blank -%}
+    <img
+      src="{{ s.image | image_url: width: 1600 }}"
+      alt="{{ s.heading }}"
+      class="absolute inset-0 h-full w-full object-cover"
+    />
+    <div class="absolute inset-0 bg-black/45"></div>
+  {%- else -%}
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_75%_28%,rgba(234,189,131,0.28),transparent_52%),linear-gradient(135deg,#181614_0%,#26211c_55%,#131210_100%)]"></div>
+  {%- endif %}
+
+  <div class="relative mx-auto flex min-h-[540px] max-w-[1280px] flex-col justify-center px-4 py-20 md:min-h-[680px] sm:px-6 lg:px-8 {% if align == 'left' %}items-start text-left{% else %}items-center text-center{% endif %}">
+    <div class="flex max-w-[660px] flex-col gap-5 {% if align == 'left' %}items-start{% else %}items-center{% endif %}">
+      {%- if s.eyebrow != blank %}
+        <span class="text-[11px] font-medium tracking-[0.3em] text-acc uppercase">{{ s.eyebrow }}</span>
+      {%- endif %}
+      {%- if s.heading != blank %}
+        <h1 class="font-display m-0 text-[44px] leading-[1.06] text-white md:text-[68px]">{{ s.heading }}</h1>
+      {%- endif %}
+      <div class="h-px w-16 bg-acc"></div>
+      {%- if s.text != blank %}
+        <p class="m-0 max-w-[52ch] text-[14px] leading-[26px] text-white/80 md:text-[16px]">{{ s.text }}</p>
+      {%- endif %}
+      {%- if s.button_label != blank %}
+        <div class="mt-3 flex flex-wrap gap-3">
+          <a href="{{ s.button_link | default: '/products' }}" class="btn">{{ s.button_label }}</a>
+          {%- if s.secondary_label != blank %}
+            <a href="{{ s.secondary_link | default: '/products' }}" class="inline-flex items-center justify-center border border-white/60 px-7 py-3.5 text-[12px] font-medium tracking-[0.16em] text-white uppercase transition hover:border-acc hover:bg-acc hover:text-on-acc">
+              {{ s.secondary_label }}
+            </a>
+          {%- endif %}
+        </div>
+      {%- endif %}
+    </div>
+  </div>
+</section>

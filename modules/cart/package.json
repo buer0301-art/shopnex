@@ -30,6 +30,7 @@
     "@shopnex/payments": "workspace:*",
     "@shopnex/pricing": "workspace:*",
     "@shopnex/rpc": "workspace:*",
+    "@shopnex/storefront-sdk": "workspace:*",
     "drizzle-orm": "catalog:",
     "drizzle-zod": "^0.8.3",
     "zod": "catalog:"

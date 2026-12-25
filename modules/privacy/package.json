@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@orpc/server": "catalog:",
+    "@shopnex/analytics": "workspace:*",
     "@shopnex/auth": "workspace:*",
     "@shopnex/automations": "workspace:*",
     "@shopnex/cart": "workspace:*",

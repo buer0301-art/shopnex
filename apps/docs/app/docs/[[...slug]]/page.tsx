@@ -5,7 +5,7 @@ import { social } from '@/lib/og'
 import { source } from '@/lib/source'
 import { getMDXComponents } from '@/mdx-components'
 
-const HOME_TITLE = 'ShopNex Docs: open-source commerce platform you run yourself'
+const HOME_TITLE = 'ShopZero Docs: open-source commerce platform you run yourself'
 
 export default async function Page(props: { params: Promise<{ slug?: string[] }> }) {
   const { slug } = await props.params
@@ -54,6 +54,6 @@ export async function generateMetadata(props: { params: Promise<{ slug?: string[
     title: page.data.title,
     description: page.data.description,
     alternates: { canonical: page.url },
-    ...social(`${page.data.title} | ShopNex Docs`, page.data.description),
+    ...social(`${page.data.title} | ShopZero Docs`, page.data.description),
   }
 }

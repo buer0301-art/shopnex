@@ -1,0 +1,112 @@
+{%- if collection.handle == 'all' -%}
+  {%- assign page_title = 'Shop' -%}
+{%- endif -%}
+{%- assign heading = collection.title -%}
+{%- if search.performed -%}
+  {%- if search.terms == blank -%}
+    {%- assign heading = 'Search' -%}
+  {%- else -%}
+    {%- assign heading = 'Search results for “' | append: search.terms | append: '”' -%}
+  {%- endif -%}
+{%- endif -%}
+{%- assign description = collection.description | strip_html | strip -%}
+{%- capture sidebar_collections -%}
+  <ul class="m-0 flex list-none flex-col gap-1 p-0">
+    <li>
+      <a href="/products" class="flex items-center justify-between rounded-xl px-3 py-2 text-[15px] transition hover:bg-page {% if collection.handle == 'all' %}bg-page font-bold text-acc{% else %}text-soft{% endif %}">
+        {{ 'collection.all_products' | t }} {% render 'icon', name: 'chevron-right', class: 'ico-sm' %}
+      </a>
+    </li>
+    {%- for c in collections %}
+      <li>
+        <a href="{{ c.url }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-[15px] transition hover:bg-page {% if collection.handle == c.handle %}bg-page font-bold text-acc{% else %}text-soft{% endif %}">
+          {{ c.title }} {% render 'icon', name: 'chevron-right', class: 'ico-sm' %}
+        </a>
+      </li>
+    {%- endfor %}
+  </ul>
+{%- endcapture -%}
+
+<main class="mx-auto max-w-[1240px] px-4 pb-20 sm:px-6 lg:px-8">
+  {% render 'breadcrumbs', current: heading %}
+
+  <div class="mb-8 rounded-2xl bg-surface px-6 py-8 md:px-10">
+    <h1 class="font-display m-0 text-[28px] md:text-[38px]">{{ heading }}</h1>
+    {%- if description != blank %}
+      <p class="mt-2 mb-0 max-w-[68ch] text-[15px] leading-[24px] text-soft">{{ description }}</p>
+    {%- endif %}
+  </div>
+
+  <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
+    <aside class="hidden w-[265px] flex-none rounded-2xl bg-surface p-5 lg:sticky lg:top-28 lg:block">
+      <div class="mb-3 flex items-center justify-between border-b border-line pb-3">
+        <span class="font-display text-[18px]">{{ 'collection.collections' | t }}</span>
+        {% render 'icon', name: 'sliders', class: 'ico-sm text-faint' %}
+      </div>
+      {{ sidebar_collections }}
+    </aside>
+
+    <section class="flex min-w-0 flex-1 flex-col gap-5">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span class="text-[14px] font-medium text-soft">
+          {{- collection.products.size }} {{ collection.products.size | pluralize: 'product', 'products' }}
+          {%- if paginate.next %} {{ 'collection.on_this_page' | t }}{% endif -%}
+        </span>
+        <span class="flex-1"></span>
+        {%- if collection.sort_options.size > 0 %}
+          <label class="flex items-center gap-2 text-[14px] text-soft">
+            {{ 'collection.sort_by_colon' | t }}
+            <select data-sort aria-label="{{ 'collection.sort' | t }}" class="cursor-pointer rounded-full border border-line bg-page px-3.5 py-1.5 font-semibold text-ink outline-none">
+              {%- for option in collection.sort_options %}
+                <option value="{{ option.url }}" {% if option.selected %}selected{% endif %}>{{ option.name }}</option>
+              {%- endfor %}
+            </select>
+          </label>
+        {%- endif %}
+        <details class="w-full lg:hidden">
+          <summary class="flex w-fit cursor-pointer items-center gap-2 rounded-full bg-surface px-4 py-2 text-[14px] font-semibold">
+            {% render 'icon', name: 'sliders', class: 'ico-sm' %} {{ 'collection.collections' | t }}
+          </summary>
+          <div class="mt-3 rounded-2xl bg-surface p-4">{{ sidebar_collections }}</div>
+        </details>
+      </div>
+
+      {% render 'filters', collection: collection, search: search %}
+
+      {%- if collection.products.size == 0 %}
+        <div class="flex flex-col items-center gap-4 rounded-2xl bg-surface px-6 py-20 text-center">
+          <p class="font-display m-0 text-[20px]">{% if collection.active_filters.size > 0 %}{{ 'collection.no_products_match_these_filters' | t }}{% elsif search.performed and search.terms == blank %}{{ 'collection.search_for_something' | t }}{% elsif search.performed %}{{ 'collection.no_products_found' | t }}{% else %}{{ 'collection.nothing_here_yet' | t }}{% endif %}</p>
+          {%- if collection.clear_filters_url %}
+            <a href="{{ collection.clear_filters_url }}" class="btn-line">{{ 'collection.clear_filters' | t }}</a>
+          {%- elsif collection.handle != 'all' %}
+            <a href="/products" class="btn-line">{{ 'collection.see_all_products' | t }}</a>
+          {%- endif %}
+        </div>
+      {%- else %}
+        <div class="grid grid-cols-2 gap-x-4 gap-y-7 md:grid-cols-3 md:gap-x-6 md:gap-y-9">
+          {%- for p in collection.products %}
+            {% render 'product-card', product: p %}
+          {%- endfor %}
+        </div>
+      {%- endif %}
+
+      {%- if paginate.next or paginate.first %}
+        <div class="flex items-center justify-between border-t border-line pt-5">
+          {%- if paginate.first %}
+            <a href="{{ paginate.first.url }}" class="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-[14px] font-semibold transition hover:border-acc hover:text-acc">
+              {% render 'icon', name: 'arrow-left', class: 'ico-sm' %} {{ 'collection.first_page' | t }}
+            </a>
+          {%- else %}
+            <span></span>
+          {%- endif %}
+          {%- if paginate.next %}
+            <a href="{{ paginate.next.url }}" class="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-[14px] font-semibold transition hover:border-acc hover:text-acc">
+              {{ 'general.next' | t }} {% render 'icon', name: 'arrow-right', class: 'ico-sm' %}
+            </a>
+          {%- endif %}
+        </div>
+      {%- endif %}
+    </section>
+  </div>
+</main>
+{% sections 'collection' %}

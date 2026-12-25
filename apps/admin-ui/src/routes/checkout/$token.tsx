@@ -9,6 +9,7 @@ export const Route = createFileRoute('/checkout/$token')({
     meta: [
       { title: checkoutText(loaderData?.language ?? 'en', loaderData?.texts)('title') },
       { name: 'robots', content: 'noindex,nofollow' },
+      { name: 'referrer', content: 'same-origin' },
     ],
   }),
   component: CheckoutRoute,

@@ -2,11 +2,26 @@
 // places or pays an order through the API has it (api/tests/hooks.test.ts guards it). Gift cards sit above cart and orders: they
 // listen, and neither of those knows them.
 import { and, eq, inArray, sql } from 'drizzle-orm'
+import type { Conn } from '@shopnex/db'
+import { defineHook } from '@shopnex/kit'
 import { checkoutCredit } from '@shopnex/cart'
 import { products } from '@shopnex/catalog/schema'
-import { orderCreditRefunded, orderEvent, orderFullyRefunded, orderService } from '@shopnex/orders'
+import { orderCreditRefunded, orderEvent, orderFullyRefunded, orderRefundSettled, orderService } from '@shopnex/orders'
 import * as giftCards from './gift-cards'
 import { giftCards as giftCardsTable, giftCardTransactions } from './gift-cards.schema'
+
+export type IssuedGiftCardSummary = { code: string; amountCents: number; currency: string }
+
+export const giftCardsIssued = defineHook<
+  {
+    shopId: string
+    orderId: string
+    orderNumber: number
+    recipientEmail: string
+    cards: IssuedGiftCardSummary[]
+  },
+  Conn
+>('gift-cards.issued')
 
 // A code entered at checkout. Shown in the totals and checked before the order is placed (no order yet: wrong guesses are counted
 // against the visitor), then spent on the order when it is placed, in that transaction.
@@ -57,13 +72,28 @@ orderEvent.on('gift-cards.issue', async (tx, { shopId, event, load }) => {
     .from(giftCardsTable)
     .where(eq(giftCardsTable.purchaseOrderId, order.id))
   if ((existing?.count ?? 0) > 0) return
+  const issued: IssuedGiftCardSummary[] = []
   for (const line of lines) {
     // What the buyer paid for it: the price, less its share of discounts
     const paidCents = Math.round((line.unitPriceCents * line.quantity - line.discountCents) / line.quantity)
     if (paidCents < 1) continue
     for (let n = 0; n < line.quantity; n++) {
-      await giftCards.issue(shopId, { amountCents: paidCents, purchaseOrderId: order.id }, tx)
+      const card = await giftCards.issue(
+        shopId,
+        { amountCents: paidCents, purchaseOrderId: order.id, recipientEmail: order.email },
+        tx,
+      )
+      issued.push({ code: card.code, amountCents: card.initialCents, currency: card.currency })
     }
+  }
+  if (issued.length > 0 && order.email) {
+    await giftCardsIssued.run(tx, {
+      shopId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      recipientEmail: order.email,
+      cards: issued,
+    })
   }
 })
 
@@ -94,6 +124,29 @@ orderCreditRefunded.on('gift-cards.refund', async (tx, { shopId, orderId, amount
     await giftCards.refund(tx, shopId, card, back, orderId)
     left -= back
   }
+})
+
+// Partial refunds claw back any unspent card balance above the net gift-card share retained on the order
+orderRefundSettled.on('gift-cards.clawback', async (tx, { shopId, orderId, retainedCents }) => {
+  const order = await orderService.getById(shopId, orderId, tx)
+  if (!order) return
+  const productIds = order.items.flatMap((i) => (i.productId ? [i.productId] : []))
+  const giftSet = new Set(
+    productIds.length
+      ? (
+          await tx
+            .select({ id: products.id })
+            .from(products)
+            .where(and(inArray(products.id, productIds), eq(products.isGiftCard, true)))
+        ).map((p) => p.id)
+      : [],
+  )
+  const nonGiftNetCents = order.items.reduce(
+    (sum, i) => (i.productId && giftSet.has(i.productId) ? sum : sum + i.unitPriceCents * i.quantity - i.discountCents),
+    0,
+  )
+  const maxCardRetained = Math.max(0, retainedCents - nonGiftNetCents - order.shippingCents)
+  await giftCards.clawbackPurchased(tx, shopId, orderId, maxCardRetained)
 })
 
 // Everything the order took was given back: the cards it bought can't be spent any more

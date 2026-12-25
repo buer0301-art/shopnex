@@ -1,0 +1,32 @@
+{%- assign s = section.settings -%}
+{%- assign shown = false -%}
+{%- for block in section.blocks -%}
+  {%- if block.settings.quote != blank or block.settings.author != blank -%}{%- assign shown = true -%}{%- endif -%}
+{%- endfor -%}
+{%- if shown or request.design_mode %}
+  <section class="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 md:py-22 lg:px-8">
+    <div class="mb-10 text-center">
+      {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+      {%- if s.heading != blank %}<h2 class="font-display m-0 mt-2 text-[30px] md:text-[40px]">{{ s.heading }}</h2>{%- endif %}
+    </div>
+    <div class="grid gap-6 md:grid-cols-3">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        {%- if b.quote != blank or b.author != blank or request.design_mode %}
+          <figure {{ block.shopify_attributes }} class="m-0 flex flex-col gap-4 rounded-2xl border border-line bg-surface/60 p-7">
+            <div class="flex gap-1 text-star">
+              {%- for i in (1..5) %}<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.94 6.1 6.56.86-4.8 4.6 1.2 6.54L12 17.4l-5.9 3.2 1.2-6.54-4.8-4.6 6.56-.86z" /></svg>{%- endfor -%}
+            </div>
+            {%- if b.quote != blank %}<blockquote class="m-0 flex-1 text-[14px] leading-[24px] text-soft">“{{ b.quote }}”</blockquote>{%- endif %}
+            {%- if b.author != blank %}
+              <figcaption class="border-t border-line pt-4">
+                <div class="text-[14px] font-semibold text-ink">{{ b.author }}</div>
+                {%- if b.role != blank %}<div class="text-[12px] text-faint">{{ b.role }}</div>{%- endif %}
+              </figcaption>
+            {%- endif %}
+          </figure>
+        {%- endif %}
+      {%- endfor %}
+    </div>
+  </section>
+{%- endif %}

@@ -1,0 +1,29 @@
+{%- assign col = collections[section.settings.collection] -%}
+{%- assign list = col.products -%}
+{%- if list == nil or list.size == 0 -%}{%- assign list = collections.all.products -%}{%- endif -%}
+{%- assign limit = section.settings.products_to_show | default: 8 -%}
+
+<section class="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+  <div class="mb-10 flex flex-col items-center text-center">
+    {%- if section.settings.eyebrow != blank -%}<span class="eyebrow">{{ section.settings.eyebrow }}</span>{%- endif -%}
+    <h2 class="section-title m-0 mt-1.5">{{ section.settings.heading }}</h2>
+    {%- if section.settings.subtitle != blank -%}<p class="m-0 mt-3 max-w-[540px] text-[14px] leading-[1.75] text-ink-2">{{ section.settings.subtitle }}</p>{%- endif -%}
+  </div>
+
+  {%- if list.size > 0 -%}
+    <div class="grid grid-cols-2 gap-x-5 gap-y-10 md:grid-cols-3 lg:grid-cols-4">
+      {%- for product in list limit: limit -%}
+        {% render 'product-card', product: product %}
+      {%- endfor -%}
+    </div>
+    {%- if section.settings.show_view_all -%}
+      <div class="mt-12 text-center">
+        <a href="{{ col.url | default: '/products' }}" class="btn-o">{{ section.settings.view_all_label | default: 'View all' }}</a>
+      </div>
+    {%- endif -%}
+  {%- else -%}
+    <div class="rounded-2xl border border-dashed border-line bg-surface p-12 text-center text-[14px] text-ink-2">
+      {{ 'collection.nothing_here_yet' | t }}
+    </div>
+  {%- endif -%}
+</section>

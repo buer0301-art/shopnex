@@ -7,6 +7,7 @@
 //   GET  /paypal/return         The buyer back from PayPal: capture the payment, then on to the shop
 //   POST /payments/refund       ShopNex: refund a session's payment
 //   POST /paypal/webhook        PayPal: capture completed / denied, refunds → resolve / reject
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
@@ -22,7 +23,11 @@ import { log } from './log'
 const APP_URL = (process.env.PAYPAL_APP_URL || 'http://localhost:5300').replace(/\/$/, '')
 // Listens on the URL's port unless the platform sets PORT (behind a proxy the public URL has none)
 const PORT = Number(process.env.PORT || new URL(APP_URL).port || 5300)
-const APP_KEY = process.env.PAYPAL_APP_KEY ?? ''
+const configuredAppKey = process.env.PAYPAL_APP_KEY?.trim()
+if (!configuredAppKey && process.env.NODE_ENV === 'production') {
+  log.warn('PAYPAL_APP_KEY is not set; using an ephemeral random key (set PAYPAL_APP_KEY to persist across restarts)')
+}
+const APP_KEY = configuredAppKey || randomBytes(32).toString('base64url')
 
 // Its identity is PAYPAL_APP_KEY (env only); ShopNex stores the shops' settings and sealed secrets (shop.data)
 const shopnex = createShopnexApp({

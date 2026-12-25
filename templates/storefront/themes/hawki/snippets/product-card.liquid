@@ -1,0 +1,27 @@
+{%- assign v = product.first_available_variant -%}
+<article class="group flex flex-col rounded-xl border border-line bg-page p-3 transition hover:border-ink/30 hover:shadow-md">
+  <div class="relative aspect-square overflow-hidden rounded-lg bg-photo">
+    <a href="{{ product.url }}" class="block h-full w-full">
+      {%- if product.featured_image %}
+        <img src="{{ product.featured_image | image_url: width: 800 }}" alt="{{ product.featured_image.alt | default: product.title }}" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
+      {%- endif %}
+    </a>
+    {%- if product.compare_at_price > product.price -%}
+      {%- assign saving = product.compare_at_price | minus: product.price | times: 100.0 | divided_by: product.compare_at_price | round -%}
+      <span class="badge-sale absolute top-2.5 left-2.5">-{{ saving }}%</span>
+    {%- endif %}
+    {%- if product.has_only_default_variant and v and v.available %}
+      <button type="button" data-add-to-cart="{{ v.id }}" class="absolute inset-x-2.5 bottom-2.5 cursor-pointer rounded bg-acc py-2 text-[11px] font-bold tracking-[0.12em] text-on-acc uppercase opacity-0 transition hover:bg-ink group-hover:opacity-100 focus:opacity-100">
+        {{ 'product.add_to_cart' | t }}
+      </button>
+    {%- endif %}
+  </div>
+  <div class="flex flex-col gap-1 px-1 pt-3.5 pb-1">
+    {%- if product.vendor != blank %}<span class="text-[10px] font-bold tracking-[0.16em] text-faint uppercase">{{ product.vendor }}</span>{%- endif %}
+    <a href="{{ product.url }}" class="font-display text-[16px] leading-snug text-ink transition hover:text-acc">{{ product.title }}</a>
+    <span class="mt-1 flex items-center gap-2 text-[15px]">
+      <span class="font-bold text-ink">{{ product.price | money }}</span>
+      {%- if product.compare_at_price > product.price -%}<s class="text-[13px] text-faint">{{ product.compare_at_price | money }}</s>{%- endif -%}
+    </span>
+  </div>
+</article>

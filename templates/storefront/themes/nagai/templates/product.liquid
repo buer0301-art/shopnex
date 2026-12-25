@@ -1,0 +1,217 @@
+{%- assign variant = product.selected_or_first_available_variant -%}
+{%- assign images = product.images -%}
+{%- if images.size == 0 and variant.image -%}
+  {%- assign images = variant.image | concat: images -%}
+{%- endif -%}
+{%- assign main_image = variant.image | default: images.first -%}
+{%- assign excerpt = product.description | strip_html | strip | truncatewords: 36 -%}
+{%- assign shipping = settings.shipping_text | strip | newline_to_br | split: '<br />
+<br />
+' -%}
+
+<main class="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+  {% render 'breadcrumbs', parent: collections.all, current: product.title %}
+
+  <section class="flex flex-col gap-8 pb-16 md:flex-row md:gap-14 md:pb-24" data-product-form>
+    <script type="application/json" data-product-json>
+      {{ product | json | raw }}
+    </script>
+
+    <div class="flex min-w-0 flex-col gap-3 md:flex-1 lg:flex-row-reverse lg:gap-4">
+      <div class="relative aspect-[4/5] overflow-hidden bg-photo lg:flex-1">
+        {%- if main_image %}
+          <img
+            data-main-image
+            src="{{ main_image | image_url }}"
+            alt="{{ main_image.alt | default: product.title }}"
+            class="absolute inset-0 h-full w-full object-cover"
+          />
+        {%- endif %}
+      </div>
+      {%- if images.size > 1 %}
+        <div class="no-scrollbar flex gap-3 overflow-x-auto lg:w-[116px] lg:flex-none lg:flex-col lg:overflow-y-auto">
+          {%- for image in images limit: 6 %}
+            <button
+              type="button"
+              data-thumb="{{ image | image_url }}"
+              aria-label="Show {{ image.alt | default: 'image' }}"
+              class="relative aspect-[4/5] w-[84px] flex-none cursor-pointer overflow-hidden border bg-photo transition lg:w-full {% if image.src == main_image.src %}border-ink{% else %}border-transparent{% endif %}"
+            >
+              <img src="{{ image | image_url }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+            </button>
+          {%- endfor %}
+        </div>
+      {%- endif %}
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-4 md:flex-1">
+      {%- if product.vendor != blank %}
+        <span class="eyebrow">{{ product.vendor }}</span>
+      {%- endif %}
+      <h1 class="font-display m-0 text-[34px] md:text-[46px]">{{ product.title }}</h1>
+      <div class="flex flex-wrap items-center gap-3 text-[20px] font-medium md:text-[24px]">
+        <span data-price>{{ variant.price | money }}</span>
+        {%- assign has_compare = false -%}
+        {%- if variant.compare_at_price > variant.price -%}
+          {%- assign has_compare = true -%}
+          {%- assign saving = variant.compare_at_price | minus: variant.price | times: 100.0 | divided_by: variant.compare_at_price | round -%}
+        {%- endif %}
+        <s data-compare-at class="text-[16px] font-normal text-faint {% unless has_compare %}hidden{% endunless %}">
+          {%- if has_compare %}{{ variant.compare_at_price | money }}{% endif -%}
+        </s>
+        <span data-saving class="badge-sale {% unless has_compare %}hidden{% endunless %}">
+          {%- if has_compare %}-{{ saving }}%{% endif -%}
+        </span>
+      </div>
+      <div class="h-px w-12 bg-acc"></div>
+      {%- if excerpt != blank %}
+        <p class="m-0 text-[14px] leading-[24px] text-soft">{{ excerpt }}</p>
+      {%- endif %}
+
+      {%- for option in product.options_with_values %}
+        {%- assign option_key = option.name | downcase | strip -%}
+        <div class="flex flex-col gap-3 border-t border-line pt-5">
+          <span class="text-[12px] tracking-[0.14em] text-soft uppercase">
+            {{- option.name }}: <span data-selected-value="{{ option.name }}" class="font-medium text-ink">{{ option.selected_value }}</span>
+          </span>
+          <div class="flex flex-wrap gap-2.5">
+            {%- for value in option.values %}
+              {%- if option_key == 'color' or option_key == 'colour' or option_key == 'metal' %}
+                <button
+                  type="button"
+                  data-option="{{ option.name }}"
+                  data-value="{{ value.name }}"
+                  aria-pressed="{{ value.selected }}"
+                  aria-label="{{ value.name }}"
+                  title="{{ value.name }}"
+                  {% unless value.available %}data-unavailable{% endunless %}
+                  class="swatch"
+                  style="background-color: var(--color-surface); background-color: {{ value.name | handleize | remove: '-' }}"
+                >
+                  {% render 'icon', name: 'check', class: '' %}
+                </button>
+              {%- else %}
+                <button
+                  type="button"
+                  data-option="{{ option.name }}"
+                  data-value="{{ value.name }}"
+                  aria-pressed="{{ value.selected }}"
+                  {% unless value.available %}data-unavailable{% endunless %}
+                  class="chip"
+                >
+                  {{- value.name -}}
+                </button>
+              {%- endif %}
+            {%- endfor %}
+          </div>
+        </div>
+      {%- endfor %}
+
+      <div class="flex gap-3 border-t border-line pt-6">
+        <div class="flex flex-none items-center gap-4 border border-line px-4 py-3">
+          <button type="button" data-qty-step="-1" aria-label="{{ 'product.one_fewer' | t }}" class="cursor-pointer">
+            {% render 'icon', name: 'minus', class: 'ico-sm' %}
+          </button>
+          <span data-qty-value class="min-w-[2ch] text-center text-[14px]">1</span>
+          <button type="button" data-qty-step="1" aria-label="{{ 'product.one_more' | t }}" class="cursor-pointer">
+            {% render 'icon', name: 'plus', class: 'ico-sm' %}
+          </button>
+        </div>
+        <button
+          type="button"
+          data-add-to-cart="{{ variant.id }}"
+          {% unless variant.available %}disabled{% endunless %}
+          class="btn flex-1"
+        >
+          <span data-add-label>{% if variant.available %}{{ 'product.add_to_cart' | t }}{% else %}{{ 'product.sold_out' | t }}{% endif %}</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  {%- if product.description != blank or shipping.size > 0 %}
+    <section data-tabs class="pb-16 md:pb-20">
+      <div role="tablist" class="flex justify-center gap-8 border-b border-line">
+        {%- if product.description != blank %}
+          <button
+            type="button"
+            role="tab"
+            data-tab="details"
+            aria-selected="true"
+            class="cursor-pointer border-b-2 border-transparent pb-4 text-[12px] tracking-[0.2em] text-soft uppercase aria-selected:border-acc aria-selected:font-medium aria-selected:text-ink"
+          >
+            {{ 'product.product_details' | t }}
+          </button>
+        {%- endif %}
+        {%- if shipping.size > 0 %}
+          <button
+            type="button"
+            role="tab"
+            data-tab="shipping"
+            aria-selected="{% if product.description == blank %}true{% else %}false{% endif %}"
+            class="cursor-pointer border-b-2 border-transparent pb-4 text-[12px] tracking-[0.2em] text-soft uppercase aria-selected:border-acc aria-selected:font-medium aria-selected:text-ink"
+          >
+            {{ 'product.shipping_returns' | t }}
+          </button>
+        {%- endif %}
+      </div>
+      {%- if product.description != blank %}
+        <div role="tabpanel" data-panel="details" class="rte mx-auto max-w-[78ch] pt-8">{{ product.description }}</div>
+      {%- endif %}
+      {%- if shipping.size > 0 %}
+        <div role="tabpanel" data-panel="shipping" class="rte mx-auto max-w-[78ch] pt-8 {% if product.description != blank %}hidden{% endif %}">
+          {%- for paragraph in shipping %}
+            {%- assign lines = paragraph | replace: '<br />', '' | strip %}
+            {%- if lines != blank %}<p class="whitespace-pre-line">{{ lines }}</p>{% endif %}
+          {%- endfor %}
+        </div>
+      {%- endif %}
+    </section>
+  {%- endif %}
+
+  {%- render 'custom-fields', fields: product.custom_fields -%}
+
+  {%- if recommendations.products.size > 0 %}
+    <section class="flex flex-col items-center gap-8 border-t border-line py-16 md:py-20">
+      <div class="text-center">
+        <span class="eyebrow">{{ 'general.shop' | t }}</span>
+        <h2 class="font-display m-0 mt-2 text-[32px] md:text-[42px]">{{ 'product.you_might_also_like' | t }}</h2>
+        <div class="mx-auto mt-4 h-px w-12 bg-acc"></div>
+      </div>
+      <div class="grid w-full grid-cols-2 gap-4 md:grid-cols-4 md:gap-6">
+        {%- for p in recommendations.products %}
+          {% render 'product-card', product: p %}
+        {%- endfor %}
+      </div>
+    </section>
+  {%- endif %}
+</main>
+
+<script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": {{ product.title | json | raw }},
+    {%- if product.vendor != blank %}
+    "brand": { "@type": "Brand", "name": {{ product.vendor | json | raw }} },
+    {%- endif %}
+    "image": [
+      {%- for image in images -%}
+        {{ image | image_url | json | raw }}{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    ],
+    "description": {{ product.description | strip_html | strip | json | raw }},
+    "offers": [
+      {%- for v in product.variants -%}
+        {
+          {%- if v.sku != blank %}"sku": {{ v.sku | json | raw }}, {% endif -%}
+          "@type": "Offer",
+          "price": {{ v.price | money_without_currency | json | raw }},
+          "priceCurrency": {{ v.price.currency | json | raw }},
+          "availability": "https://schema.org/{% if v.available %}InStock{% else %}OutOfStock{% endif %}"
+        }{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    ]
+  }
+</script>
+{% sections 'product' %}

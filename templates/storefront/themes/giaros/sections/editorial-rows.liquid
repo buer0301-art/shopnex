@@ -1,0 +1,24 @@
+{%- assign s = section.settings -%}
+{%- if section.blocks.size > 0 %}
+  <section class="mx-auto max-w-[1160px] px-4 py-14 sm:px-6 md:py-20 lg:px-8">
+    <div class="flex flex-col gap-12 md:gap-16">
+      {%- for block in section.blocks %}
+        {%- assign b = block.settings -%}
+        {%- assign even = forloop.index0 | modulo: 2 -%}
+        <article {{ block.shopify_attributes }} class="grid items-center gap-8 md:grid-cols-2 md:gap-14">
+          <div class="flex flex-col items-start gap-4 {% if even == 1 %}md:order-2{% endif %}">
+            {%- if b.eyebrow != blank %}<span class="text-[11px] font-semibold tracking-[0.2em] text-acc uppercase">{{ b.eyebrow }}</span>{%- endif %}
+            {%- if b.title != blank %}<h3 class="font-display m-0 text-[28px] md:text-[34px]">{{ b.title }}</h3>{%- endif %}
+            {%- if b.text != blank %}<p class="m-0 text-[14px] leading-[24px] text-soft">{{ b.text }}</p>{%- endif %}
+            {%- if b.button_label != blank %}<a href="{{ b.link | default: '/products' }}" class="btn mt-2">{{ b.button_label }}</a>{%- endif %}
+          </div>
+          <div class="relative aspect-[16/10] overflow-hidden bg-photo {% if even == 1 %}md:order-1{% endif %}">
+            {%- if b.image != blank -%}
+              <img src="{{ b.image | image_url: width: 1000 }}" alt="{{ b.title }}" class="h-full w-full object-cover" loading="lazy" />
+            {%- endif %}
+          </div>
+        </article>
+      {%- endfor %}
+    </div>
+  </section>
+{%- endif %}

@@ -86,10 +86,12 @@ function myProducts(data: unknown): MyProduct[] {
  * that installed the app before it existed gets an error here until the app is installed again.
  */
 async function registerCarrier(shop: ShopContext) {
+  const shopInfo = await shop.admin.api.get('/shop').catch(() => null)
+  const isUsd = !shopInfo || shopInfo.currency === 'USD'
   const service = await shop.shipping.configure({
     name: 'CJ Dropshipping',
     ratesUrl: `${APP_URL}/shipping/rates`,
-    ready: true,
+    ready: isUsd,
   })
   await shop.data.set('carrier_service', { id: service.id })
   return service
@@ -245,6 +247,9 @@ app.post('/api/link', async (c) => {
 app.post('/api/orders/:id/retry', async (c) => {
   const shop = await shopnex.authenticate(c)
   const order = await shop.admin.api.get('/orders/{id}', { params: { path: { id: c.req.param('id') } } })
+  if (order.cancelledAt || order.financialStatus !== 'paid') {
+    return c.json({ error: 'Only paid, active orders can be sent to CJ' }, 422)
+  }
   // The API types the shipping address as plain JSON; it is the same address the order.paid webhook carries
   await forwardOrder(shop, tables, order as PaidOrder)
   return c.json({ message: 'Sent again' })

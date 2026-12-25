@@ -482,6 +482,18 @@ main {
   color: var(--bs-body-color);
   text-decoration: none;
 }
+@media (max-width: 991.98px) {
+  .ks-navbar {
+    gap: 0.5rem 0.5rem;
+  }
+  .ks-logo {
+    font-size: 1.2rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .ks-logo-img {
   display: block;
   max-width: 100%;
@@ -655,9 +667,16 @@ main {
   inset: 0;
   background: rgb(0 0 0 / 0.35);
 }
+.ks-hero .carousel-control-prev,
+.ks-hero .carousel-control-next {
+  width: 3.5rem;
+  z-index: 3;
+}
 .ks-hero-content {
   position: relative;
+  z-index: 2;
   padding-block: 3rem;
+  padding-inline: 3.5rem;
   max-width: 760px;
 }
 .ks-hero-content h1,

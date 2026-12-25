@@ -13,3 +13,5 @@ export const LANGUAGE_HEADER = 'x-shopnex-language'
 
 /** Path of the public REST API on a ShopNex origin */
 export const API_BASE_PATH = '/api/v1'
+
+export const ANALYTICS_CONTEXT_HEADER = 'x-shopnex-analytics'

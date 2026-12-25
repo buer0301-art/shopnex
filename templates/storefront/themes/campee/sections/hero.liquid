@@ -1,0 +1,27 @@
+{%- assign img = section.settings.image -%}
+{%- if img == blank -%}{%- assign img = 'hero.jpg' | asset_url -%}{%- endif -%}
+<section class="relative isolate flex min-h-[540px] items-center overflow-hidden bg-[#1a201d] py-20 text-white lg:min-h-[620px]">
+  <img src="{{ img }}" alt="{{ section.settings.heading }}" class="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
+  <div class="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/40 to-black/30"></div>
+  <div class="mx-auto flex w-full max-w-[1280px] flex-col items-center px-4 text-center sm:px-6 lg:px-8">
+    {%- if section.settings.eyebrow != blank -%}
+      <span class="rounded-sm bg-acc/90 px-3.5 py-1 text-[11px] font-bold tracking-[0.22em] uppercase text-white">{{ section.settings.eyebrow }}</span>
+    {%- endif -%}
+    <h1 class="font-display m-0 mt-5 max-w-[780px] text-[42px] leading-[1.08] font-bold text-white md:text-[62px]">
+      {{ section.settings.heading }}
+    </h1>
+    {%- if section.settings.body != blank -%}
+      <p class="m-0 mt-5 max-w-[580px] text-[16px] leading-[1.7] font-medium text-white/85 md:text-[18px]">
+        {{ section.settings.body }}
+      </p>
+    {%- endif -%}
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+      {%- if section.settings.button_label != blank -%}
+        <a href="{{ section.settings.button_link | default: '/products' }}" class="btn">{{ section.settings.button_label }}</a>
+      {%- endif -%}
+      {%- if section.settings.secondary_label != blank -%}
+        <a href="{{ section.settings.secondary_link | default: '/products' }}" class="inline-flex items-center justify-center rounded-sm border border-white/60 bg-white/10 px-7 py-3.5 text-[13px] font-bold tracking-[0.12em] uppercase text-white backdrop-blur-sm transition hover:border-white hover:bg-white hover:text-ink">{{ section.settings.secondary_label }}</a>
+      {%- endif -%}
+    </div>
+  </div>
+</section>

@@ -125,7 +125,7 @@ export function PreviewFrame({
       {noBridge && (
         <p className="border-b bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           {t(
-            "The storefront isn't showing your draft. Check that it is connected to this ShopNex (in the bundled template: COMMERCE_PROVIDER=shopnex) and that its theme supports the editor.",
+            "The storefront isn't showing your draft. Check that it is connected to this ShopZero (in the bundled template: COMMERCE_PROVIDER=shopnex) and that its theme supports the editor.",
           )}
         </p>
       )}

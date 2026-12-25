@@ -1,0 +1,14 @@
+{%- assign s = section.settings -%}
+<section class="mx-auto max-w-[820px] px-4 py-14 text-center md:py-18">
+  {%- if s.heading != blank %}
+    <h2 class="font-display m-0 text-[28px] md:text-[38px]">{{ s.heading }}</h2>
+  {%- endif %}
+  {%- if s.body != blank %}
+    <div class="rte mt-5 text-left md:text-center">{{ s.body }}</div>
+  {%- endif %}
+  {%- if s.button_label != blank %}
+    <div class="mt-7">
+      <a href="{{ s.button_link | default: '/products' }}" class="btn">{{ s.button_label }}</a>
+    </div>
+  {%- endif %}
+</section>

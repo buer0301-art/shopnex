@@ -1,0 +1,49 @@
+{%- assign s = section.settings -%}
+<section class="mx-auto max-w-[1280px] px-4 py-8 md:py-14 sm:px-6 lg:px-8">
+  {%- if s.heading != blank %}
+    <div class="mb-10 flex flex-col items-center gap-2 text-center">
+      {%- if s.eyebrow != blank %}
+        <span class="eyebrow">{{ s.eyebrow }}</span>
+      {%- endif %}
+      <h2 class="font-display m-0 text-[32px] md:text-[44px]">{{ s.heading }}</h2>
+      <div class="mt-1 h-px w-14 bg-acc"></div>
+    </div>
+  {%- endif %}
+
+  <div class="grid gap-6 md:grid-cols-2">
+    {%- for block in section.blocks %}
+      {%- assign b = block.settings -%}
+      {%- assign link = b.link | default: b.collection.url | default: '/products' -%}
+      <a
+        {{ block.shopify_attributes }}
+        href="{{ link }}"
+        class="group relative flex min-h-[360px] items-end overflow-hidden bg-[#221e1a] p-8 text-white md:min-h-[440px] md:p-10"
+      >
+        {%- if b.image != blank -%}
+          <img
+            src="{{ b.image | image_url: width: 1200 }}"
+            alt="{{ b.title }}"
+            class="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-105"
+            loading="lazy"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"></div>
+        {%- else -%}
+          <div class="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(234,189,131,0.32),transparent_55%),linear-gradient(155deg,#27221d_0%,#151311_100%)]"></div>
+        {%- endif %}
+        <div class="relative z-10 flex w-full flex-col items-start gap-2.5 border border-white/25 bg-black/20 p-6 backdrop-blur-[2px] transition duration-300 group-hover:border-acc">
+          {%- if b.eyebrow != blank %}
+            <span class="text-[10px] font-medium tracking-[0.26em] text-acc uppercase">{{ b.eyebrow }}</span>
+          {%- endif %}
+          {%- if b.title != blank %}
+            <h3 class="font-display m-0 text-[30px] leading-tight text-white md:text-[36px]">{{ b.title }}</h3>
+          {%- endif %}
+          {%- if b.button_label != blank %}
+            <span class="mt-2 inline-flex items-center gap-2 text-[11px] tracking-[0.2em] text-white uppercase transition group-hover:text-acc">
+              {{ b.button_label }} {% render 'icon', name: 'arrow-right', class: 'ico-sm' %}
+            </span>
+          {%- endif %}
+        </div>
+      </a>
+    {%- endfor %}
+  </div>
+</section>

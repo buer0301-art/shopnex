@@ -38,11 +38,29 @@ export * as platformService from './platform'
 export * as domainService from './domains'
 export { DomainError, challengeHost, type DomainErrorCode } from './domains'
 export { RESERVED_SLUGS, isSubdomainSlug, subdomainSlug, subdomainUrl, type RootDomain } from './subdomains'
-export { assignDefaultTenantOwner, hasShopTenantMembership, isShopActive, isTenantActive } from './tenants'
+export {
+  assignDefaultTenantOwner,
+  getTenantAccess,
+  hasShopTenantMembership,
+  isShopActive,
+  isTenantActive,
+  listExpiredUserTenants,
+} from './tenants'
 export { DEFAULT_TENANT_ID, TENANT_STATUSES, type TenantStatus } from '@shopnex/core/schema'
 export * as tenantService from './tenant-management'
 export { TenantError } from './tenancy.errors'
 export * as platformDomainService from './platform-domains'
+export * as platformSettingsService from './platform-settings'
+export { invalidateEdgeSettingsCache } from './platform-settings'
+export * as certificateService from './certificates'
+export * as cloudflareSaas from './cloudflare-saas'
+export * as cloudflareCache from './cloudflare-cache'
+export {
+  configureResolutionCacheForTests,
+  invalidateStorefrontResolutionCache,
+} from './resolution-cache'
+export { startSslWorker, sweepCertificateExpirations, syncPendingCloudflareDomains } from './ssl-worker'
 
 export * as teamService from './tenant-team'
 export type { StaffAccess } from './tenant-team'
+export * as shopTemplateService from './shop-templates'

@@ -1,5 +1,6 @@
-import { domainService, hostedCheckoutUrl, isMultiTenant } from '@shopnex/tenancy'
+import { cloudflareCache, domainService, hostedCheckoutUrl, isMultiTenant } from '@shopnex/tenancy'
 import { ORPCError } from '@orpc/server'
+import { AnalyticsRateLimitError, analyticsService } from '@shopnex/analytics'
 import { appService } from '@shopnex/apps'
 import { clientIp } from '@shopnex/auth'
 import { carrierService, cartService, checkoutService } from '@shopnex/cart'
@@ -11,7 +12,7 @@ import { db } from '@shopnex/db'
 import { languageService } from '@shopnex/languages'
 import { sendLoginCode } from '@shopnex/email'
 import { orderService } from '@shopnex/orders'
-import { CUSTOMER_TOKEN_HEADER } from '@shopnex/storefront-sdk/constants'
+import { ANALYTICS_CONTEXT_HEADER, CUSTOMER_TOKEN_HEADER } from '@shopnex/storefront-sdk/constants'
 import { themeService, verifyPreviewToken } from '@shopnex/theme'
 import {
   activeProduct,
@@ -44,6 +45,9 @@ import {
 const languageOf = (context: { shop: { language: string }; language: string | null }) =>
   context.language ?? context.shop.language
 
+const analyticsContext = (headers: Headers) =>
+  analyticsService.parseCartContext(headers.get(ANALYTICS_CONTEXT_HEADER), headers.get('user-agent'))
+
 export const storefrontRouter = storefront.router({
   shop: {
     get: storefront.shop.get.handler(async ({ context }) => ({
@@ -59,10 +63,24 @@ export const storefrontRouter = storefront.router({
       languageCode: context.shop.language,
       languages: (await languageService.list(context.shop.id, db)).languages,
       cookieBanner: context.shop.cookieBanner,
+      tracking: await analyticsService.publicSettings(context.shop.id, db),
       customerAccounts: context.shop.customerAccounts,
       shipToCountries: context.shop.shipToCountries,
       scripts: await appService.storefrontScripts(context.shop.id, db),
     })),
+  },
+  analytics: {
+    events: storefront.analytics.events.handler(async ({ input, context, errors }) => {
+      try {
+        return await analyticsService.ingest(context.shop.id, input.events, {
+          ip: clientIp(context.headers),
+          userAgent: context.headers.get('user-agent'),
+        }, db)
+      } catch (err) {
+        if (err instanceof AnalyticsRateLimitError) throw errors.TOO_MANY_REQUESTS()
+        throw err
+      }
+    }),
   },
   products: {
     list: storefront.products.list.handler(async ({ input, context }) => {
@@ -244,12 +262,18 @@ export const storefrontRouter = storefront.router({
           db,
           input.lines?.map((l) => ({ variantId: l.merchandiseId, quantity: l.quantity })),
           languageOf(context),
+          analyticsContext(context.headers),
         ),
       ),
     ),
     get: storefront.cart.get.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.id, languageOf(context), db)
       return toCart(context.shop.storefrontUrl, await cartService.get(context.shop.id, input.id, db))
+    }),
+    analyticsContext: storefront.cart.analyticsContext.handler(async ({ input, context }) => {
+      const next = analyticsContext(context.headers)
+      if (next !== undefined) await cartService.setAnalyticsContext(context.shop.id, input.cartId, next, db)
+      return { success: true as const }
     }),
     linesAdd: storefront.cart.linesAdd.handler(async ({ input, context }) => {
       await cartService.setLanguage(context.shop.id, input.cartId, languageOf(context), db)
@@ -259,6 +283,7 @@ export const storefrontRouter = storefront.router({
           input.cartId,
           input.lines.map((l) => ({ variantId: l.merchandiseId, quantity: l.quantity })),
           db,
+          analyticsContext(context.headers),
         ),
       )
     }),
@@ -270,6 +295,7 @@ export const storefrontRouter = storefront.router({
           input.cartId,
           input.lines.map((l) => ({ lineId: l.id, quantity: l.quantity })),
           db,
+          analyticsContext(context.headers),
         ),
       )
     }),
@@ -350,15 +376,14 @@ export const storefrontRouter = storefront.router({
             address1: input.address1,
           }
         : undefined
-      const [options, cost] = await Promise.all([
-        checkoutService.options(context.shop.id, cart.subtotalCents, db, { cart, address }),
-        checkoutService.estimate(context.shop.id, cart, db, {
-          shippingRateId: input.shippingRateId,
-          address,
-          giftCardCode: input.giftCardCode,
-          visitorIp: clientIp(context.headers),
-        }),
-      ])
+      const options = await checkoutService.options(context.shop.id, cart.subtotalCents, db, { cart, address })
+      const cost = await checkoutService.estimate(context.shop.id, cart, db, {
+        shippingRateId: input.shippingRateId,
+        shippingRates: options.shippingRates,
+        address,
+        giftCardCode: input.giftCardCode,
+        visitorIp: clientIp(context.headers),
+      })
       const m = (cents: number) => money(cents, cart.currency)
       return {
         cost: {
@@ -400,15 +425,20 @@ export const storefrontRouter = storefront.router({
       )
       return { points }
     }),
-    complete: storefront.checkout.complete.handler(({ input: { cartId, shippingAddress, ...buyer }, context }) =>
-      checkoutService.complete(
+    complete: storefront.checkout.complete.handler(async ({ input: { cartId, shippingAddress, ...buyer }, context }) => {
+      const completed = await checkoutService.complete(
         context.shop.id,
         cartId,
         { ...buyer, shippingAddress: shippingAddress && checkoutService.toMailingAddress(shippingAddress) },
         // The hosted confirmation page shows the payment's outcome
-        { returnUrl: hostedCheckoutUrl(context.shop.storefrontUrl, cartId), visitorIp: clientIp(context.headers) },
+        {
+          returnUrl: hostedCheckoutUrl(context.shop.storefrontUrl, cartId),
+          visitorIp: clientIp(context.headers),
+        },
         db,
-      ),
-    ),
+      )
+      cloudflareCache.purgeEdgeCacheTags([cloudflareCache.shopCacheTags(context.shop.id).catalog])
+      return completed
+    }),
   },
 })

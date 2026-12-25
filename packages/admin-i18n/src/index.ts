@@ -21,7 +21,8 @@ export function headerLanguages(header: string | null): string[] {
 }
 
 export function translate(locale: Locale, message: string, values: Record<string, string | number> = {}): string {
-  const template = locale === 'zh-CN' ? zhCN[message] ?? message : message
+  const enMap = en as Record<string, string>
+  const template = locale === 'zh-CN' ? zhCN[message] ?? enMap[message] ?? message : enMap[message] ?? message
   return template.replace(/\{(\w+)\}/g, (slot, key: string) => String(values[key] ?? slot))
 }
 

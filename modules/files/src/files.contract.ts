@@ -23,13 +23,15 @@ export const s3Input = z.object({
 })
 
 export const storageInput = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('platform') }),
   z.object({ provider: z.literal('local') }),
   z.object({ provider: z.literal('s3'), s3: s3Input }),
 ])
 
 export const storageSettingsOutput = z.object({
-  provider: z.enum(['s3', 'local', 'platform']),
+  provider: z.enum(['s3', 'platform', 'local']),
   platformDefault: z.boolean().optional(),
+  platformBackend: z.enum(['local', 's3']).optional(),
   s3: z
     .object({
       hasSecret: z.boolean(),

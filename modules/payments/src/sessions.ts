@@ -2,7 +2,7 @@
 // Payment sessions: ShopNex decides the amount, the app reports the outcome, ShopNex changes the order.
 // Calls to apps happen after the transaction that created the session commits: no row lock is held while
 // waiting on the network, and the app may call resolve before it even answers.
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Conn } from '@shopnex/db'
 import {
@@ -11,7 +11,7 @@ import {
   type RefundSessionRequest,
 } from '@shopnex/marketplace-sdk/payments'
 import { callApp, instanceSigner, instanceUrl } from '@shopnex/apps'
-import { OrderError, orderEvent, orderService, type CancelInput } from '@shopnex/orders'
+import { OrderError, orderEvent, orderFullyRefunded, orderRefundSettled, orderService, type CancelInput } from '@shopnex/orders'
 import { emit } from '@shopnex/webhooks'
 import { PaymentError } from './payments.errors'
 import { log } from './log'
@@ -232,23 +232,45 @@ export async function latestPayment(shopId: string, orderId: string, conn: Conn)
  * Sends the order's pending refund transactions (left by orderService.cancel for app-paid orders) to the app
  * that took the payment. A refund that can't be sent is marked failed: staff refund it at the provider.
  */
+const isTimeoutError = (error: unknown) =>
+  error instanceof Error &&
+  (error.name === 'TimeoutError' || error.name === 'AbortError' || /timed?\s*out/i.test(error.message))
+
 export async function startRefunds(shopId: string, orderId: string, conn: Conn) {
-  const pending = await conn
-    .select({ transaction: orderTransactions, order: orders })
-    .from(orderTransactions)
-    .innerJoin(orders, eq(orders.id, orderTransactions.orderId))
-    .leftJoin(paymentSessions, eq(paymentSessions.transactionId, orderTransactions.id))
-    .where(
-      and(
-        eq(orders.shopId, shopId),
-        eq(orderTransactions.orderId, orderId),
-        eq(orderTransactions.kind, 'refund'),
-        eq(orderTransactions.status, 'pending'),
-        isNull(paymentSessions.id),
-      ),
-    )
-  for (const { transaction, order } of pending) {
-    const [paid] = await conn
+  interface DispatchItem {
+    session: PaymentSession
+    transactionId: string
+    url: string
+    orderNumber: number
+    paidSessionId: string
+    paidExternalId: string | null
+  }
+  // Plan and claim refund sessions under the order row lock so concurrent calls never mint duplicate idempotency keys,
+  // and split a multi-payment refund across each original payment up to what that payment has left.
+  const planned = await conn.transaction(async (tx): Promise<DispatchItem[]> => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.shopId, shopId), eq(orders.id, orderId)))
+      .for('update')
+    if (!order) return []
+
+    const pendingRows = await tx
+      .select({ transaction: orderTransactions })
+      .from(orderTransactions)
+      .leftJoin(paymentSessions, eq(paymentSessions.transactionId, orderTransactions.id))
+      .where(
+        and(
+          eq(orderTransactions.orderId, orderId),
+          eq(orderTransactions.kind, 'refund'),
+          eq(orderTransactions.status, 'pending'),
+          isNull(paymentSessions.id),
+        ),
+      )
+      .orderBy(asc(orderTransactions.processedAt))
+    if (pendingRows.length === 0) return []
+
+    const paidList = await tx
       .select({ session: paymentSessions, method: paymentMethods })
       .from(paymentSessions)
       .leftJoin(paymentMethods, eq(paymentMethods.id, paymentSessions.paymentMethodId))
@@ -260,56 +282,153 @@ export async function startRefunds(shopId: string, orderId: string, conn: Conn) 
         ),
       )
       .orderBy(desc(paymentSessions.resolvedAt))
-      .limit(1)
-    const url = paid?.method?.refundSessionUrl
-    const live = paid && (await installed(conn, shopId, paid.session.appId))
-    const fail = (errorMessage: string) =>
-      conn
+
+    const existingRefunds = await tx
+      .select({ amountCents: paymentSessions.amountCents })
+      .from(paymentSessions)
+      .where(
+        and(
+          eq(paymentSessions.orderId, orderId),
+          eq(paymentSessions.kind, 'refund'),
+          inArray(paymentSessions.status, ['pending', 'resolved']),
+        ),
+      )
+    let alreadyClaimed = existingRefunds.reduce((sum, r) => sum + r.amountCents, 0)
+    const buckets = paidList.map((entry) => {
+      const used = Math.min(entry.session.amountCents, alreadyClaimed)
+      alreadyClaimed -= used
+      return { ...entry, remaining: entry.session.amountCents - used }
+    })
+
+    const failTx = (txId: string, errorMessage: string) =>
+      tx
         .update(orderTransactions)
         .set({ status: 'failure', errorMessage, processedAt: new Date() })
-        .where(eq(orderTransactions.id, transaction.id))
-    if (!paid || !url || !live) {
-      await fail('The payments app is no longer installed: refund this payment with the provider')
-      continue
-    }
-    const session = only(
-      await conn
-        .insert(paymentSessions)
-        .values({
-          shopId,
-          orderId,
-          appId: paid.session.appId,
-          paymentMethodId: paid.session.paymentMethodId,
-          kind: 'refund',
-          amountCents: transaction.amountCents,
-          currency: transaction.currency,
-          transactionId: transaction.id,
-          expiresAt: new Date(Date.now() + REFUND_TTL_MS),
+        .where(eq(orderTransactions.id, txId))
+
+    const dispatches: DispatchItem[] = []
+    for (const { transaction } of pendingRows) {
+      let left = transaction.amountCents
+      const slices: { bucket: (typeof buckets)[number]; cents: number }[] = []
+      for (const bucket of buckets) {
+        if (left <= 0) break
+        if (bucket.remaining <= 0) continue
+        const take = Math.min(left, bucket.remaining)
+        bucket.remaining -= take
+        left -= take
+        slices.push({ bucket, cents: take })
+      }
+      // Fallback if historical adjustments exceeded recorded session amounts: attach remainder to latest payment
+      if (left > 0 && buckets[0]) {
+        slices.push({ bucket: buckets[0], cents: left })
+      }
+      const firstSlice = slices[0]
+      if (!firstSlice) {
+        await failTx(transaction.id, 'The payments app is no longer installed: refund this payment with the provider')
+        continue
+      }
+
+      if (firstSlice.cents !== transaction.amountCents) {
+        await tx
+          .update(orderTransactions)
+          .set({ amountCents: firstSlice.cents })
+          .where(eq(orderTransactions.id, transaction.id))
+      }
+
+      for (const [idx, slice] of slices.entries()) {
+        const { bucket, cents } = slice
+        let txId = transaction.id
+        if (idx > 0) {
+          const [splitTx] = await tx
+            .insert(orderTransactions)
+            .values({
+              orderId,
+              kind: 'refund',
+              status: 'pending',
+              gateway: transaction.gateway,
+              amountCents: cents,
+              currency: transaction.currency,
+            })
+            .returning({ id: orderTransactions.id })
+          if (!splitTx) continue
+          txId = splitTx.id
+        }
+        const url = bucket.method?.refundSessionUrl
+        const live = await installed(tx, shopId, bucket.session.appId)
+        if (!url || !live) {
+          await failTx(txId, 'The payments app is no longer installed: refund this payment with the provider')
+          continue
+        }
+        const session = only(
+          await tx
+            .insert(paymentSessions)
+            .values({
+              shopId,
+              orderId,
+              appId: bucket.session.appId,
+              paymentMethodId: bucket.session.paymentMethodId,
+              kind: 'refund',
+              amountCents: cents,
+              currency: transaction.currency,
+              transactionId: txId,
+              expiresAt: new Date(Date.now() + REFUND_TTL_MS),
+            })
+            .returning(),
+        )
+        dispatches.push({
+          session,
+          transactionId: txId,
+          url,
+          orderNumber: order.orderNumber,
+          paidSessionId: bucket.session.id,
+          paidExternalId: bucket.session.externalId,
         })
-        .returning(),
-    )
+      }
+    }
+    return dispatches
+  })
+
+  const instance = planned.length > 0 ? await instanceUrl() : ''
+  for (const item of planned) {
     try {
-      await post(url, session.id, {
+      await post(item.url, item.session.id, {
         kind: 'refund',
-        id: session.id,
-        instance: await instanceUrl(),
+        id: item.session.id,
+        instance,
         shopId,
         orderId,
-        orderNumber: order.orderNumber,
-        amount: { cents: session.amountCents, currency: session.currency },
-        payment: { sessionId: paid.session.id, externalId: paid.session.externalId },
-        expiresAt: session.expiresAt.toISOString(),
+        orderNumber: item.orderNumber,
+        amount: { cents: item.session.amountCents, currency: item.session.currency },
+        payment: { sessionId: item.paidSessionId, externalId: item.paidExternalId },
+        expiresAt: item.session.expiresAt.toISOString(),
       })
     } catch (error) {
-      log.error({ err: error, sessionId: session.id }, 'refund session failed')
-      // The app may have resolved it while answering: only close what's still open
+      log.error({ err: error, sessionId: item.session.id }, 'refund session failed')
+      // The app may have resolved it while answering: only act on what's still open
       const [current] = await conn
         .select({ status: paymentSessions.status })
         .from(paymentSessions)
-        .where(eq(paymentSessions.id, session.id))
+        .where(eq(paymentSessions.id, item.session.id))
       if (current?.status === 'pending') {
-        await close(conn, session.id, 'rejected', `Payments app unavailable: ${message(error)}`)
-        await fail(`Payments app unavailable: ${message(error)}`)
+        if (isTimeoutError(error)) {
+          // Rule 39: a timeout means the app may already have submitted the refund; keep the session open for webhooks
+          // and mark the transaction as uncertain ('error') instead of 'failure' so staff do not double-refund.
+          await conn
+            .update(orderTransactions)
+            .set({
+              status: 'error',
+              errorMessage: 'The payments app timed out before confirming: check the provider before refunding again',
+              processedAt: new Date(),
+            })
+            .where(eq(orderTransactions.id, item.transactionId))
+        } else {
+          const reason = `Payments app unavailable: ${message(error)}`
+          await close(conn, item.session.id, 'rejected', reason)
+          await conn
+            .update(orderTransactions)
+            .set({ status: 'failure', errorMessage: reason, processedAt: new Date() })
+            .where(eq(orderTransactions.id, item.transactionId))
+        }
       }
     }
   }
@@ -379,6 +498,14 @@ export async function resolve(shopId: string, appId: string, id: string, input: 
           .returning({ id: orderTransactions.id }),
       )
       transactionId = sale.id
+      const money = await orderService.moneyOf(tx, session.orderId)
+      if (money.taken > order.totalCents) {
+        log.warn(
+          { shopId, orderId: session.orderId, takenCents: money.taken, totalCents: order.totalCents },
+          'order overpaid by %d minor units',
+          money.taken - order.totalCents,
+        )
+      }
       await tx.update(orders).set({ financialStatus: 'paid', updatedAt: now }).where(eq(orders.id, session.orderId))
       await emit(tx, shopId, 'order.paid', () => orderService.getById(shopId, session.orderId, tx))
       await orderEvent.run(tx, {
@@ -395,10 +522,18 @@ export async function resolve(shopId: string, appId: string, id: string, input: 
       }
       // Refunded once everything taken is back; until then the order shows what part
       const money = await orderService.moneyOf(tx, session.orderId)
+      const fullyRefunded = money.refunded >= money.taken
       await tx
         .update(orders)
-        .set({ financialStatus: money.refunded >= money.taken ? 'refunded' : 'partially_refunded', updatedAt: now })
+        .set({ financialStatus: fullyRefunded ? 'refunded' : 'partially_refunded', updatedAt: now })
         .where(eq(orders.id, session.orderId))
+      if (money.taken > 0) {
+        const retainedCents = Math.max(0, money.taken - money.refunded)
+        await orderRefundSettled.run(tx, { shopId, orderId: session.orderId, retainedCents })
+        if (fullyRefunded) {
+          await orderFullyRefunded.run(tx, { shopId, orderId: session.orderId })
+        }
+      }
     }
     const updated = only(
       await tx
@@ -499,7 +634,8 @@ export async function expireDue(limit: number | undefined, conn: Conn) {
         eq(paymentSessions.kind, 'payment'),
         lte(paymentSessions.expiresAt, now),
         isNull(orders.cancelledAt),
-        eq(orders.financialStatus, 'pending'),
+        eq(orders.fulfillmentStatus, 'unfulfilled'),
+        inArray(orders.financialStatus, ['pending', 'partially_paid']),
         notExists(
           conn
             .select({ id: later.id })
@@ -516,9 +652,12 @@ export async function expireDue(limit: number | undefined, conn: Conn) {
     )
     .limit(limit)
   for (const { shopId, orderId } of abandoned) {
-    await orderService.cancel(shopId, orderId, { reason: 'declined', restock: true }, conn).catch((error: unknown) => {
-      log.error({ err: error, orderId }, 'cancelling the unpaid order failed')
-    })
+    await cancelOrder(shopId, orderId, { reason: 'declined', restock: true, onlyIfUnpaid: true }, conn).catch(
+      (error: unknown) => {
+        if (error instanceof OrderError && error.code === 'INVALID_STATUS_TRANSITION') return
+        log.error({ err: error, orderId }, 'cancelling the unpaid order failed')
+      },
+    )
   }
 
   // Unpaid orders with no payment attempt open (bank transfer, or a payments app that was down at checkout) have no

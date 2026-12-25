@@ -1,0 +1,37 @@
+const ANNOUNCEMENT_KEY = 'layla-announcement-closed'
+const announcement = document.querySelector<HTMLElement>('[data-announcement]')
+if (announcement) {
+  const id = announcement.dataset.announcement!
+  try { if (localStorage.getItem(ANNOUNCEMENT_KEY) === id) announcement.remove() } catch { /* ignore */ }
+  const slides = [...announcement.querySelectorAll<HTMLElement>('[data-announcement-slide]')]
+  if (slides.length > 1) {
+    let current = 0
+    let paused = false
+    announcement.addEventListener('mouseenter', () => (paused = true))
+    announcement.addEventListener('mouseleave', () => (paused = false))
+    setInterval(() => {
+      if (paused) return
+      slides[current]!.hidden = true
+      current = (current + 1) % slides.length
+      slides[current]!.hidden = false
+    }, Number(announcement.dataset.speed || 5) * 1000)
+  }
+  announcement.querySelector('[data-announcement-close]')?.addEventListener('click', () => {
+    announcement.remove()
+    try { localStorage.setItem(ANNOUNCEMENT_KEY, id) } catch { /* ignore */ }
+  })
+}
+
+document.querySelector<HTMLSelectElement>('[data-sort]')?.addEventListener('change', (e) => {
+  const url = new URL((e.target as HTMLSelectElement).value, location.href)
+  if (url.origin === location.origin) location.href = url.href
+})
+
+for (const tabs of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
+  tabs.addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')
+    if (!tab) return
+    tabs.querySelectorAll<HTMLElement>('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)))
+    tabs.querySelectorAll<HTMLElement>('[data-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== tab.dataset.tab))
+  })
+}

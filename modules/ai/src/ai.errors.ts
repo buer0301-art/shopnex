@@ -13,9 +13,12 @@ export const AiError = defineError('AiError', {
   GENERATION_NOT_FOUND: 'NOT_FOUND',
   // The provider (built in or an app) failed, timed out or answered something that doesn't match the output
   PROVIDER_FAILED: 'BAD_GATEWAY',
-  // Settings → AI: no key to use, or the provider refused the key or model
+  // Settings → AI: no key to use, missing base URL, or the provider refused the key or model
   KEY_REQUIRED: 'BAD_REQUEST',
+  BASE_URL_REQUIRED: 'BAD_REQUEST',
   INVALID_PROVIDER_KEY: 'BAD_REQUEST',
+  IMAGE_PROVIDER_UNAVAILABLE: 'BAD_REQUEST',
+  INVALID_IMAGE_INPUT: 'BAD_REQUEST',
 })
 export type AiError = InstanceType<typeof AiError>
 export type AiErrorCode = ErrorCode<typeof AiError>

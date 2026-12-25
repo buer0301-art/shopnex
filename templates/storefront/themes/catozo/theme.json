@@ -1,0 +1,428 @@
+{
+  "id": "catozo",
+  "name": "Catozo",
+  "version": "1.0.0",
+  "settings": [
+    {
+      "id": "logo",
+      "label": "Logo",
+      "info": "Image URL. Without one, the shop name is shown.",
+      "group": "Brand",
+      "type": "image"
+    },
+    {
+      "id": "logo_width",
+      "label": "Logo width",
+      "group": "Brand",
+      "type": "range",
+      "min": 60,
+      "max": 300,
+      "step": 10,
+      "unit": "px",
+      "default": 150
+    },
+    {
+      "id": "favicon",
+      "label": "Favicon",
+      "group": "Brand",
+      "type": "image",
+      "info": "The small icon in the browser tab. A square image, at least 32×32 pixels. Without one, the theme's own is used"
+    },
+    {
+      "id": "accent_color",
+      "label": "Accent color",
+      "info": "Warm terracotta buttons, prices and highlights",
+      "group": "Colors",
+      "type": "color",
+      "default": "#ed6436"
+    },
+    {
+      "id": "secondary_color",
+      "label": "Secondary color",
+      "info": "Meadow green announcement bar and natural accents",
+      "group": "Colors",
+      "type": "color",
+      "default": "#5f8e3e"
+    },
+    {
+      "id": "background_color",
+      "label": "Background color",
+      "group": "Colors",
+      "type": "color",
+      "default": "#ffffff"
+    },
+    {
+      "id": "text_color",
+      "label": "Text color",
+      "group": "Colors",
+      "type": "color",
+      "default": "#1f2421"
+    },
+    {
+      "id": "surface_color",
+      "label": "Panel color",
+      "info": "Warm cream background for hero, filters and footer",
+      "group": "Colors",
+      "type": "color",
+      "default": "#faf7f2"
+    },
+    {
+      "id": "sale_color",
+      "label": "Sale color",
+      "group": "Colors",
+      "type": "color",
+      "default": "#e53935"
+    },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Quicksand", "label": "Quicksand" },
+        { "value": "Nunito", "label": "Nunito" },
+        { "value": "Fredoka", "label": "Fredoka" },
+        { "value": "Plus Jakarta Sans", "label": "Plus Jakarta Sans" }
+      ],
+      "default": "Quicksand"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Quicksand", "label": "Quicksand" },
+        { "value": "Nunito", "label": "Nunito" },
+        { "value": "DM Sans", "label": "DM Sans" },
+        { "value": "Inter", "label": "Inter" }
+      ],
+      "default": "Quicksand"
+    },
+    {
+      "id": "show_language_selector",
+      "label": "Show language selector",
+      "group": "Header",
+      "type": "checkbox",
+      "default": false
+    },
+    {
+      "id": "newsletter_heading",
+      "label": "Newsletter heading",
+      "group": "Footer",
+      "type": "text",
+      "default": "Join our pet care club"
+    },
+    {
+      "id": "newsletter_action",
+      "label": "Newsletter form URL",
+      "info": "Your email tool's form action URL. Empty hides the signup box.",
+      "group": "Footer",
+      "type": "url"
+    },
+    {
+      "id": "newsletter_field",
+      "label": "Newsletter email field name",
+      "group": "Footer",
+      "type": "text",
+      "default": "email"
+    },
+    {
+      "id": "footer_text",
+      "label": "Footer text",
+      "group": "Footer",
+      "type": "textarea",
+      "default": "Everyday essentials thoughtfully selected for curious dogs, cozy cats, and the people who care for them."
+    },
+    {
+      "id": "copyright",
+      "label": "Copyright line",
+      "group": "Footer",
+      "type": "text"
+    },
+    {
+      "id": "shipping_text",
+      "label": "Shipping & returns",
+      "group": "Footer",
+      "type": "textarea"
+    },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "closable", "label": "Allow closing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Text", "type": "text", "default": "Fresh everyday essentials for dogs and cats" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Pet lifestyle hero",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Everyday Pet Essentials" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Accessories For Every Paw" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Thoughtfully designed harnesses, cozy beds, and nutritious treats crafted for playful companions." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/catozo/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Shop now" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url" }
+      ]
+    },
+    "mosaic-showcase": {
+      "name": "2×3 Checkerboard mosaic",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "We Can Keep Them Happy" },
+        { "id": "subheading", "label": "Subheading", "type": "textarea", "default": "Explore curated gear, cozy layers, and wholesome treats tailored to every daily adventure." }
+      ],
+      "blocks": {
+        "photo": {
+          "name": "Photo tile",
+          "settings": [
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "caption", "label": "Fallback label", "type": "text", "default": "Playtime Favorites" },
+            { "id": "collection", "label": "Collection", "type": "collection" },
+            { "id": "link", "label": "Custom link", "type": "url" }
+          ]
+        },
+        "card": {
+          "name": "Spotlight card",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Cozy Walk Essentials" },
+            { "id": "text", "label": "Description", "type": "textarea", "default": "Soft breathable fabrics and ergonomic fits built for comfort." },
+            { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop now" },
+            { "id": "collection", "label": "Collection", "type": "collection" },
+            { "id": "link", "label": "Custom link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 9
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Popular Picks" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Everyday favorites loved by pets and owners" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "count", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 4, "default": 8 },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Browse all products" }
+      ]
+    },
+    "promo-banner": {
+      "name": "Full-width lifestyle banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Natural Nutrition" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Wholesome Pet Food Shop" },
+        { "id": "text", "label": "Text", "type": "textarea", "default": "Air-dried recipes and nutrient-rich daily meals made with simple, honest ingredients." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/catozo/promo.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop now" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "deal-showcase": {
+      "name": "Spotlight product row",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Seasonal Spotlight" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Hand-picked essentials for this season" },
+        { "id": "products", "label": "Hand-picked products", "type": "product_list", "limit": 4 },
+        { "id": "collection", "label": "Fallback collection", "type": "collection" }
+      ]
+    },
+    "editorial-stories": {
+      "name": "Alternating pet care stories",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Pet Care Journal" },
+        { "id": "subheading", "label": "Subheading", "type": "text", "default": "Practical notes on comfort, training, and outdoor fun" }
+      ],
+      "blocks": {
+        "story": {
+          "name": "Story row",
+          "settings": [
+            { "id": "eyebrow", "label": "Category", "type": "text", "default": "Care Guide" },
+            { "id": "title", "label": "Title", "type": "text", "default": "Choosing the Right Travel Carrier" },
+            { "id": "text", "label": "Summary", "type": "textarea", "default": "Measure length and height carefully so your companion can stretch and rest calmly on every trip." },
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "button_label", "label": "Button label", "type": "text", "default": "Read more" },
+            { "id": "link", "label": "Link", "type": "url", "default": "/products" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "gallery-strip": {
+      "name": "Community photo strip",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Community Moments" },
+        { "id": "handle", "label": "Social handle", "type": "text" }
+      ],
+      "blocks": {
+        "photo": {
+          "name": "Photo",
+          "settings": [
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "caption", "label": "Alt text", "type": "text" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 10
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "About Our Store" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [
+        { "id": "html", "label": "HTML", "type": "code", "language": "html" }
+      ]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": {
+          "name": "Menu column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "menu", "label": "Menu", "type": "link_list" }
+          ]
+        },
+        "text": {
+          "name": "Text column",
+          "settings": [
+            { "id": "heading", "label": "Heading", "type": "text" },
+            { "id": "text", "label": "Text", "type": "textarea" }
+          ]
+        }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        {
+          "id": "announcement-bar",
+          "type": "announcement-bar",
+          "settings": { "speed": 5, "closable": true },
+          "blocks": []
+        },
+        {
+          "id": "footer",
+          "type": "footer",
+          "settings": {},
+          "blocks": []
+        }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "mosaic-showcase",
+          "type": "mosaic-showcase",
+          "settings": {},
+          "blocks": [
+            { "id": "m1", "type": "photo", "settings": { "caption": "Cozy Bandanas", "image": "/shopnex/assets/catozo/mosaic-1.jpg" } },
+            { "id": "m2", "type": "card", "settings": { "title": "Handmade Bandanas", "text": "Soft breathable cotton styles cut for everyday comfort.", "button_label": "Shop now" } },
+            { "id": "m3", "type": "photo", "settings": { "caption": "Walk Gear", "image": "/shopnex/assets/catozo/mosaic-2.jpg" } },
+            { "id": "m4", "type": "card", "settings": { "title": "Walk & Travel Gear", "text": "Durable harnesses, carriers, and leashes built for daily outings.", "button_label": "Shop now" } },
+            { "id": "m5", "type": "photo", "settings": { "caption": "Playtime Toys", "image": "/shopnex/assets/catozo/mosaic-3.jpg" } },
+            { "id": "m6", "type": "card", "settings": { "title": "Interactive Toys", "text": "Engaging enrichment essentials designed for curious companions.", "button_label": "Shop now" } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "count": 8 } },
+        { "id": "promo-banner", "type": "promo-banner", "settings": {} },
+        { "id": "deal-showcase", "type": "deal-showcase", "settings": {} },
+        {
+          "id": "editorial-stories",
+          "type": "editorial-stories",
+          "settings": {},
+          "blocks": [
+            { "id": "s1", "type": "story", "settings": { "eyebrow": "Outdoor Care", "title": "Daily Walk Routines Made Simple", "text": "Pair lightweight harnesses with reflective accents for comfortable morning and evening strolls.", "image": "/shopnex/assets/catozo/story-1.jpg", "button_label": "Explore gear" } },
+            { "id": "s2", "type": "story", "settings": { "eyebrow": "Home Comfort", "title": "Creating a Calm Resting Corner", "text": "Washable bolsters and breathable mats help pets settle in after energetic playtime.", "image": "/shopnex/assets/catozo/story-2.jpg", "button_label": "Shop bedding" } }
+          ]
+        },
+        {
+          "id": "gallery-strip",
+          "type": "gallery-strip",
+          "settings": {},
+          "blocks": [
+            { "id": "g1", "type": "photo", "settings": { "caption": "Community pet moment 1", "image": "/shopnex/assets/catozo/mosaic-1.jpg" } },
+            { "id": "g2", "type": "photo", "settings": { "caption": "Community pet moment 2", "image": "/shopnex/assets/catozo/mosaic-2.jpg" } },
+            { "id": "g3", "type": "photo", "settings": { "caption": "Community pet moment 3", "image": "/shopnex/assets/catozo/mosaic-3.jpg" } },
+            { "id": "g4", "type": "photo", "settings": { "caption": "Community pet moment 4", "image": "/shopnex/assets/catozo/story-1.jpg" } },
+            { "id": "g5", "type": "photo", "settings": { "caption": "Community pet moment 5", "image": "/shopnex/assets/catozo/story-2.jpg" } }
+          ]
+        }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "meadow": {
+      "name": "Meadow Fresh",
+      "description": "Botanical green accents paired with a soft sage-tinted canvas",
+      "settings": {
+        "accent_color": "#3f7d44",
+        "secondary_color": "#ed6436",
+        "background_color": "#ffffff",
+        "text_color": "#1c261e",
+        "surface_color": "#f4f8f3",
+        "heading_font": "Nunito",
+        "body_font": "Nunito"
+      }
+    },
+    "honey": {
+      "name": "Warm Honey",
+      "description": "Amber-honey highlights with cozy cream panels",
+      "settings": {
+        "accent_color": "#d9822b",
+        "secondary_color": "#5f8e3e",
+        "background_color": "#ffffff",
+        "text_color": "#261f18",
+        "surface_color": "#fdf8f0",
+        "heading_font": "Fredoka",
+        "body_font": "DM Sans"
+      }
+    }
+  }
+}

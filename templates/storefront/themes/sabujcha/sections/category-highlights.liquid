@@ -1,0 +1,26 @@
+{%- assign items = section.blocks -%}
+{%- if items.size > 0 -%}
+<section class="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+  <div class="mb-10 text-center">
+    {%- if section.settings.eyebrow != blank -%}<span class="eyebrow">{{ section.settings.eyebrow }}</span>{%- endif -%}
+    <h2 class="section-title m-0 mt-1.5">{{ section.settings.heading }}</h2>
+  </div>
+  <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    {%- for block in items -%}
+      <a href="{{ block.settings.link | default: '/products' }}" {{ block.shopify_attributes }} class="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-acc/40 hover:bg-page hover:shadow-md">
+        <div>
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-acc/12 font-display text-[15px] font-semibold text-acc">0{{ forloop.index }}</span>
+          <h3 class="font-display m-0 mt-4 text-[21px] font-semibold text-ink transition group-hover:text-acc">{{ block.settings.title }}</h3>
+          {%- if block.settings.text != blank -%}
+            <p class="m-0 mt-2 text-[13px] leading-[1.7] text-ink-2">{{ block.settings.text }}</p>
+          {%- endif -%}
+        </div>
+        <span class="mt-5 inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] uppercase text-acc">
+          {{ block.settings.cta | default: 'Explore' }}
+          {% render 'icon', name: 'arrow-right', class: 'ico-sm transition group-hover:translate-x-1' %}
+        </span>
+      </a>
+    {%- endfor -%}
+  </div>
+</section>
+{%- endif -%}

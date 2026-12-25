@@ -262,7 +262,7 @@ function CredentialsView({ title, credentials }: { title: string; credentials: C
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           Give these to the app&apos;s developer (<code>SHOPNEX_CLIENT_ID</code>, <code>SHOPNEX_APP_KEY</code>). The
-          private key is shown only now and never stored here: ShopNex keeps the public half. Rotate it if it&apos;s
+          private key is shown only now and never stored here: ShopZero keeps the public half. Rotate it if it&apos;s
           lost.
         </DialogDescription>
       </DialogHeader>

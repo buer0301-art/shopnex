@@ -94,10 +94,14 @@ export function CreateShopDialog({ tenantId, inventory, currentId, onClose }: {
   tenantId: string; inventory: Inventory; currentId: string; onClose: () => void
 }) {
   const { locale, t } = useAdminLocale()
+  const [initMode, setInitMode] = useState<'template' | 'clone' | 'empty'>('template')
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('__default__')
   const [source, setSource] = useState('')
   const [validation, setValidation] = useState('')
   const requestId = useRef<string | null>(null)
   const refresh = useRefreshShops()
+  const templatesQuery = useQuery(orpc.admin.tenants.templates.queryOptions())
+  const defaultTemplate = templatesQuery.data?.find((item) => item.isDefault) ?? templatesQuery.data?.[0]
   const create = useMutation(orpc.admin.tenants.shops.create.mutationOptions({
     onSuccess: async () => {
       toast.success(t('Shop created'))
@@ -116,16 +120,33 @@ export function CreateShopDialog({ tenantId, inventory, currentId, onClose }: {
       <form onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        const clone = source ? { sourceShopId: source, themes: form.has('themes'), fields: form.has('fields'), catalog: form.has('catalog') } : undefined
+        if (initMode === 'clone' && !source) {
+          setValidation(t('Choose a shop in this tenant'))
+          return
+        }
+        const clone = initMode === 'clone' && source
+          ? { sourceShopId: source, themes: form.has('themes'), fields: form.has('fields'), catalog: form.has('catalog') }
+          : undefined
         if (clone && !clone.themes && !clone.fields && !clone.catalog) {
           setValidation(t('Select at least one item to copy'))
           return
         }
+        const templateId =
+          initMode === 'empty'
+            ? null
+            : initMode === 'template'
+              ? (selectedTemplateId === '__default__' ? undefined : selectedTemplateId)
+              : undefined
         setValidation('')
         requestId.current ??= crypto.randomUUID()
         create.mutate({
-          requestId: requestId.current, tenantId, name: String(form.get('name')).trim(),
-          currency: String(form.get('currency')), subdomain: String(form.get('subdomain')).trim().toLowerCase() || undefined, clone,
+          requestId: requestId.current,
+          tenantId,
+          name: String(form.get('name')).trim(),
+          currency: String(form.get('currency')),
+          subdomain: String(form.get('subdomain')).trim().toLowerCase() || undefined,
+          clone,
+          templateId,
         })
       }}>
         <fieldset className="grid gap-4" disabled={create.isPending}>
@@ -136,17 +157,59 @@ export function CreateShopDialog({ tenantId, inventory, currentId, onClose }: {
               {currencyOptionsIn(locale).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <label className="grid gap-1.5">{t('Copy from another shop')}
-            <select className={select} value={source} onChange={(event) => setSource(event.target.value)}>
-              <option value="">{t('Start with an empty shop')}</option>
-              {inventory.items.map((shop) => <option key={shop.id} value={shop.id}>{shop.name} · {shop.subdomain}</option>)}
+          <label className="grid gap-1.5">{t('Initialization mode')}
+            <select
+              className={select}
+              value={initMode}
+              onChange={(event) => {
+                setValidation('')
+                setInitMode(event.target.value as 'template' | 'clone' | 'empty')
+              }}
+            >
+              <option value="template">{t('Use platform shop template')}</option>
+              <option value="clone">{t('Copy from another shop')}</option>
+              <option value="empty">{t('Start with an empty shop')}</option>
             </select>
           </label>
-          {source && <div className="grid gap-2 rounded-lg border p-3">
-            {([['themes', 'Theme settings and files'], ['fields', 'Custom field definitions'], ['catalog', 'Products and collections']] as const).map(([key, label]) =>
-              <label key={key} className="flex items-center gap-2"><input type="checkbox" name={key} defaultChecked />{t(label)}</label>)}
-            <p className="text-xs text-muted-foreground">{t('Products start as drafts. Review prices and stock before publishing.')}</p>
-          </div>}
+          {initMode === 'template' && (
+            <label className="grid gap-1.5">
+              {t('Shop template')}
+              <select
+                className={select}
+                value={selectedTemplateId}
+                onChange={(event) => setSelectedTemplateId(event.target.value)}
+              >
+                <option value="__default__">
+                  {defaultTemplate
+                    ? t('Platform default ({name})', { name: defaultTemplate.name })
+                    : t('Default template')}
+                </option>
+                {(templatesQuery.data ?? [])
+                  .filter((tpl) => !tpl.isDefault)
+                  .map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} · {t(`Category: ${tpl.category}`)}
+                      {tpl.stats.productsCount > 0 ? ` (${t('{count} products', { count: tpl.stats.productsCount })})` : ''}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {initMode === 'clone' && (
+            <>
+              <label className="grid gap-1.5">{t('Copy from another shop')}
+                <select className={select} value={source} onChange={(event) => setSource(event.target.value)}>
+                  <option value="">{t('Choose a reference shop…')}</option>
+                  {inventory.items.map((shop) => <option key={shop.id} value={shop.id}>{shop.name} · {shop.subdomain}</option>)}
+                </select>
+              </label>
+              {source && <div className="grid gap-2 rounded-lg border p-3">
+                {([['themes', 'Theme settings and files'], ['fields', 'Custom field definitions'], ['catalog', 'Products and collections']] as const).map(([key, label]) =>
+                  <label key={key} className="flex items-center gap-2"><input type="checkbox" name={key} defaultChecked />{t(label)}</label>)}
+                <p className="text-xs text-muted-foreground">{t('Products start as drafts. Review prices and stock before publishing.')}</p>
+              </div>}
+            </>
+          )}
           {(validation || create.error) && <p role="alert" className="text-destructive">{validation || t(create.error!.message)}</p>}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>{t('Cancel')}</DialogClose>

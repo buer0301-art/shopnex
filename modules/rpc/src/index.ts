@@ -40,6 +40,13 @@ export interface Resolvers {
   token(bearer: string): Promise<{ shop: Shop; token: ApiToken } | null>
   /** Whether a token's scopes allow what a route needs (write includes read) */
   hasScope(scopes: readonly ApiScope[], needed: ApiScope): boolean
+  /** Optional hook notified after a non-GET shop-scoped procedure succeeds (used for edge cache invalidation) */
+  onShopMutation?(event: {
+    shopId: string
+    method: string
+    routePath: string
+    rpcPath: readonly string[]
+  }): void
 }
 
 // On globalThis so a dev server that loads this file twice (hot reload) still finds what was registered
@@ -109,10 +116,29 @@ export function createProcedures(mapError: ErrorMapper = () => undefined) {
     return tenant
   }
 
+  function notifyMutation(
+    shopId: string,
+    procedure: { '~orpc': { route: { method?: string; path?: string } } },
+    rpcPath: readonly string[],
+  ) {
+    const hook = resolvers().onShopMutation
+    if (!hook) return
+    const method = (procedure['~orpc'].route.method ?? 'POST').toUpperCase()
+    if (method === 'GET' || method === 'HEAD') return
+    hook({
+      shopId,
+      method,
+      routePath: procedure['~orpc'].route.path ?? '',
+      rpcPath,
+    })
+  }
+
   // Admin procedures: signed-in member of the active shop, or a super admin
-  const admin = authed.use(async ({ context, next }) => {
+  const admin = authed.use(async ({ context, next, path, procedure }) => {
     const tenant = await staffTenant(context)
-    return next({ context: { shop: tenant.shop, role: tenant.role, superAdmin: tenant.superAdmin } })
+    const result = await next({ context: { shop: tenant.shop, role: tenant.role, superAdmin: tenant.superAdmin } })
+    notifyMutation(tenant.shop.id, procedure, path)
+    return result
   })
 
   // Who is calling an admin API procedure: staff (token null) or an API token (role and userId null)
@@ -129,7 +155,7 @@ export function createProcedures(mapError: ErrorMapper = () => undefined) {
   // Admin API for apps: a staff session (same access as `admin`) or a bearer token, which only gets what
   // `scoped()` allows: an API token (sk_…) or an app's 1-hour access token (a JWT from /oauth/token). A bearer
   // header wins over the cookie.
-  const adminOrToken = pub.use(async ({ context, next }) => {
+  const adminOrToken = pub.use(async ({ context, next, path, procedure }) => {
     const bearer = context.headers.get('authorization')?.match(BEARER)?.[1]
     let caller: ApiCaller
     if (bearer) {
@@ -148,7 +174,9 @@ export function createProcedures(mapError: ErrorMapper = () => undefined) {
         userId: session.user.id,
       }
     }
-    return next({ context: caller })
+    const result = await next({ context: caller })
+    notifyMutation(caller.shop.id, procedure, path)
+    return result
   })
 
   // Staff always pass; tokens need the scope (write_* includes read_*)

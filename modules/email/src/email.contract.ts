@@ -87,7 +87,7 @@ export const notificationOutput = z.object({
   defaults: z.object({ subject: z.string(), body: z.string() }),
 })
 export const notificationDeliveryOutput = createSelectSchema(emailDeliveries, {
-  notification: z.enum([...NOTIFICATIONS, 'custom']),
+  notification: z.enum([...NOTIFICATIONS, 'custom', 'gift_card']),
   status: z.enum(['pending', 'failed', 'sent', 'skipped']),
 }).pick({
   id: true,

@@ -7,3 +7,9 @@
 	not host {$ADMIN_HOST}
 }
 redir @shopAdmin https://{$ADMIN_HOST}{uri} 308
+
+@shopBlockedApi {
+	path /api/auth/* /api/rpc/* /api/platform /api/platform/*
+	not host {$ADMIN_HOST}
+}
+respond @shopBlockedApi 404

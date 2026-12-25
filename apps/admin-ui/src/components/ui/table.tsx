@@ -63,7 +63,7 @@ function TableCell({ className, children, ...props }: React.ComponentProps<'td'>
       className={cn('p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0', className)}
       {...props}
     >
-      <LocalizedContent>{children}</LocalizedContent>
+      {children}
     </td>
   )
 }

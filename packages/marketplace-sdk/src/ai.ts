@@ -80,6 +80,55 @@ export const aiCapabilities = {
       collections: z.array(z.string().trim().min(1).max(200)).max(20),
     }),
   },
+  'product.title': {
+    version: 1,
+    subject: 'product',
+    input: z.object({
+      tone: z.enum(AI_TONES).optional(),
+      targetKeywords: z.string().trim().max(200).optional(),
+      instructions: instructions.optional(),
+    }),
+    output: z.object({
+      candidates: z
+        .array(
+          z.object({
+            style: z.enum(['seo', 'conversion', 'brand']),
+            title: z.string().trim().min(1).max(200),
+            rationale: z.string().trim().max(300),
+          }),
+        )
+        .min(1)
+        .max(5),
+    }),
+  },
+  'product.optimize_full': {
+    version: 1,
+    subject: 'product',
+    input: z.object({
+      tone: z.enum(AI_TONES).optional(),
+      targetKeywords: z.string().trim().max(200).optional(),
+      instructions: instructions.optional(),
+    }),
+    output: z.object({
+      title: z.string().trim().min(1).max(200),
+      slug: z.string().trim().min(1).max(160),
+      descriptionHtml: z.string().trim().min(1).max(100_000),
+      seo: seoOutput,
+      productType: z.string().trim().max(100),
+      tags: z.array(z.string().trim().min(1).max(50)).max(20),
+      collections: z.array(z.string().trim().min(1).max(200)).max(20),
+      complianceWarnings: z
+        .array(
+          z.object({
+            term: z.string().trim().min(1).max(120),
+            category: z.enum(['trademark', 'medical_claim', 'prohibited_claim']),
+            reason: z.string().trim().min(1).max(300),
+            safeReplacement: z.string().trim().max(200),
+          }),
+        )
+        .max(20),
+    }),
+  },
   'collection.description': {
     version: 1,
     subject: 'collection',

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One command for local development with both consoles and one storefront template.
 //
-//   pnpm dev                                     admin (:3000) + platform (:3001) + the storefront (:4321, templates/storefront)
+//   pnpm dev                                     admin (:3100) + platform (:3101) + the storefront (:4321, templates/storefront)
 //   STOREFRONT=<folder> pnpm dev                 pick another template (folder name in templates/)
 //   STOREFRONT=none pnpm dev                     both consoles only
 //   STOREFRONT_PORT=4400 pnpm dev                template port
@@ -21,8 +21,8 @@ const DEFAULT_TEMPLATE = 'storefront'
 const envPath = join(root, '.env')
 const envFile = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {}
 const envFileValue = (name) => process.env[name] ?? envFile[name]
-const APP_URL = envFileValue('APP_URL') || 'http://localhost:3000'
-const PLATFORM_URL = envFileValue('PLATFORM_URL') || 'http://localhost:3001'
+const APP_URL = envFileValue('APP_URL') || 'http://localhost:3100'
+const PLATFORM_URL = envFileValue('PLATFORM_URL') || 'http://localhost:3101'
 
 const template = process.env.STOREFRONT ?? DEFAULT_TEMPLATE
 const templatePort = process.env.STOREFRONT_PORT ?? '4321'

@@ -484,6 +484,55 @@
       "when": 1797303736009,
       "tag": "0068_theme_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797318491839,
+      "tag": "0069_storefront_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797409143412,
+      "tag": "0070_tenant_validity",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797411353171,
+      "tag": "0071_domain_ssl_certificates",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797416355925,
+      "tag": "0072_platform_system_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797500211013,
+      "tag": "0073_rich_carmella_unuscione",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797514089064,
+      "tag": "0074_tenant_ai_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797580783249,
+      "tag": "0075_shop_templates",
+      "breakpoints": true
     }
   ]
 }

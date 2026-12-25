@@ -1,0 +1,37 @@
+{
+  "name": "@shopnex/analytics",
+  "description": "Consent-aware storefront events, merchant behavior reports and tracking settings",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/analytics.schema.ts",
+    "./contract": "./src/analytics.contract.ts",
+    "./router": "./src/analytics.router.ts",
+    "./module": "./src/analytics.module.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "tsx --test \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@shopnex/cart": "workspace:*",
+    "@shopnex/catalog": "workspace:*",
+    "@shopnex/core": "workspace:*",
+    "@shopnex/db": "workspace:*",
+    "@shopnex/kit": "workspace:*",
+    "@shopnex/log": "workspace:*",
+    "@shopnex/orders": "workspace:*",
+    "@shopnex/rpc": "workspace:*",
+    "@shopnex/storefront-sdk": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@orpc/server": "catalog:",
+    "@shopnex/gift-cards": "workspace:*",
+    "@shopnex/payments": "workspace:*",
+    "@types/node": "catalog:",
+    "tsx": "^4.23.15"
+  }
+}

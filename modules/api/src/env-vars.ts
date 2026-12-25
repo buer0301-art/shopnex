@@ -78,12 +78,6 @@ export const ENV_VARS: EnvVar[] = [
       'Public origin of the independent Platform app. Required to issue and consume shop impersonation credentials. APP_URL identifies the receiving tenant admin.',
   },
   {
-    name: 'AUTH_COOKIE_DOMAIN',
-    required: false,
-    description:
-      'Shared Better Auth cookie domain for the Platform and tenant admin origins. Set it to a parent domain operated by the same deployment when the two apps use different hostnames.',
-  },
-  {
     name: 'BETTER_AUTH_URL',
     required: false,
     description: 'The old name of `APP_URL`, still read when `APP_URL` is unset.',
@@ -112,7 +106,39 @@ export const ENV_VARS: EnvVar[] = [
     name: 'PLATFORM_PUBLIC_INGRESS',
     required: false,
     description:
-      'Public IP address or hostname of the deployment ingress. Platform compares wildcard DNS with this entry. TLS remains managed by your reverse proxy or hosting platform.',
+      'Public IP address or CNAME target of the edge ingress (e.g. `shops.example.com` behind Cloudflare for SaaS). Platform compares wildcard DNS with this entry and shows it to merchants setting up CNAME/ALIAS records.',
+  },
+  {
+    name: 'DIRECT_PUBLIC_INGRESS',
+    required: false,
+    description:
+      'Unproxied public IPv4 address or direct hostname of the origin server. Shown to merchants whose DNS registrar only supports `A` records on apex domains or who upload custom SSL certificates served directly by the origin Caddy gateway.',
+  },
+  {
+    name: 'CLOUDFLARE_ZONE_ID',
+    required: false,
+    description:
+      'Cloudflare Zone ID for Cloudflare for SaaS custom hostnames (configure together with `CLOUDFLARE_API_TOKEN`). When set, custom storefront domains automatically register for edge SSL issuance and renewal.',
+  },
+  {
+    name: 'CLOUDFLARE_API_TOKEN',
+    required: false,
+    description:
+      'Cloudflare API token with `SSL and Certificates: Edit` permission for managing Cloudflare for SaaS custom hostnames.',
+  },
+  {
+    name: 'CLOUDFLARE_CUSTOM_CERT_ENABLED',
+    required: false,
+    default: 'false',
+    description:
+      'Set to `true` on Cloudflare Enterprise zones to upload merchant custom SSL certificates directly to Cloudflare Custom Hostnames instead of serving them from the origin Caddy gateway.',
+  },
+  {
+    name: 'CERTS_DIR',
+    required: false,
+    default: '.data/certs',
+    description:
+      'Directory where uploaded custom SSL certificates and Caddy TLS config fragments are written (`/data/certs` in Docker). Keep it on a persistent volume or let ShopNex re-materialize it from PostgreSQL at start.',
   },
   {
     name: 'SIGNUP_RATE_PER_IP',
@@ -158,7 +184,8 @@ export const ENV_VARS: EnvVar[] = [
     name: 'FILES_DIR',
     required: false,
     default: '.data/files',
-    description: 'Local storage when neither shop nor platform S3 is configured.',
+    description:
+      'Local storage when neither shop nor platform S3 is configured. The Docker image defaults it to `/data/files` (the volume); keep it on a volume or use S3, or uploads are lost when the container is recreated.',
   },
   {
     name: 'MARKETPLACE_URL',
@@ -216,4 +243,11 @@ export const ENV_VARS: EnvVar[] = [
 ]
 
 /** Read by the server but set by the Docker image or the release process, not by operators */
-export const INTERNAL_ENV_VARS = ['NODE_ENV', 'APP_VERSION', 'SHOPNEX_UPDATER_DIR'] as const
+export const INTERNAL_ENV_VARS = [
+  'NODE_ENV',
+  'APP_VERSION',
+  'SHOPNEX_UPDATER_DIR',
+  'CADDY_ADMIN_URL',
+  'CADDYFILE_PATH',
+  'ALLOW_FAKE_IP_PROXY',
+] as const

@@ -14,7 +14,7 @@ process.env.SHOPNEX_SECRET = 'test-secret-test-secret-test-secret-0123'
 const { db, prepareDatabase, requireEmbeddedDatabase } = await import('@shopnex/db')
 // These tests delete rows: never against a real database
 requireEmbeddedDatabase()
-const { files: filesTable, storageBackends } = await import('../src/files.schema')
+const { files: filesTable } = await import('../src/files.schema')
 const { fileService, FilesError, MAX_FILE_SIZE } = await import('../src')
 const { eq } = await import('drizzle-orm')
 
@@ -33,7 +33,7 @@ const png = (extra = 8) =>
   new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array<number>(extra).fill(7)])
 const file = (bytes: Uint8Array<ArrayBuffer>, name = 'photo.png', type = 'image/png') =>
   new File([bytes], name, { type })
-const filesOnDisk = async () => (await readdir(path.join(root, SHOP)).catch(() => [])).length
+const filesOnDisk = async () => (await readdir(path.join(root, 'default', SHOP)).catch(() => [])).length
 
 before(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'shopnex-files-'))
@@ -49,7 +49,7 @@ after(async () => {
 describe('upload', () => {
   test('stores the bytes and a row, with the type sniffed and the URL the API serves it at', async () => {
     const up = await files.upload(SHOP, file(png()), { alt: 'A cat' })
-    assert.match(up.key, new RegExp(`^${SHOP}/[0-9a-f-]{36}\\.png$`))
+    assert.match(up.key, new RegExp(`^default/${SHOP}/[0-9a-f-]{36}\\.png$`))
     assert.equal(up.storage, 'local')
     assert.equal(up.mimeType, 'image/png')
     assert.equal(up.size, 16)

@@ -1,0 +1,35 @@
+{%- comment -%}
+  Deyla's signature ingredient & formula specification block: botanical imagery alongside
+  a 2x2 grid of formulation pillars.
+{%- endcomment -%}
+{%- assign s = section.settings -%}
+<section class="bg-surface/75 py-16 md:py-24">
+  <div class="mx-auto grid max-w-[1280px] items-center gap-10 px-4 sm:px-6 md:grid-cols-12 lg:px-8">
+    <div class="relative aspect-[4/3] overflow-hidden rounded-3xl bg-photo md:col-span-5">
+      {%- if s.image != blank -%}
+        <img src="{{ s.image | image_url: width: 1000 }}" alt="{{ s.heading }}" class="h-full w-full object-cover" loading="lazy" />
+      {%- endif %}
+    </div>
+
+    <div class="flex flex-col gap-6 md:col-span-7">
+      <div class="flex flex-col gap-2">
+        {%- if s.eyebrow != blank %}<span class="eyebrow">{{ s.eyebrow }}</span>{%- endif %}
+        {%- if s.heading != blank %}<h2 class="font-display m-0 text-[30px] md:text-[38px]">{{ s.heading }}</h2>{%- endif %}
+        {%- if s.text != blank %}<p class="m-0 max-w-[54ch] text-[14px] leading-[24px] text-soft">{{ s.text }}</p>{%- endif %}
+      </div>
+
+      {%- if section.blocks.size > 0 %}
+        <div class="grid gap-4 sm:grid-cols-2">
+          {%- for block in section.blocks %}
+            {%- assign b = block.settings -%}
+            <div {{ block.shopify_attributes }} class="flex flex-col gap-2 rounded-2xl border border-line bg-page p-5">
+              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-[13px] font-bold text-acc">0{{ forloop.index }}</span>
+              {%- if b.title != blank %}<h3 class="font-display m-0 text-[17px] text-ink">{{ b.title }}</h3>{%- endif %}
+              {%- if b.text != blank %}<p class="m-0 text-[13px] leading-[21px] text-soft">{{ b.text }}</p>{%- endif %}
+            </div>
+          {%- endfor %}
+        </div>
+      {%- endif %}
+    </div>
+  </div>
+</section>

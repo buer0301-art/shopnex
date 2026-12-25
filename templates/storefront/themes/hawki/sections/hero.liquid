@@ -1,0 +1,20 @@
+{%- assign s = section.settings -%}
+<section class="relative overflow-hidden bg-[#0e1013] text-white">
+  {%- if s.image != blank -%}
+    <img src="{{ s.image | image_url: width: 1600 }}" alt="{{ s.heading }}" class="absolute inset-0 h-full w-full object-cover" />
+    <div class="absolute inset-0 bg-gradient-to-r from-[#0e1013]/92 via-[#0e1013]/60 to-transparent"></div>
+  {%- endif %}
+  <div class="relative mx-auto flex min-h-[540px] max-w-[1280px] items-center px-4 py-20 sm:px-6 md:min-h-[640px] lg:px-8">
+    <div class="flex max-w-[580px] flex-col items-start gap-5">
+      {%- if s.eyebrow != blank %}<span class="inline-flex items-center gap-2 rounded bg-acc/20 px-3 py-1 text-[11px] font-bold tracking-[0.2em] text-acc uppercase">{{ s.eyebrow }}</span>{%- endif %}
+      {%- if s.heading != blank %}<h1 class="font-display m-0 text-[42px] leading-[1.06] text-white md:text-[64px]">{{ s.heading }}</h1>{%- endif %}
+      {%- if s.text != blank %}<p class="m-0 max-w-[48ch] text-[15px] leading-[26px] text-white/80">{{ s.text }}</p>{%- endif %}
+      {%- if s.button_label != blank %}
+        <div class="mt-2 flex flex-wrap gap-3">
+          <a href="{{ s.button_link | default: '/products' }}" class="btn">{{ s.button_label }}</a>
+          {%- if s.secondary_label != blank %}<a href="{{ s.secondary_link | default: '/products' }}" class="inline-flex items-center justify-center rounded-md border border-white/40 px-6 py-3 text-[12px] font-bold tracking-[0.12em] text-white uppercase transition hover:border-white hover:bg-white hover:text-[#141517]">{{ s.secondary_label }}</a>{%- endif %}
+        </div>
+      {%- endif %}
+    </div>
+  </div>
+</section>

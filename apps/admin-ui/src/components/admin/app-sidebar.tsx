@@ -133,7 +133,7 @@ export function AppSidebar({ shop, user }: { shop: SidebarShop; user: SidebarUse
         ))}
         <SidebarGroup className="mt-auto pb-0">
           <SidebarMenu>
-            {!inSettings && (
+            {!inSettings && shop.canManageApps && (
               <SidebarMenuItem>
                 <SidebarMenuButton render={<Link to="/admin/settings" />} tooltip={t('Settings')}>
                   <SettingsIcon />
@@ -202,7 +202,7 @@ function ShopIdentity({ shop }: { shop: SidebarShop }) {
       <div className="grid flex-1 text-left leading-tight">
         <span className="truncate font-semibold">{shop.name}</span>
         <span className="truncate text-xs text-muted-foreground">
-          {all.find((item) => item.id === shop.id)?.tenantName ?? t(shop.superAdmin ? 'Super admin' : 'ShopNex Admin')}
+          {all.find((item) => item.id === shop.id)?.tenantName ?? t(shop.superAdmin ? 'Super admin' : 'ShopZero Admin')}
         </span>
       </div>
     </>

@@ -20,6 +20,7 @@ const { aiGenerations, aiProviders, aiSettings } = await import('../src/ai.schem
 
 export { db, prepareDatabase, aiGenerations, aiProviders, aiSettings }
 export const SHOP = 'default'
+export const TENANT = 'default'
 
 // ── the fake AI app
 export interface Received {
@@ -124,7 +125,7 @@ export async function page(patch: Partial<typeof pages.$inferInsert> = {}) {
 /** Everything the tests made, and the generations and settings they left */
 export async function cleanup() {
   await db.delete(aiGenerations).where(eq(aiGenerations.shopId, SHOP))
-  await db.delete(aiSettings).where(eq(aiSettings.shopId, SHOP))
+  await db.delete(aiSettings).where(eq(aiSettings.tenantId, TENANT))
   if (created.apps.length) await db.delete(apps).where(inArray(apps.id, created.apps))
   if (created.products.length) await db.delete(products).where(inArray(products.id, created.products))
   if (created.collections.length) await db.delete(collections).where(inArray(collections.id, created.collections))

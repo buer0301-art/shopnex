@@ -1,4 +1,5 @@
 import { Link, type ToOptions } from '@tanstack/react-router'
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
 import { SearchXIcon } from 'lucide-react'
 import { Page } from '@/components/admin/page'
 import { PageHeader } from '@/components/admin/page-header'
@@ -22,14 +23,15 @@ export function NotFound({
   /** Where to go instead; Home when left out */
   back?: Back
 }) {
+  const { t } = useAdminLocale()
   return (
     <Page width="narrow">
       <div className="flex flex-col items-center gap-4 py-24 text-center">
         <SearchXIcon className="size-10 text-muted-foreground" />
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="max-w-md text-sm text-muted-foreground">{message}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(title)}</h1>
+        <p className="max-w-md text-sm text-muted-foreground">{t(message)}</p>
         <Button nativeButton={false} render={<Link to={back?.to ?? '/admin'} />}>
-          {back ? `Back to ${back.label}` : 'Back to Home'}
+          {back ? t('Back to {label}', { label: t(back.label) }) : t('Back to Home')}
         </Button>
       </div>
     </Page>
@@ -41,10 +43,11 @@ export function NotFound({
  * URL is not valid), the error itself otherwise.
  */
 export function LoadError({ error, noun, back }: { error: Error; noun: string; back: Back }) {
+  const { t } = useAdminLocale()
   if (isMissing(error)) return <NotFound title={`${noun} not found`} back={back} />
   return (
     <div className="space-y-4">
-      <PageHeader back={back} title={`Could not load ${noun.toLowerCase()}`} />
+      <PageHeader back={back} title={t('Could not load {noun}', { noun: t(noun) })} />
       <p className="text-muted-foreground">{error.message}</p>
     </div>
   )

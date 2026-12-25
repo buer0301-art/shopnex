@@ -1,0 +1,30 @@
+{
+  "name": "@shopnex/collector-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ShopNex Chrome extension for collecting product data and publishing to tenant shops",
+  "scripts": {
+    "dev": "node scripts/build.mjs --watch",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "lucide-react": "^1.70.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "0.28.2",
+    "tsx": "^4.23.15",
+    "vite": "^8.3.7"
+  }
+}

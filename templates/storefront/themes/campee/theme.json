@@ -1,0 +1,220 @@
+{
+  "id": "campee",
+  "name": "Campee",
+  "version": "1.0.0",
+  "settings": [
+    { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 130 },
+    { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
+    { "id": "accent_color", "label": "Accent color", "info": "Burnt-orange CTAs, highlights and badges", "group": "Colors", "type": "color", "default": "#f2682a" },
+    { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },
+    { "id": "text_color", "label": "Text color", "group": "Colors", "type": "color", "default": "#1e2421" },
+    { "id": "surface_color", "label": "Panel color", "group": "Colors", "type": "color", "default": "#f5f6f4" },
+    { "id": "sale_color", "label": "Sale color", "group": "Colors", "type": "color", "default": "#d94326" },
+    {
+      "id": "heading_font",
+      "label": "Heading font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Playfair Display", "label": "Playfair Display" },
+        { "value": "Fraunces", "label": "Fraunces" },
+        { "value": "Bitter", "label": "Bitter" },
+        { "value": "Montserrat", "label": "Montserrat" }
+      ],
+      "default": "Playfair Display"
+    },
+    {
+      "id": "body_font",
+      "label": "Body font",
+      "group": "Typography",
+      "type": "select",
+      "options": [
+        { "value": "Quicksand", "label": "Quicksand" },
+        { "value": "Work Sans", "label": "Work Sans" },
+        { "value": "DM Sans", "label": "DM Sans" }
+      ],
+      "default": "Quicksand"
+    },
+    { "id": "show_language_selector", "label": "Show language selector", "group": "Header", "type": "checkbox", "default": false },
+    { "id": "newsletter_heading", "label": "Newsletter heading", "group": "Footer", "type": "text", "default": "Field notes and seasonal gear drops" },
+    { "id": "newsletter_action", "label": "Newsletter form URL", "group": "Footer", "type": "url" },
+    { "id": "newsletter_field", "label": "Newsletter email field name", "group": "Footer", "type": "text", "default": "email" },
+    { "id": "footer_text", "label": "Footer text", "group": "Footer", "type": "textarea", "default": "Ultralight shelters, technical packs, and trail hardware built for alpine weekends and backcountry routes." },
+    { "id": "copyright", "label": "Copyright line", "group": "Footer", "type": "text" },
+    { "id": "shipping_text", "label": "Shipping & returns", "group": "Footer", "type": "textarea" },
+    { "id": "instagram_url", "label": "Instagram", "group": "Social links", "type": "url" },
+    { "id": "facebook_url", "label": "Facebook", "group": "Social links", "type": "url" },
+    { "id": "x_url", "label": "X (Twitter)", "group": "Social links", "type": "url" },
+    { "id": "tiktok_url", "label": "TikTok", "group": "Social links", "type": "url" },
+    { "id": "youtube_url", "label": "YouTube", "group": "Social links", "type": "url" },
+    { "id": "pinterest_url", "label": "Pinterest", "group": "Social links", "type": "url" },
+    { "id": "custom_css", "label": "Custom CSS", "group": "Advanced", "type": "code", "language": "css" },
+    { "id": "head_html", "label": "Head code", "group": "Advanced", "type": "code", "language": "html" }
+  ],
+  "checkout": {
+    "logo": "logo",
+    "background": "background_color",
+    "text": "text_color",
+    "accent": "accent_color",
+    "headingFont": "heading_font",
+    "bodyFont": "body_font"
+  },
+  "sections": {
+    "announcement-bar": {
+      "name": "Announcement bar",
+      "group": "header",
+      "settings": [
+        { "id": "speed", "label": "Rotate every (seconds)", "type": "range", "min": 3, "max": 12, "step": 1, "unit": "s", "default": 5 },
+        { "id": "dismissible", "label": "Allow dismissing", "type": "checkbox", "default": true }
+      ],
+      "blocks": {
+        "announcement": {
+          "name": "Announcement",
+          "settings": [
+            { "id": "text", "label": "Message", "type": "text", "default": "Autumn backcountry shelters and packs are now in stock" },
+            { "id": "link", "label": "Link", "type": "url" }
+          ]
+        }
+      },
+      "max_blocks": 5
+    },
+    "hero": {
+      "name": "Hero banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Expedition Series" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Pack Light. Camp Farther." },
+        { "id": "body", "label": "Subheading", "type": "textarea", "default": "Weatherproof shelters, modular rucksacks, and rugged footwear engineered for high-country ridges." },
+        { "id": "image", "label": "Background image", "type": "image", "default": "/shopnex/assets/campee/hero.jpg" },
+        { "id": "button_label", "label": "Primary button", "type": "text", "default": "Shop Gear" },
+        { "id": "button_link", "label": "Primary link", "type": "url", "default": "/products" },
+        { "id": "secondary_label", "label": "Secondary button", "type": "text", "default": "Explore Trails" },
+        { "id": "secondary_link", "label": "Secondary link", "type": "url", "default": "/products?sort=latest-desc" }
+      ]
+    },
+    "benefits-bar": {
+      "name": "Gear highlights",
+      "settings": [],
+      "blocks": {
+        "benefit": {
+          "name": "Highlight",
+          "settings": [
+            { "id": "title", "label": "Title", "type": "text", "default": "Weatherproof Tested" },
+            { "id": "text", "label": "Description", "type": "text", "default": "Seam-sealed ripstop shells built for mountain rain and ridge gusts." }
+          ]
+        }
+      },
+      "max_blocks": 3
+    },
+    "featured-collection": {
+      "name": "Featured collection",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Trail Essentials" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Camp & Trek Favorites" },
+        { "id": "collection", "label": "Collection", "type": "collection" },
+        { "id": "products_to_show", "label": "Products to show", "type": "range", "min": 4, "max": 12, "step": 2, "default": 8 },
+        { "id": "show_view_all", "label": "Show view all button", "type": "checkbox", "default": true },
+        { "id": "view_all_label", "label": "Button label", "type": "text", "default": "View All Gear" }
+      ]
+    },
+    "video-banner": {
+      "name": "Expedition story banner",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Field Film" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Wake Up Above The Timberline" },
+        { "id": "body", "label": "Description", "type": "textarea", "default": "Follow our traverse across alpine meadows testing the Horizon 2P dome tent in shifting mountain light." },
+        { "id": "image", "label": "Cover image", "type": "image", "default": "/shopnex/assets/campee/video.jpg" },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Explore Shelters" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ]
+    },
+    "instagram-strip": {
+      "name": "Community trail grid",
+      "settings": [
+        { "id": "eyebrow", "label": "Eyebrow", "type": "text", "default": "Trail Journal" },
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Shared From Basecamp" },
+        { "id": "body", "label": "Description", "type": "textarea", "default": "Tag your weekend pitches, ridgeline coffee pours, and sunrise summits from every season on the trail." },
+        { "id": "button_label", "label": "Button label", "type": "text", "default": "Shop Featured Kit" },
+        { "id": "button_link", "label": "Button link", "type": "url", "default": "/products" }
+      ],
+      "blocks": {
+        "photo": {
+          "name": "Photo",
+          "settings": [
+            { "id": "image", "label": "Image", "type": "image" },
+            { "id": "caption", "label": "Caption", "type": "text", "default": "Camp view" },
+            { "id": "link", "label": "Link", "type": "url", "default": "/products" }
+          ]
+        }
+      },
+      "max_blocks": 6
+    },
+    "rich-text": {
+      "name": "Rich text",
+      "settings": [
+        { "id": "heading", "label": "Heading", "type": "text", "default": "Designed for the Backcountry" },
+        { "id": "body", "label": "Content", "type": "richtext" },
+        { "id": "button_label", "label": "Button label", "type": "text" },
+        { "id": "button_link", "label": "Button link", "type": "url" }
+      ]
+    },
+    "custom-html": {
+      "name": "Custom HTML",
+      "settings": [{ "id": "html", "label": "HTML", "type": "code", "language": "html" }]
+    },
+    "footer": {
+      "name": "Footer",
+      "group": "footer",
+      "blocks": {
+        "menu": { "name": "Menu column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "menu", "label": "Menu", "type": "link_list" }] },
+        "text": { "name": "Text column", "settings": [{ "id": "heading", "label": "Heading", "type": "text" }, { "id": "text", "label": "Text", "type": "textarea" }] }
+      },
+      "max_blocks": 4
+    }
+  },
+  "pages": {
+    "static": {
+      "name": "Global sections",
+      "sections": [
+        { "id": "announcement-bar", "type": "announcement-bar", "settings": { "speed": 5, "dismissible": true }, "blocks": [] },
+        { "id": "footer", "type": "footer", "settings": {}, "blocks": [] }
+      ]
+    },
+    "home": {
+      "name": "Home",
+      "path": "/",
+      "sections": [
+        { "id": "hero", "type": "hero", "settings": {} },
+        {
+          "id": "benefits-bar",
+          "type": "benefits-bar",
+          "settings": {},
+          "blocks": [
+            { "id": "b1", "type": "benefit", "settings": { "title": "Weatherproof Tested", "text": "Seam-sealed ripstop shells built for mountain rain and ridge gusts." } },
+            { "id": "b2", "type": "benefit", "settings": { "title": "Ultralight Engineering", "text": "DAC aluminum poles and Dyneema webbing keep base weight low." } },
+            { "id": "b3", "type": "benefit", "settings": { "title": "Modular Pack System", "text": "Clips, pouches, and compression straps adapt to multi-day treks." } }
+          ]
+        },
+        { "id": "featured-collection", "type": "featured-collection", "settings": { "products_to_show": 8 } },
+        { "id": "video-banner", "type": "video-banner", "settings": {} },
+        { "id": "instagram-strip", "type": "instagram-strip", "settings": {}, "blocks": [] }
+      ]
+    },
+    "collection": { "name": "Collection", "path": "/products", "sections": [] },
+    "product": { "name": "Product", "sections": [] },
+    "page": { "name": "Page", "sections": [] },
+    "not_found": { "name": "404 page", "sections": [] }
+  },
+  "presets": {
+    "alpine_pine": {
+      "name": "Alpine Pine",
+      "description": "Deep conifer green accents with Fraunces serif headings",
+      "settings": { "accent_color": "#2f6b4f", "background_color": "#ffffff", "text_color": "#18241e", "surface_color": "#f2f5f3", "heading_font": "Fraunces", "body_font": "Work Sans" }
+    },
+    "desert_sand": {
+      "name": "Desert Canyon",
+      "description": "Warm sandstone surface paired with terracotta clay accents",
+      "settings": { "accent_color": "#c85a32", "background_color": "#fdfbf7", "text_color": "#261f1a", "surface_color": "#f4ede4", "heading_font": "Bitter", "body_font": "DM Sans" }
+    }
+  }
+}
