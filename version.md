@@ -2,6 +2,9 @@
 
 > 修改本文件并推送到 `product` 分支后，GitHub Actions 会自动读取最上方一条版本号，构建 `linux/arm64` 镜像并部署到线上服务器。
 
+## v1.0.3 (2026-12-26)
+- 优化主镜像 Dockerfile 为两阶段跨平台构建：在原生 `$BUILDPLATFORM` 完成 Vite/Astro/Tailwind 编译，彻底避免 QEMU 模拟编译 OOM 或超时取消，构建提速数倍。
+
 ## v1.0.2 (2026-12-25)
 - 修复插件跨架构构建在 Alpine ARM64 QEMU 下的 SIGILL 崩溃问题（build 阶段改用原生 `$BUILDPLATFORM` 编译纯 JS 产物，运行镜像仍为原生 `linux/arm64`）。
 

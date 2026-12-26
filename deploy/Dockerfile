@@ -1,11 +1,23 @@
 # ShopNex platform, admin, API, hosted checkout and storefront in one image, behind Caddy on a single port.
-# Used by the one-click deploys (Render, DigitalOcean…).
+# Stage 1 compiles all JS/CSS/SSR bundles natively on $BUILDPLATFORM (avoids slow/OOM QEMU compilation).
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
+RUN corepack enable
+WORKDIR /app
+COPY . .
+RUN pnpm install --frozen-lockfile && pnpm build && pnpm build:platform && pnpm --dir templates/storefront build
+
+# Stage 2 installs target-arch runtime dependencies (e.g. linux/arm64 sharp) and copies prebuilt artifacts.
 FROM node:24-slim
 RUN corepack enable
 COPY --from=caddy:2 /usr/bin/caddy /usr/local/bin/caddy
 WORKDIR /app
 COPY . .
-RUN pnpm install --frozen-lockfile && pnpm build && pnpm build:platform && pnpm --dir templates/storefront build
+RUN pnpm install --frozen-lockfile
+COPY --from=build /app/apps/admin-ui/dist /app/apps/admin-ui/dist
+COPY --from=build /app/apps/platform-ui/dist /app/apps/platform-ui/dist
+COPY --from=build /app/templates/storefront/dist /app/templates/storefront/dist
+COPY --from=build /app/templates/storefront/built /app/templates/storefront/built
+COPY --from=build /app/templates/storefront/themes /app/templates/storefront/themes
 # Release tag, set by the release workflow; edge-<sha> for the rolling edge image. Empty for other builds (shown as "dev").
 # Neither a branch build nor an edge build is a release tag, so they never show an update badge.
 ARG APP_VERSION=
