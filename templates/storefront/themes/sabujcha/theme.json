@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "settings": [
     { "id": "logo", "label": "Logo", "info": "Image URL. Without one, the shop name is shown.", "group": "Brand", "type": "image" },
-    { "id": "logo_width", "label": "Logo width", "group": "Brand", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 130 },
+    { "id": "logo_width", "label": "Logo width", "group": "Brand", \"show_if\": \"logo\", "type": "range", "min": 60, "max": 300, "step": 10, "unit": "px", "default": 130 },
     { "id": "favicon", "label": "Favicon", "group": "Brand", "type": "image", "info": "A square image, at least 32×32 pixels." },
     { "id": "accent_color", "label": "Accent color", "info": "Ceremonial matcha green CTAs and badges", "group": "Colors", "type": "color", "default": "#519f10" },
     { "id": "background_color", "label": "Background color", "group": "Colors", "type": "color", "default": "#ffffff" },

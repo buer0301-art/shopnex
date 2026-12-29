@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDownIcon, ImageIcon, Link2Icon, PlusIcon, UploadIcon, XIcon } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { isSettingShown } from '@shopnex/storefront-sdk/theme'
 import type { ThemeSettingField, ThemeSettingValue, ThemeSettings } from '@shopnex/storefront-sdk/theme'
 import { IMAGE_ACCEPT, MediaPickerDialog } from '@/components/admin/media-picker-dialog'
 import { RichTextEditor } from '@/components/admin/rich-text-editor'
@@ -49,7 +50,8 @@ export function SettingFields({
   const { t } = useAdminLocale()
   if (!fields.length) return <p className="text-sm text-muted-foreground">{t('This section has no settings.')}</p>
   const runs: { group?: string; fields: ThemeSettingField[] }[] = []
-  for (const f of fields) {
+  // A field with `show_if` waits for the setting it names to have a value
+  for (const f of fields.filter((field) => isSettingShown(field, values))) {
     const last = runs.at(-1)
     if (last && last.group === f.group) last.fields.push(f)
     else runs.push({ group: f.group, fields: [f] })
