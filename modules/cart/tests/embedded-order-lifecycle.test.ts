@@ -49,6 +49,7 @@ before(async () => {
   variantId = product.variants[0]!.id
   await db.insert(emailSettings).values({
     shopId: SHOP,
+    provider: 'smtp',
     config: {
       preset: 'other',
       host: 'localhost',
@@ -57,7 +58,6 @@ before(async () => {
       fromName: 'Shop',
       fromEmail: 'shop@example.com',
     },
-    active: true,
   })
   await db.insert(webhookEndpoints).values({
     shopId: SHOP,

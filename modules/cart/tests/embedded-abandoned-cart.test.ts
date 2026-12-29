@@ -44,6 +44,7 @@ before(async () => {
   // Email on, abandoned cart reminders on with no delay: a cart with an email is due at once
   await db.insert(emailSettings).values({
     shopId: SHOP,
+    provider: 'smtp',
     config: {
       preset: 'other',
       host: 'localhost',
@@ -52,7 +53,6 @@ before(async () => {
       fromName: 'Shop',
       fromEmail: 'shop@example.com',
     },
-    active: true,
   })
   await db.insert(abandonedCartSettings).values({ shopId: SHOP, enabled: true, delayMinutes: 0 })
 

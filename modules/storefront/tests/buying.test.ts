@@ -247,7 +247,7 @@ describe('signing in', () => {
     )
     await db.insert(fx.schemas.emailSettings).values({
       shopId: SHOP,
-      active: true,
+      provider: 'smtp',
       config: {
         preset: 'other',
         host: '127.0.0.1',
