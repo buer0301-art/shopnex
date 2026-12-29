@@ -434,9 +434,11 @@ function FulfillButton({ order }: { order: Order }) {
 }
 
 function RefundButton({ order, refundable }: { order: Order; refundable: number }) {
+  const { t } = useAdminLocale()
   const run = useOrderAction()
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState(formatMinorInput(refundable, order.currency))
+  const [notify, setNotify] = useState(true)
   const refund = useMutation(orpc.admin.orders.refund.mutationOptions())
   const money = (cents: number) => formatMoney(cents, order.currency)
   const cents = toMinor(amount, order.currency)
@@ -448,7 +450,10 @@ function RefundButton({ order, refundable }: { order: Order; refundable: number 
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next) setAmount(formatMinorInput(refundable, order.currency))
+        if (next) {
+          setAmount(formatMinorInput(refundable, order.currency))
+          setNotify(true)
+        }
       }}
     >
       <DialogTrigger render={<Button variant="outline" />}>Refund</DialogTrigger>
@@ -474,6 +479,10 @@ function RefundButton({ order, refundable }: { order: Order; refundable: number 
             />
             <p className="text-sm text-muted-foreground">Up to {money(refundable)} can be refunded.</p>
           </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+            {t('Notify the customer')}
+          </label>
         </FieldGroup>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>
@@ -481,7 +490,9 @@ function RefundButton({ order, refundable }: { order: Order; refundable: number 
             disabled={refund.isPending || invalid}
             onClick={async () => {
               if (cents === null || invalid) return
-              if (await run(refund.mutateAsync({ id: order.id, amountCents: cents }), `Refunded ${money(cents)}`)) {
+              if (
+                await run(refund.mutateAsync({ id: order.id, amountCents: cents, notify }), `Refunded ${money(cents)}`)
+              ) {
                 setOpen(false)
               }
             }}

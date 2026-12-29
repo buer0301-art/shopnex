@@ -348,6 +348,7 @@ export async function startRefunds(shopId: string, orderId: string, conn: Conn) 
               gateway: transaction.gateway,
               amountCents: cents,
               currency: transaction.currency,
+              notifyCustomer: transaction.notifyCustomer,
             })
             .returning({ id: orderTransactions.id })
           if (!splitTx) continue
@@ -444,7 +445,12 @@ export async function cancelOrder(shopId: string, orderId: string, input: Cancel
 }
 
 /** orderService.refund (part of what the order took), then sends it to the payments app when paid through one */
-export async function refundOrder(shopId: string, orderId: string, input: { amountCents: number }, conn: Conn) {
+export async function refundOrder(
+  shopId: string,
+  orderId: string,
+  input: { amountCents: number; notify?: boolean },
+  conn: Conn,
+) {
   const order = await orderService.refund(shopId, orderId, input, conn)
   await startRefunds(shopId, orderId, conn).catch((error: unknown) => {
     log.error({ err: error, orderId }, 'refunds failed')
@@ -532,6 +538,22 @@ export async function resolve(shopId: string, appId: string, id: string, input: 
         await orderRefundSettled.run(tx, { shopId, orderId: session.orderId, retainedCents })
         if (fullyRefunded) {
           await orderFullyRefunded.run(tx, { shopId, orderId: session.orderId })
+        }
+      }
+      // A refund from cancelling the order is told by the cancellation
+      if (session.transactionId && !order.cancelledAt) {
+        const [refund] = await tx
+          .select()
+          .from(orderTransactions)
+          .where(eq(orderTransactions.id, session.transactionId))
+        if (refund) {
+          await orderService.announceRefund(tx, shopId, session.orderId, {
+            id: refund.id,
+            amountCents: refund.amountCents,
+            notify: refund.notifyCustomer,
+            fullyRefunded,
+            createdAt: now,
+          })
         }
       }
     }

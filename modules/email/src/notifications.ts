@@ -11,7 +11,7 @@ import { isSendingEnabled, send } from './email'
 import { EmailError } from './email.errors'
 import { SafeHtml, checkLiquid, render, type LiquidProblem } from './liquid'
 import { log } from './log'
-import type { OrderEvent } from '@shopnex/orders'
+import type { OrderEvent, RefundInfo } from '@shopnex/orders'
 import { shopMembers } from '@shopnex/tenancy/schema'
 import { type Shop, shops, user } from '@shopnex/core/schema'
 import { emailDeliveries, type EmailTemplate, emailTemplates, type Notification } from './email.schema'
@@ -56,6 +56,13 @@ export const NOTIFICATION_INFO: NotificationInfo[] = [
     audience: 'customer',
   },
   {
+    notification: 'refund_confirmation',
+    title: 'Refund confirmation',
+    description:
+      'Sent to the customer when a refund goes through (paid through a payments app: once the app confirms it), unless you untick "Notify the customer" in the refund dialog. Cancelling an order sends the cancellation email instead.',
+    audience: 'customer',
+  },
+  {
     notification: 'staff_order',
     title: 'New order',
     description: 'Sent to the shop owners when an order is placed, at the same time as the order confirmation.',
@@ -89,7 +96,7 @@ export type OrderView = Order & {
   customer: Customer | null
 }
 
-export type { OrderEvent }
+export type { OrderEvent, RefundInfo }
 
 // --- Liquid variables (snake_case, Shopify-like names) ---
 
@@ -230,9 +237,16 @@ function orderScope(order: OrderView) {
 /** How long a sign-in code works (also what the email tells the customer); see @shopnex/auth */
 export const LOGIN_CODE_MINUTES = 10
 
-function scopeOf(shop: Shop, order: OrderView) {
+type RefundView = { amountCents: number; fullyRefunded: boolean; createdAt: Date }
+
+// What the previews show for a refund email
+const SAMPLE_REFUND: RefundView = { amountCents: 2400, fullyRefunded: false, createdAt: new Date() }
+
+function scopeOf(shop: Shop, order: OrderView, refund: RefundView = SAMPLE_REFUND) {
   const fulfillment = order.fulfillments.at(-1)
   return {
+    // Only refund_confirmation uses it
+    refund: { amount: refund.amountCents, fully_refunded: refund.fullyRefunded, created_at: refund.createdAt },
     // Only login_code uses these; previews show a made-up code
     code: '482913',
     expires_in_minutes: LOGIN_CODE_MINUTES,
@@ -313,7 +327,12 @@ async function wasConfirmed(conn: Conn, orderId: string) {
 
 // Which notifications an order event sends. Orders paid through a payments app exist before they're paid, so
 // they're confirmed on order.paid; manual methods (bank transfer, cash on delivery) on order.created.
-async function notificationsFor(conn: Conn, event: OrderEvent, order: OrderView): Promise<Notification[]> {
+async function notificationsFor(
+  conn: Conn,
+  event: OrderEvent,
+  order: OrderView,
+  refund?: RefundInfo,
+): Promise<Notification[]> {
   const manual = (order.paymentGateway ?? 'manual') === 'manual'
   switch (event) {
     case 'order.created':
@@ -325,6 +344,8 @@ async function notificationsFor(conn: Conn, event: OrderEvent, order: OrderView)
     case 'order.cancelled':
       // Only a customer who heard about the order hears it was cancelled (not an abandoned app payment)
       return (await wasConfirmed(conn, order.id)) ? ['order_cancelled'] : []
+    case 'order.refunded':
+      return refund?.notify ? ['refund_confirmation'] : []
   }
 }
 
@@ -389,14 +410,20 @@ export async function notifyGiftCards(
   }
 }
 
-export async function notify(conn: Conn, shopId: string, event: OrderEvent, load: () => Promise<OrderView | null>) {
+export async function notify(
+  conn: Conn,
+  shopId: string,
+  event: OrderEvent,
+  load: () => Promise<OrderView | null>,
+  refund?: RefundInfo,
+) {
   if (!(await isSendingEnabled(shopId, conn))) return
   try {
     // A savepoint: a failed insert must not abort the caller's transaction
     await conn.transaction(async (tx) => {
       const order = await load()
       if (!order) return
-      const notifications = await notificationsFor(tx, event, order)
+      const notifications = await notificationsFor(tx, event, order, refund)
       if (notifications.length === 0) return
       const [[row], templates] = await all(tx, [
         () => tx.select().from(shops).where(eq(shops.id, shopId)),
@@ -404,7 +431,7 @@ export async function notify(conn: Conn, shopId: string, event: OrderEvent, load
       ])
       if (!row) return
       const shop = await withStorefrontUrl(row, tx)
-      const scope = scopeOf(shop, order)
+      const scope = scopeOf(shop, order, refund)
       const layout = sourceOf('layout', templates.get('layout')).body
       for (const notification of notifications) {
         if (notification === 'layout' || templates.get(notification)?.enabled === false) continue
@@ -427,6 +454,8 @@ export async function notify(conn: Conn, shopId: string, event: OrderEvent, load
               shopId,
               notification,
               orderId: order.id,
+              // Each refund is its own email; the others go once per order
+              ref: notification === 'refund_confirmation' ? (refund?.id ?? null) : null,
               to: address,
               subject: email.subject,
               html: email.html,

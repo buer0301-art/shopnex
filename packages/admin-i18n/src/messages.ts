@@ -742,6 +742,9 @@ export const en = {
   "Turn on 2-Step Verification and create an app password (myaccount.google.com/apppasswords). Google allows a few hundred messages a day: fine to start, not for a busy shop.": "Turn on 2-Step Verification and create an app password (myaccount.google.com/apppasswords). Google allows a few hundred messages a day: fine to start, not for a busy shop.",
   "Any SMTP server: Mailjet, Zoho, your host’s mail server… For local testing, Mailpit on localhost port 1025 with no username.": "Any SMTP server: Mailjet, Zoho, your host’s mail server… For local testing, Mailpit on localhost port 1025 with no username.",
   "Audit action: settings.email.update": "Audit action: settings.email.update",
+  "Notify the customer": "Notify the customer",
+  "Refund confirmation": "Refund confirmation",
+  "Sent to the customer when a refund goes through (paid through a payments app: once the app confirms it), unless you untick \"Notify the customer\" in the refund dialog. Cancelling an order sends the cancellation email instead.": "Sent to the customer when a refund goes through (paid through a payments app: once the app confirms it), unless you untick \"Notify the customer\" in the refund dialog. Cancelling an order sends the cancellation email instead.",
 } as const
 
 export const zhCN: Partial<Record<string, string>> = {
@@ -3069,4 +3072,7 @@ export const zhCN: Partial<Record<string, string>> = {
   "Turn on 2-Step Verification and create an app password (myaccount.google.com/apppasswords). Google allows a few hundred messages a day: fine to start, not for a busy shop.": "请开启两步验证并创建应用专用密码（myaccount.google.com/apppasswords）。Google 每日发信额度有限，适合初期试用，不适合高并发店铺。",
   "Any SMTP server: Mailjet, Zoho, your host’s mail server… For local testing, Mailpit on localhost port 1025 with no username.": "支持任意标准 SMTP 服务器（如 Mailjet、Zoho、企业自建邮局等）。本地测试可使用 localhost 端口 1025 的 Mailpit（无需用户名）。",
   "Audit action: settings.email.update": "更新平台系统邮件配置",
+  "Notify the customer": "通知客户",
+  "Refund confirmation": "退款确认",
+  "Sent to the customer when a refund goes through (paid through a payments app: once the app confirms it), unless you untick \"Notify the customer\" in the refund dialog. Cancelling an order sends the cancellation email instead.": "退款生效后（如通过支付插件付款，则在插件确认后）发送给客户，除非在退款弹窗中取消勾选「通知客户」。取消订单则会改为发送订单取消邮件。",
 }

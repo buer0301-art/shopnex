@@ -5,7 +5,9 @@ import { orderEvent } from '@shopnex/orders'
 import { notify, notifyGiftCards } from './notifications'
 
 // Queues the emails an order event sends, inside the transaction that changed the order
-orderEvent.on('email.notifications', (conn, { shopId, event, load }) => notify(conn, shopId, event, load))
+orderEvent.on('email.notifications', (conn, { shopId, event, load, refund }) =>
+  notify(conn, shopId, event, load, refund),
+)
 
 // Delivers newly issued gift card codes to the buyer once the purchase order is paid
 giftCardsIssued.on('email.gift-cards', (conn, payload) => notifyGiftCards(conn, payload))
