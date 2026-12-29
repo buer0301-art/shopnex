@@ -49,6 +49,7 @@ import { Route as AdminOnlineStoreIndexRouteImport } from './routes/admin/online
 import { Route as AdminOnlineStoreNavigationRouteRouteImport } from './routes/admin/online-store/navigation/route'
 import { Route as AdminOnlineStorePagesRouteRouteImport } from './routes/admin/online-store/pages/route'
 import { Route as AdminOrdersIdRouteImport } from './routes/admin/orders/$id'
+import { Route as AdminOrdersAbandonedRouteImport } from './routes/admin/orders/abandoned'
 import { Route as AdminOrdersNewRouteImport } from './routes/admin/orders/new'
 import { Route as AdminProductsIdRouteImport } from './routes/admin/products/$id'
 import { Route as AdminProductsNewRouteImport } from './routes/admin/products/new'
@@ -282,6 +283,11 @@ const AdminOrdersIdRoute = AdminOrdersIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => AdminOrdersRouteRoute,
 } as any)
+const AdminOrdersAbandonedRoute = AdminOrdersAbandonedRouteImport.update({
+  id: '/abandoned',
+  path: '/abandoned',
+  getParentRoute: () => AdminOrdersRouteRoute,
+} as any)
 const AdminOrdersNewRoute = AdminOrdersNewRouteImport.update({
   id: '/new',
   path: '/new',
@@ -482,6 +488,7 @@ export interface FileRoutesByFullPath {
   '/admin/customers/$id': typeof AdminCustomersIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
+  '/admin/orders/abandoned': typeof AdminOrdersAbandonedRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
   '/admin/products/$id': typeof AdminProductsIdRoute
   '/admin/products/new': typeof AdminProductsNewRoute
@@ -552,6 +559,7 @@ export interface FileRoutesByTo {
   '/admin/customers/$id': typeof AdminCustomersIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
+  '/admin/orders/abandoned': typeof AdminOrdersAbandonedRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
   '/admin/products/$id': typeof AdminProductsIdRoute
   '/admin/products/new': typeof AdminProductsNewRoute
@@ -625,6 +633,7 @@ export interface FileRoutesById {
   '/admin/customers/$id': typeof AdminCustomersIdRoute
   '/admin/oauth/authorize': typeof AdminOauthAuthorizeRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
+  '/admin/orders/abandoned': typeof AdminOrdersAbandonedRoute
   '/admin/orders/new': typeof AdminOrdersNewRoute
   '/admin/products/$id': typeof AdminProductsIdRoute
   '/admin/products/new': typeof AdminProductsNewRoute
@@ -699,6 +708,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
+    | '/admin/orders/abandoned'
     | '/admin/orders/new'
     | '/admin/products/$id'
     | '/admin/products/new'
@@ -769,6 +779,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
+    | '/admin/orders/abandoned'
     | '/admin/orders/new'
     | '/admin/products/$id'
     | '/admin/products/new'
@@ -841,6 +852,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$id'
     | '/admin/oauth/authorize'
     | '/admin/orders/$id'
+    | '/admin/orders/abandoned'
     | '/admin/orders/new'
     | '/admin/products/$id'
     | '/admin/products/new'
@@ -1164,6 +1176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminOrdersIdRouteImport
       parentRoute: typeof AdminOrdersRouteRoute
     }
+    '/admin/orders/abandoned': {
+      id: '/admin/orders/abandoned'
+      path: '/abandoned'
+      fullPath: '/admin/orders/abandoned'
+      preLoaderRoute: typeof AdminOrdersAbandonedRouteImport
+      parentRoute: typeof AdminOrdersRouteRoute
+    }
     '/admin/orders/new': {
       id: '/admin/orders/new'
       path: '/new'
@@ -1467,12 +1486,14 @@ const AdminOnlineStoreRouteRouteWithChildren =
 
 interface AdminOrdersRouteRouteChildren {
   AdminOrdersIdRoute: typeof AdminOrdersIdRoute
+  AdminOrdersAbandonedRoute: typeof AdminOrdersAbandonedRoute
   AdminOrdersNewRoute: typeof AdminOrdersNewRoute
   AdminOrdersIdInvoiceRoute: typeof AdminOrdersIdInvoiceRoute
 }
 
 const AdminOrdersRouteRouteChildren: AdminOrdersRouteRouteChildren = {
   AdminOrdersIdRoute: AdminOrdersIdRoute,
+  AdminOrdersAbandonedRoute: AdminOrdersAbandonedRoute,
   AdminOrdersNewRoute: AdminOrdersNewRoute,
   AdminOrdersIdInvoiceRoute: AdminOrdersIdInvoiceRoute,
 }

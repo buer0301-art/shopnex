@@ -547,6 +547,13 @@
       "when": 1798521991793,
       "tag": "0077_refund_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798522178039,
+      "tag": "0078_abandoned_checkouts",
+      "breakpoints": true
     }
   ]
 }

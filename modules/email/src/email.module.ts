@@ -1,6 +1,7 @@
 import { defineModule } from '@shopnex/kit'
 import './email.hooks'
 import {
+  abandonedCheckouts as abandonedCheckoutRoutes,
   email as emailRoutes,
   emailTemplates as emailTemplateRoutes,
   notifications as notificationRoutes,
@@ -40,5 +41,10 @@ export const emailModule = defineModule({
     emailTemplates,
     platformEmailSettings,
   },
-  router: { email: emailRoutes, notifications: notificationRoutes, templates: emailTemplateRoutes },
+  router: {
+    abandonedCheckouts: abandonedCheckoutRoutes,
+    email: emailRoutes,
+    notifications: notificationRoutes,
+    templates: emailTemplateRoutes,
+  },
 })

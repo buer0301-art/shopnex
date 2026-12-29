@@ -40,6 +40,8 @@ export const carts = pgTable(
     analyticsContext: jsonb('analytics_context').$type<CartAnalyticsContext | null>(),
     // Values for the shop's order custom fields, set by the theme (a pickup point, a gift message); copied to the order at checkout
     customFields: jsonb('custom_fields').$type<CustomFieldValues>().notNull().default({}),
+    // When checkout.abandoned was emitted for this cart (null until it has sat idle with an email)
+    abandonedAt: timestamp('abandoned_at'),
     expiresAt: timestamp('expires_at').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
