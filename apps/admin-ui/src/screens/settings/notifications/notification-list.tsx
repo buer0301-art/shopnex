@@ -28,12 +28,16 @@ export function NotificationList() {
   const { data, error } = useQuery(orpc.admin.notifications.list.queryOptions())
   return (
     <>
-      {settings.data?.provider === 'off' && (
+      {settings.data && !settings.data.effectiveEnabled && (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <span>{t("Email is off, so these aren't sent yet.")}</span>
+            <span>
+              {settings.data.provider === 'platform'
+                ? t("System email isn't configured yet, so these aren't sent.")
+                : t("Email is off, so these aren't sent yet.")}
+            </span>
             <Button size="sm" render={<Link to="/admin/settings/email" />}>
-              Set up email
+              {t('Set up email')}
             </Button>
           </CardContent>
         </Card>

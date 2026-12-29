@@ -1,18 +1,17 @@
-// Settings → Email: how a shop sends email. Off by default (messages are only logged), or any SMTP server:
-// Resend, Postmark, SendGrid, Mailgun, SES, Brevo, Gmail… all offer SMTP, so one transport covers them and
-// presets only prefill the form. Saving checks the server accepts the login first.
+// Settings → Email: how a shop sends email. Uses platform system email by default, or any shop-specific SMTP
+// server (Resend, Postmark, SendGrid, Mailgun, SES, Brevo, Gmail…), or off. Saving an SMTP setup checks the
+// server accepts the login first.
 import { eq } from 'drizzle-orm'
-import nodemailer from 'nodemailer'
-import { type Conn } from '@shopnex/db'
+import { all, type Conn } from '@shopnex/db'
 import { decryptSecret, encryptSecret } from '@shopnex/db/secrets'
-import { isMultiTenant } from '@shopnex/tenancy'
-import { assertPublicHost } from '@shopnex/webhooks/network'
+import { shops } from '@shopnex/core/schema'
 import { EmailError } from './email.errors'
 import { log } from './log'
-import { type EmailSettings, emailSettings, type SmtpConfig } from './email.schema'
+import { activePlatformEmail } from './platform-email'
+import { type EmailProvider, emailSettings, type SmtpConfig } from './email.schema'
+import { configOf, fromOf, runSmtpTest, smtpErrorMessage, transportFor, type SmtpInput, type TestStep } from './smtp'
 
-/** Omit password to keep the one already saved */
-export type SmtpInput = SmtpConfig & { password?: string }
+export type { SmtpInput, TestStep }
 
 export type EmailMessage = { to: string; subject: string; text?: string; html?: string; replyTo?: string }
 
@@ -23,11 +22,42 @@ async function settingsRow(shopId: string, conn: Conn) {
 
 // Never returns the password, only whether one is saved
 export async function getSettings(shopId: string, conn: Conn) {
-  const row = await settingsRow(shopId, conn)
+  const [row, platformRow] = await all(conn, [() => settingsRow(shopId, conn), () => activePlatformEmail(conn)])
+  const provider: EmailProvider = row?.provider ?? 'platform'
+  const platformConfigured = platformRow !== null
+  const effectiveEnabled =
+    provider === 'smtp' ? Boolean(row?.config) : provider === 'platform' ? platformConfigured : false
+
   return {
-    provider: row?.active ? ('smtp' as const) : ('off' as const),
-    smtp: row ? { ...row.config, hasPassword: row.password !== null } : null,
+    provider,
+    effectiveEnabled,
+    platformConfigured,
+    platformFromEmail: platformRow ? platformRow.config.fromEmail : null,
+    smtp: row?.config ? { ...row.config, hasPassword: row.password !== null } : null,
   }
+}
+
+/** Whether email sending is currently active for this shop (either via shop SMTP or active platform system email). */
+export async function isSendingEnabled(shopId: string, conn: Conn): Promise<boolean> {
+  const row = await settingsRow(shopId, conn)
+  const provider: EmailProvider = row?.provider ?? 'platform'
+  if (provider === 'off') return false
+  if (provider === 'smtp') return Boolean(row?.config)
+  return Boolean(await activePlatformEmail(conn))
+}
+
+async function resolveEffectiveEmail(
+  shopId: string,
+  conn: Conn,
+): Promise<{ source: 'smtp' | 'platform'; config: SmtpConfig; password: string | null } | null> {
+  const row = await settingsRow(shopId, conn)
+  const provider: EmailProvider = row?.provider ?? 'platform'
+  if (provider === 'off') return null
+  if (provider === 'smtp') {
+    return row?.config ? { source: 'smtp', config: row.config, password: row.password } : null
+  }
+  const platformRow = await activePlatformEmail(conn)
+  return platformRow ? { source: 'platform', config: platformRow.config, password: platformRow.password } : null
 }
 
 async function passwordFor(shopId: string, input: SmtpInput, conn: Conn) {
@@ -38,62 +68,17 @@ async function passwordFor(shopId: string, input: SmtpInput, conn: Conn) {
   return decryptSecret(row.password)
 }
 
-const configOf = ({ password: _, ...config }: SmtpInput): SmtpConfig => config
-
-// A login is never sent unencrypted: port 465 is TLS from the start, other ports must upgrade with STARTTLS
-async function transportFor(config: SmtpConfig, password: string | null) {
-  // Best effort, like webhooks: the transport resolves the host again
-  if (isMultiTenant) await assertPublicHost(new URL(`smtp://${config.host}`))
-  return nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.port === 465,
-    requireTLS: config.port !== 465 && Boolean(config.username),
-    auth: config.username ? { user: config.username, pass: password ?? '' } : undefined,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-  })
-}
-
-const fromOf = (config: SmtpConfig) =>
-  config.fromName ? { name: config.fromName, address: config.fromEmail } : config.fromEmail
-
-export type TestStep = { step: 'connect' | 'send'; ok: boolean; error?: string }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 // Logs in to the server, then sends a test message to `to` (the staff member running the test)
 export async function test(shopId: string, input: SmtpInput, to: string, conn: Conn) {
   const config = configOf(input)
-  const steps: TestStep[] = []
-  const run = async (step: TestStep['step'], fn: () => Promise<unknown>) => {
-    try {
-      await fn()
-      steps.push({ step, ok: true })
-      return true
-    } catch (error) {
-      steps.push({ step, ok: false, error: message(error) })
-      return false
-    }
-  }
-
-  const transport = await transportFor(config, await passwordFor(shopId, input, conn))
-  if (await run('connect', () => transport.verify())) {
-    await run('send', () =>
-      transport.sendMail({
-        from: fromOf(config),
-        to,
-        subject: 'Test email from your shop',
-        text: `Your email settings work: this message was sent through ${config.host} from ${config.fromEmail}.`,
-      }),
-    )
-  }
-  transport.close()
-  return { ok: steps.every((s) => s.ok), steps }
+  const password = await passwordFor(shopId, input, conn)
+  return runSmtpTest(config, password, to, {
+    subject: 'Test email from your shop',
+    text: `Your email settings work: this message was sent through ${config.host} from ${config.fromEmail}.`,
+  })
 }
 
-// Email goes through this server from now on. The login is checked first, so a broken setup never saves.
+// Email goes through this shop's server from now on. The login is checked first, so a broken setup never saves.
 export async function useSmtp(shopId: string, input: SmtpInput, conn: Conn) {
   const config = configOf(input)
   const password = await passwordFor(shopId, input, conn)
@@ -101,12 +86,16 @@ export async function useSmtp(shopId: string, input: SmtpInput, conn: Conn) {
   try {
     await transport.verify()
   } catch (error) {
-    throw new EmailError('EMAIL_FAILED', `Could not log in to ${config.host}: ${message(error)}`)
+    throw new EmailError('EMAIL_FAILED', `Could not log in to ${config.host}: ${smtpErrorMessage(error)}`)
   } finally {
     transport.close()
   }
 
-  const values = { config, password: password === null ? null : encryptSecret(password), active: true }
+  const values = {
+    provider: 'smtp' as const,
+    config,
+    password: password === null ? null : encryptSecret(password),
+  }
   await conn
     .insert(emailSettings)
     .values({ shopId, ...values })
@@ -114,29 +103,54 @@ export async function useSmtp(shopId: string, input: SmtpInput, conn: Conn) {
   return getSettings(shopId, conn)
 }
 
-// Stops sending; the setup stays for switching back on
-export async function turnOff(shopId: string, conn: Conn) {
-  await conn.update(emailSettings).set({ active: false, updatedAt: new Date() }).where(eq(emailSettings.shopId, shopId))
+// Switches back to the platform system email; keeps any saved shop SMTP setup for later
+export async function usePlatform(shopId: string, conn: Conn) {
+  const row = await settingsRow(shopId, conn)
+  if (row) {
+    if (row.config === null) {
+      await conn.delete(emailSettings).where(eq(emailSettings.shopId, shopId))
+    } else {
+      await conn
+        .update(emailSettings)
+        .set({ provider: 'platform', updatedAt: new Date() })
+        .where(eq(emailSettings.shopId, shopId))
+    }
+  }
   return getSettings(shopId, conn)
 }
 
-const activeRow = async (shopId: string, conn: Conn): Promise<EmailSettings | null> => {
-  const row = await settingsRow(shopId, conn)
-  return row?.active ? row : null
+// Stops sending for this shop (even if platform system email is active); any saved shop SMTP setup stays
+export async function turnOff(shopId: string, conn: Conn) {
+  await conn
+    .insert(emailSettings)
+    .values({ shopId, provider: 'off', config: null, password: null })
+    .onConflictDoUpdate({
+      target: emailSettings.shopId,
+      set: { provider: 'off', updatedAt: new Date() },
+    })
+  return getSettings(shopId, conn)
 }
 
-/** Sends from the shop's address. With email off it's only logged, and `sent` is false. */
+/** Sends through the shop's own SMTP or the platform system email (using the shop's name as display name). */
 export async function send(shopId: string, email: EmailMessage, conn: Conn) {
-  const row = await activeRow(shopId, conn)
-  if (!row) {
+  const active = await resolveEffectiveEmail(shopId, conn)
+  if (!active) {
     log.info({ shopId, subject: email.subject }, 'email is off, not sent')
     return { sent: false }
   }
-  const transport = await transportFor(row.config, row.password === null ? null : decryptSecret(row.password))
+
+  let from = fromOf(active.config)
+  if (active.source === 'platform') {
+    const [shop] = await conn.select({ name: shops.name }).from(shops).where(eq(shops.id, shopId))
+    const displayName = shop?.name.trim() || active.config.fromName
+    from = fromOf({ fromName: displayName, fromEmail: active.config.fromEmail })
+  }
+
+  const transport = await transportFor(active.config, active.password === null ? null : decryptSecret(active.password))
   try {
-    await transport.sendMail({ from: fromOf(row.config), ...email })
+    await transport.sendMail({ from, ...email })
   } catch (error) {
-    throw new EmailError('EMAIL_FAILED', `Could not send "${email.subject}": ${message(error)}`)
+    throw new EmailError('EMAIL_FAILED', `Could not send "${email.subject}": ${smtpErrorMessage(error)}`)
   } finally {
     transport.close()
   }

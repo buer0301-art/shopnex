@@ -10,6 +10,7 @@ import {
   emailSettings,
   emailSuppressions,
   emailTemplates,
+  platformEmailSettings,
 } from '../src/email.schema'
 import { cartLines, carts } from '@shopnex/cart/schema'
 import { orders } from '@shopnex/orders/schema'
@@ -129,8 +130,22 @@ export const smtpConfig = (patch: Record<string, unknown> = {}) => ({
 
 /** Email settings for the shop pointing at the fake server (or somewhere else) */
 export async function turnOn(patch: Partial<typeof emailSettings.$inferInsert> = {}, shopId = SHOP) {
-  const values = { shopId, active: true, config: smtpConfig(), ...patch }
+  const values = { shopId, provider: 'smtp' as const, config: smtpConfig(), ...patch }
   await db.insert(emailSettings).values(values).onConflictDoUpdate({ target: emailSettings.shopId, set: values })
+}
+
+/** Platform system email settings pointing at the fake server (or somewhere else) */
+export async function turnOnPlatform(patch: Partial<typeof platformEmailSettings.$inferInsert> = {}) {
+  const values = {
+    id: 'default',
+    active: true,
+    config: smtpConfig({ fromName: 'Platform Default', fromEmail: 'system@platform.test' }),
+    ...patch,
+  }
+  await db
+    .insert(platformEmailSettings)
+    .values(values)
+    .onConflictDoUpdate({ target: platformEmailSettings.id, set: values })
 }
 
 export async function otherShop() {
@@ -228,6 +243,7 @@ export async function cleanup() {
   const shopIds = [SHOP, OTHER_SHOP]
   await db.delete(emailDeliveries).where(inArray(emailDeliveries.shopId, shopIds))
   await db.delete(emailSettings).where(inArray(emailSettings.shopId, shopIds))
+  await db.delete(platformEmailSettings)
   await db.delete(emailTemplates).where(inArray(emailTemplates.shopId, shopIds))
   await db.delete(emailCustomTemplates).where(inArray(emailCustomTemplates.shopId, shopIds))
   await db.delete(abandonedCartSettings).where(inArray(abandonedCartSettings.shopId, shopIds))

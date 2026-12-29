@@ -4,7 +4,7 @@ import type { Conn } from '@shopnex/db'
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import * as fx from './fixtures'
-import { abandonedCartSettings, emailDeliveries, emailSuppressions } from '../src/email.schema'
+import { abandonedCartSettings, emailDeliveries, emailSettings, emailSuppressions } from '../src/email.schema'
 import { carts } from '@shopnex/cart/schema'
 import { products } from '@shopnex/catalog/schema'
 import { shops, tenants } from '@shopnex/core/schema'
@@ -161,9 +161,24 @@ describe('which checkouts are reminded', () => {
     await abandonedCartService.updateSettings(SHOP, { enabled: false }, db)
     assert.equal(await queueAbandonedCartEmails(db), 0)
     await abandonedCartService.updateSettings(SHOP, { enabled: true }, db)
-    await fx.turnOn({ active: false })
+    await fx.turnOn({ provider: 'off' })
     assert.equal(await queueAbandonedCartEmails(db), 0)
     assert.equal((await deliveriesOf(c.id)).length, 0)
+  })
+
+  test('queues abandoned cart emails for shops inheriting active platform system email, unless the shop turned email off', async () => {
+    await db.delete(emailSettings).where(eq(emailSettings.shopId, SHOP))
+    await fx.turnOnPlatform()
+    const c = await fx.cart({ idleMinutes: 90 })
+    assert.equal(await abandonedCartService.offered(SHOP, db), true)
+    assert.equal(await queueAbandonedCartEmails(db), 1)
+    assert.equal((await deliveriesOf(c.id)).length, 1)
+
+    await fx.turnOn({ provider: 'off' })
+    const c2 = await fx.cart({ idleMinutes: 90 })
+    assert.equal(await abandonedCartService.offered(SHOP, db), false)
+    assert.equal(await queueAbandonedCartEmails(db), 0)
+    assert.equal((await deliveriesOf(c2.id)).length, 0)
   })
 
   test('held back while the shop is paused or its tenant is suspended, and sent once reopened', async () => {

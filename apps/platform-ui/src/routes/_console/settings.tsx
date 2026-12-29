@@ -11,6 +11,7 @@ import {
   GlobeIcon,
   HardDriveIcon,
   LockIcon,
+  MailIcon,
   ServerIcon,
   ShieldCheckIcon,
   Trash2Icon,
@@ -29,11 +30,104 @@ const domainKey = ['platform', 'domains']
 type SystemSettings = Output['settings']['get']
 type EdgeSettings = SystemSettings['edge']
 type StorageSettings = SystemSettings['storage']
+type PlatformEmailSettings = SystemSettings['email']
 type RuntimeSettings = SystemSettings['runtime']
 type CloudflareTestResult = Output['settings']['testCloudflare']
 type StorageTestResult = Output['settings']['testStorage']
+type EmailTestResult = Output['settings']['testEmail']
 type S3FormValues = Input['settings']['testStorage']
 type S3Preset = S3FormValues['preset']
+type EmailFormValues = Input['settings']['testEmail']
+type EmailPreset = EmailFormValues['preset']
+
+interface EmailPresetMeta {
+  label: string
+  host: string
+  port: number
+  username: string
+  hostEditable?: boolean
+  usernamePlaceholder: string
+  passwordLabel: string
+  help: string
+}
+
+const EMAIL_PRESETS: Record<EmailPreset, EmailPresetMeta> = {
+  resend: {
+    label: 'Resend',
+    host: 'smtp.resend.com',
+    port: 465,
+    username: 'resend',
+    usernamePlaceholder: 'resend',
+    passwordLabel: 'API key',
+    help: 'Verify your domain in Resend first, then create an API key with sending access.',
+  },
+  postmark: {
+    label: 'Postmark',
+    host: 'smtp.postmarkapp.com',
+    port: 587,
+    username: '',
+    usernamePlaceholder: 'Server API token',
+    passwordLabel: 'Server API token',
+    help: 'Use your server’s API token (Servers → API Tokens) as both the username and the password.',
+  },
+  sendgrid: {
+    label: 'SendGrid',
+    host: 'smtp.sendgrid.net',
+    port: 587,
+    username: 'apikey',
+    usernamePlaceholder: 'apikey',
+    passwordLabel: 'API key',
+    help: 'Verify a sender or your domain, then create an API key with Mail Send access. The username is literally “apikey”.',
+  },
+  mailgun: {
+    label: 'Mailgun',
+    host: 'smtp.mailgun.org',
+    port: 587,
+    username: '',
+    hostEditable: true,
+    usernamePlaceholder: 'postmaster@mg.example.com',
+    passwordLabel: 'SMTP password',
+    help: 'Use the SMTP credentials from your domain’s settings. Domains in the EU region use smtp.eu.mailgun.org.',
+  },
+  ses: {
+    label: 'Amazon SES',
+    host: 'email-smtp.us-east-1.amazonaws.com',
+    port: 587,
+    username: '',
+    hostEditable: true,
+    usernamePlaceholder: 'SMTP username (AKIA…)',
+    passwordLabel: 'SMTP password',
+    help: 'Create SMTP credentials in the SES console (your AWS access keys won’t work), and put your region in the host.',
+  },
+  brevo: {
+    label: 'Brevo',
+    host: 'smtp-relay.brevo.com',
+    port: 587,
+    username: '',
+    usernamePlaceholder: 'Login shown under SMTP & API',
+    passwordLabel: 'SMTP key',
+    help: 'Find the login and create an SMTP key under SMTP & API → SMTP.',
+  },
+  gmail: {
+    label: 'Gmail / Google Workspace',
+    host: 'smtp.gmail.com',
+    port: 465,
+    username: '',
+    usernamePlaceholder: 'you@gmail.com',
+    passwordLabel: 'App password',
+    help: 'Turn on 2-Step Verification and create an app password (myaccount.google.com/apppasswords). Google allows a few hundred messages a day: fine to start, not for a busy shop.',
+  },
+  other: {
+    label: 'Other SMTP server',
+    host: '',
+    port: 587,
+    username: '',
+    hostEditable: true,
+    usernamePlaceholder: 'Leave empty if the server needs no login',
+    passwordLabel: 'Password',
+    help: 'Any SMTP server: Mailjet, Zoho, your host’s mail server… For local testing, Mailpit on localhost port 1025 with no username.',
+  },
+}
 
 interface PresetMeta {
   label: string
@@ -147,7 +241,7 @@ function Settings() {
       <PageHeader
         title={t('Platform settings')}
         description={t(
-          'Manage Cloudflare edge acceleration, Origin TLS certificates, shared object storage, and administrator preferences.',
+          'Manage Cloudflare edge acceleration, Origin TLS certificates, shared object storage, system email, and administrator preferences.',
         )}
       />
 
@@ -211,6 +305,10 @@ function Settings() {
               key={`storage-${systemQuery.data.storage.provider}-${systemQuery.data.storage.source}-${systemQuery.data.storage.s3?.bucket ?? 'none'}`}
               storage={systemQuery.data.storage}
               filesDir={systemQuery.data.runtime.filesDir}
+            />
+            <PlatformEmailCard
+              key={`email-${systemQuery.data.email.provider}-${systemQuery.data.email.source}-${systemQuery.data.email.smtp?.host ?? 'none'}-${systemQuery.data.email.smtp?.fromEmail ?? 'none'}`}
+              email={systemQuery.data.email}
             />
             <RuntimeEnvironmentCard runtime={systemQuery.data.runtime} merchantAdminUrl={merchantAdminUrl} />
           </>
@@ -908,6 +1006,274 @@ function PlatformStorageCard({ storage, filesDir }: { storage: StorageSettings; 
           )}
           <button type="submit" className="primary" disabled={saveStorage.isPending}>
             {saveStorage.isPending ? t('Loading') : t('Save storage settings')}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function PlatformEmailCard({ email }: { email: PlatformEmailSettings }) {
+  const { t } = useAdminLocale()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+
+  const [provider, setProvider] = useState<'off' | 'smtp'>(email.provider)
+  const [form, setForm] = useState<EmailFormValues>(() =>
+    email.smtp
+      ? {
+          preset: email.smtp.preset,
+          host: email.smtp.host,
+          port: email.smtp.port,
+          username: email.smtp.username,
+          password: '',
+          fromName: email.smtp.fromName,
+          fromEmail: email.smtp.fromEmail,
+        }
+      : {
+          preset: 'resend',
+          host: EMAIL_PRESETS.resend.host,
+          port: EMAIL_PRESETS.resend.port,
+          username: EMAIL_PRESETS.resend.username,
+          password: '',
+          fromName: '',
+          fromEmail: '',
+        },
+  )
+  const [testResult, setTestResult] = useState<EmailTestResult | null>(null)
+
+  const presetMeta = EMAIL_PRESETS[form.preset]
+  const isOther = form.preset === 'other'
+
+  const payload = (): EmailFormValues => ({
+    ...form,
+    port: Number(form.port),
+    password: form.password || undefined,
+  })
+
+  const testEmail = useMutation({
+    mutationFn: () => client.platform.settings.testEmail(payload()),
+    onSuccess: (res) => {
+      setTestResult(res)
+      if (res.ok) toast.success(t('Test email sent'))
+    },
+    onError: (err) => toast.error(errorMessage(err, t('Unknown error'))),
+  })
+
+  const saveEmail = useMutation({
+    mutationFn: (input: Input['settings']['updateEmail']) => client.platform.settings.updateEmail(input),
+    onSuccess: async (_, vars) => {
+      setForm((prev) => ({ ...prev, password: '' }))
+      setTestResult(null)
+      toast.success(vars.provider === 'off' ? t('System email turned off') : t('Platform system email saved'))
+      await queryClient.invalidateQueries({ queryKey: settingsKey })
+    },
+    onError: (err) => toast.error(errorMessage(err, t('Unknown error'))),
+  })
+
+  function onPresetChange(nextPreset: EmailPreset) {
+    const nextMeta = EMAIL_PRESETS[nextPreset]
+    setTestResult(null)
+    setForm((prev) => ({
+      ...prev,
+      preset: nextPreset,
+      host: nextMeta.host,
+      port: nextMeta.port,
+      username: nextMeta.username,
+    }))
+  }
+
+  function updateField<K extends keyof EmailFormValues>(key: K, value: EmailFormValues[K]) {
+    setTestResult(null)
+    setForm((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function onSubmit(event: React.FormEvent) {
+    event.preventDefault()
+    if (provider === 'off') {
+      saveEmail.mutate({ provider: 'off' })
+      return
+    }
+    saveEmail.mutate({
+      provider: 'smtp',
+      smtp: payload(),
+    })
+  }
+
+  const stepLabels: Record<string, string> = {
+    connect: t('Log in to the server'),
+    send: t('Send a test email to you'),
+  }
+
+  return (
+    <section className="card">
+      <div className="card-header">
+        <div className="row">
+          <MailIcon size={16} />
+          <h2>{t('Platform system email (SMTP)')}</h2>
+        </div>
+        <div className="row">
+          <SourceBadge source={email.source} />
+          {email.provider === 'smtp' ? (
+            <Badge tone="success" dot>
+              {t('Active')}
+            </Badge>
+          ) : (
+            <Badge tone="neutral">{email.source === 'database' ? t('Off') : t('Not configured')}</Badge>
+          )}
+        </div>
+      </div>
+
+      <form className="card-body stack" onSubmit={onSubmit}>
+        <p className="card-desc">
+          {t(
+            'Default email server for all shops without their own SMTP setup. Shops inherit this server by default, using each shop’s name as the sender name and the system From address. Shops that configure their own SMTP use theirs instead.',
+          )}
+        </p>
+
+        <div className="row" style={{ gap: '0.5rem' }}>
+          <button
+            type="button"
+            className={provider === 'off' ? 'primary btn-sm' : 'btn-sm'}
+            onClick={() => {
+              setProvider('off')
+              setTestResult(null)
+            }}
+          >
+            {t('Off')}
+          </button>
+          <button
+            type="button"
+            className={provider === 'smtp' ? 'primary btn-sm' : 'btn-sm'}
+            onClick={() => setProvider('smtp')}
+          >
+            {t('SMTP server')}
+          </button>
+        </div>
+
+        {provider === 'off' ? (
+          <p className="muted" style={{ fontSize: '0.88rem' }}>
+            {t(
+              'System email is off. Shops using system email will not send messages until you turn it on. Any saved SMTP configuration is kept so you can re-enable it later.',
+            )}
+          </p>
+        ) : (
+          <div className="stack">
+            <div className="stack-sm">
+              <label className="field">
+                <span className="field-label">{t('Service preset')}</span>
+                <select
+                  value={form.preset}
+                  onChange={(e) => onPresetChange(e.currentTarget.value as EmailPreset)}
+                >
+                  {(Object.keys(EMAIL_PRESETS) as EmailPreset[]).map((key) => (
+                    <option key={key} value={key}>
+                      {t(EMAIL_PRESETS[key].label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="field-hint">{t(presetMeta.help)}</span>
+            </div>
+
+            <div className="grid-2">
+              <Field
+                label={t('From address')}
+                type="email"
+                required
+                autoComplete="off"
+                value={form.fromEmail}
+                placeholder="noreply@example.com"
+                onChange={(e) => updateField('fromEmail', e.currentTarget.value)}
+              />
+
+              <Field
+                label={t('Fallback from name')}
+                autoComplete="off"
+                value={form.fromName}
+                placeholder="ShopZero"
+                onChange={(e) => updateField('fromName', e.currentTarget.value)}
+              />
+
+              <Field
+                label={t('SMTP host')}
+                required
+                autoComplete="off"
+                disabled={!presetMeta.hostEditable}
+                value={form.host}
+                placeholder="smtp.example.com"
+                onChange={(e) => updateField('host', e.currentTarget.value)}
+              />
+
+              <Field
+                label={t('Port')}
+                type="number"
+                required
+                min={1}
+                max={65535}
+                disabled={!isOther}
+                value={String(form.port)}
+                onChange={(e) => updateField('port', Number(e.currentTarget.value))}
+              />
+
+              <Field
+                label={t('Username')}
+                autoComplete="off"
+                disabled={Boolean(presetMeta.username)}
+                value={form.username}
+                placeholder={t(presetMeta.usernamePlaceholder)}
+                onChange={(e) => updateField('username', e.currentTarget.value)}
+              />
+
+              <Field
+                label={t(presetMeta.passwordLabel)}
+                type="password"
+                autoComplete="new-password"
+                value={form.password ?? ''}
+                required={Boolean(form.username) && !email.smtp?.hasPassword}
+                placeholder={email.smtp?.hasPassword ? t('Saved (leave blank to keep current password)') : ''}
+                onChange={(e) => updateField('password', e.currentTarget.value)}
+              />
+            </div>
+
+            {testResult && (
+              <div className="stack-sm">
+                {testResult.steps.map((step) => (
+                  <div
+                    key={step.step}
+                    className="row"
+                    style={{
+                      gap: '0.5rem',
+                      fontSize: '0.85rem',
+                      color: step.ok ? 'var(--color-success, #16a34a)' : 'var(--color-danger, #dc2626)',
+                    }}
+                  >
+                    {step.ok ? <CheckIcon size={15} /> : <XIcon size={15} />}
+                    <span>
+                      <strong>{stepLabels[step.step] ?? step.step}</strong>
+                      {step.error ? ` — ${step.error}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <MutationResult mutation={saveEmail} />
+
+        <div className="actions">
+          {provider === 'smtp' && (
+            <button
+              type="button"
+              disabled={testEmail.isPending || saveEmail.isPending}
+              onClick={() => testEmail.mutate()}
+            >
+              {testEmail.isPending ? t('Sending…') : t('Send test email')}
+            </button>
+          )}
+          <button type="submit" className="primary" disabled={saveEmail.isPending}>
+            {saveEmail.isPending ? t('Loading') : t('Save email settings')}
           </button>
         </div>
       </form>

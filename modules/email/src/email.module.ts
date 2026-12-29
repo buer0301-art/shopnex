@@ -12,6 +12,7 @@ import {
   emailSettings,
   emailSuppressions,
   emailTemplates,
+  platformEmailSettings,
 } from './email.schema'
 
 // It sits above orders and carts: it reads them, and email_deliveries points at them
@@ -37,6 +38,7 @@ export const emailModule = defineModule({
     emailSettings,
     emailSuppressions,
     emailTemplates,
+    platformEmailSettings,
   },
   router: { email: emailRoutes, notifications: notificationRoutes, templates: emailTemplateRoutes },
 })

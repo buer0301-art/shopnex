@@ -34,8 +34,8 @@ import * as notificationService from './notifications'
 
 const { shopManager, emailApp } = createProcedures()
 
-// Settings → Email: how the shop sends email (off, or an SMTP server). Owners and admins only; the password
-// is write-only.
+// Settings → Email: how the shop sends email (platform system email by default, a shop SMTP server, or off).
+// Owners and admins only; the password is write-only.
 export const email = {
   get: shopManager
     .route({ method: 'GET', path: '/admin/email' })
@@ -47,9 +47,11 @@ export const email = {
     .output(emailSettingsOutput)
     .input(emailInput)
     .handler(({ input, context }) =>
-      input.provider === 'off'
-        ? emailService.turnOff(context.shop.id, db)
-        : emailService.useSmtp(context.shop.id, { ...input.smtp, password: input.smtp.password || undefined }, db),
+      input.provider === 'platform'
+        ? emailService.usePlatform(context.shop.id, db)
+        : input.provider === 'off'
+          ? emailService.turnOff(context.shop.id, db)
+          : emailService.useSmtp(context.shop.id, { ...input.smtp, password: input.smtp.password || undefined }, db),
     ),
   // Logs in and sends a test message to the signed-in staff member, without saving anything
   test: shopManager
@@ -85,7 +87,7 @@ export const notifications = {
     .output(abandonedCartSettingsOutput)
     .handler(async ({ context }) => ({
       ...(await abandonedCartService.getSettings(context.shop.id, db)),
-      emailOn: (await emailService.getSettings(context.shop.id, db)).provider !== 'off',
+      emailOn: await emailService.isSendingEnabled(context.shop.id, db),
     })),
   updateAbandonedCartSettings: shopManager
     .route({ method: 'PATCH', path: '/admin/notifications/abandoned-cart/settings' })
@@ -93,7 +95,7 @@ export const notifications = {
     .input(abandonedCartSettingsInput)
     .handler(async ({ input, context }) => ({
       ...(await abandonedCartService.updateSettings(context.shop.id, input, db)),
-      emailOn: (await emailService.getSettings(context.shop.id, db)).provider !== 'off',
+      emailOn: await emailService.isSendingEnabled(context.shop.id, db),
     })),
   get: shopManager
     .route({ method: 'GET', path: '/admin/notifications/{notification}' })

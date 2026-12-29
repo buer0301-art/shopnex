@@ -77,28 +77,41 @@ describe('who may call', () => {
     await assert.rejects(run(notifications.update, { notification: 'layout', subject: 's' }), refused('FORBIDDEN'))
     for (const role of ['owner', 'admin'] as const) {
       who = role
-      assert.equal((await run<{ provider: string }>(email.get)).provider, 'off')
+      assert.equal((await run<{ provider: string }>(email.get)).provider, 'platform')
     }
     who = 'member'
     superAdmin = true
-    assert.equal((await run<{ provider: string }>(email.get)).provider, 'off', 'a super admin passes without a role')
+    assert.equal((await run<{ provider: string }>(email.get)).provider, 'platform', 'a super admin passes without a role')
   })
 })
 
 describe('Settings → Email', () => {
-  test('an SMTP setup is checked, saved and answered without the password; off keeps it', async () => {
-    const saved = await run<{ provider: string; smtp: { host: string; hasPassword: boolean } }>(email.update, {
-      provider: 'smtp',
-      smtp: smtp(),
+  test('an SMTP setup is checked, saved and answered without the password; off and platform keep it', async () => {
+    const saved = await run<{ provider: string; effectiveEnabled: boolean; smtp: { host: string; hasPassword: boolean } }>(
+      email.update,
+      {
+        provider: 'smtp',
+        smtp: smtp(),
+      },
+    )
+    assert.deepEqual(
+      [saved.provider, saved.effectiveEnabled, saved.smtp.host, saved.smtp.hasPassword],
+      ['smtp', true, '127.0.0.1', false],
+    )
+    const off = await run<{ provider: string; effectiveEnabled: boolean; smtp: { host: string } | null }>(email.update, {
+      provider: 'off',
     })
-    assert.deepEqual([saved.provider, saved.smtp.host, saved.smtp.hasPassword], ['smtp', '127.0.0.1', false])
-    const off = await run<{ provider: string; smtp: { host: string } | null }>(email.update, { provider: 'off' })
-    assert.deepEqual([off.provider, off.smtp?.host], ['off', '127.0.0.1'])
+    assert.deepEqual([off.provider, off.effectiveEnabled, off.smtp?.host], ['off', false, '127.0.0.1'])
+    const platform = await run<{ provider: string; effectiveEnabled: boolean; smtp: { host: string } | null }>(
+      email.update,
+      { provider: 'platform' },
+    )
+    assert.deepEqual([platform.provider, platform.effectiveEnabled, platform.smtp?.host], ['platform', false, '127.0.0.1'])
   })
 
   test('a server that cannot be reached is BAD_REQUEST and nothing is saved', async () => {
     await assert.rejects(run(email.update, { provider: 'smtp', smtp: { ...smtp(), port: 1 } }), refused('BAD_REQUEST'))
-    assert.equal((await run<{ provider: string }>(email.get)).provider, 'off')
+    assert.equal((await run<{ provider: string }>(email.get)).provider, 'platform')
   })
 
   test('the setup is validated: a host with a path or spaces, a port out of range, an address that is not one, an unknown preset', async () => {
@@ -126,7 +139,7 @@ describe('Settings → Email', () => {
     const result = await run<{ ok: boolean; steps: unknown[] }>(email.test, smtp())
     assert.equal(result.ok, true)
     assert.deepEqual(received[0]?.to, ['staff@example.test'])
-    assert.equal((await run<{ provider: string }>(email.get)).provider, 'off')
+    assert.equal((await run<{ provider: string }>(email.get)).provider, 'platform')
   })
 })
 
@@ -194,7 +207,19 @@ describe('Settings → Notifications', () => {
     assert.deepEqual(await run(notifications.deliveries), [])
   })
 
-  test('the abandoned cart settings say whether email is on, and are checked on change', async () => {
+  test('the abandoned cart settings say whether email is on, including via platform system email, and are checked on change', async () => {
+    assert.deepEqual(await run(notifications.abandonedCartSettings), {
+      enabled: false,
+      delayMinutes: 60,
+      emailOn: false,
+    })
+    await fx.turnOnPlatform()
+    assert.deepEqual(await run(notifications.abandonedCartSettings), {
+      enabled: false,
+      delayMinutes: 60,
+      emailOn: true,
+    })
+    await fx.turnOn({ provider: 'off' })
     assert.deepEqual(await run(notifications.abandonedCartSettings), {
       enabled: false,
       delayMinutes: 60,

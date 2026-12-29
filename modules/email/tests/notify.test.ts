@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import { user as userTable } from '@shopnex/core/schema'
-import { emailDeliveries, emailSettings, emailTemplates } from '../src/email.schema'
+import { emailDeliveries, emailSettings, emailTemplates, platformEmailSettings } from '../src/email.schema'
 import { orders } from '@shopnex/orders/schema'
 import { channels } from '@shopnex/channels/schema'
 
@@ -36,6 +36,7 @@ after(async () => {
 async function cleanup() {
   await db.delete(emailDeliveries).where(eq(emailDeliveries.shopId, SHOP))
   await db.delete(emailSettings).where(eq(emailSettings.shopId, SHOP))
+  await db.delete(platformEmailSettings)
   await db.delete(emailTemplates).where(eq(emailTemplates.shopId, SHOP))
   if (made.users.length) await db.delete(shopMembers).where(inArray(shopMembers.userId, made.users))
   if (made.orders.length) await db.delete(orders).where(inArray(orders.id, made.orders))
@@ -46,7 +47,7 @@ async function cleanup() {
 const turnOn = (active = true) =>
   db.insert(emailSettings).values({
     shopId: SHOP,
-    active,
+    provider: active ? 'smtp' : 'off',
     config: {
       preset: 'other',
       host: 'localhost',
@@ -159,7 +160,7 @@ describe('which emails an event queues', () => {
 })
 
 describe('when nothing is queued', () => {
-  test('a shop with email off, or never set up, queues nothing and does not even load the order', async () => {
+  test('a shop with email off, or never set up while platform email is off, queues nothing and does not even load the order', async () => {
     const o = await order()
     let loaded = 0
     const load = () => {
@@ -170,6 +171,29 @@ describe('when nothing is queued', () => {
     await turnOn(false)
     await notify(db, SHOP, 'order.created', load)
     assert.deepEqual([await sent(), loaded], [[], 0])
+  })
+
+  test('a shop with no custom SMTP queues notifications when platform system email is active, unless turned off', async () => {
+    await db.insert(platformEmailSettings).values({
+      id: 'default',
+      active: true,
+      config: {
+        preset: 'other',
+        host: 'localhost',
+        port: 1025,
+        username: '',
+        fromName: 'Platform',
+        fromEmail: 'system@platform.test',
+      },
+    })
+    const o1 = await order()
+    await notify(db, SHOP, 'order.created', () => Promise.resolve(view(o1)))
+    assert.equal((await sent()).length, 1)
+
+    await turnOn(false)
+    const o2 = await order()
+    await notify(db, SHOP, 'order.created', () => Promise.resolve(view(o2)))
+    assert.equal((await sent()).length, 1)
   })
 
   test('an order that is gone queues nothing', async () => {

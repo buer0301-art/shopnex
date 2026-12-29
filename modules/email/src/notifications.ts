@@ -7,14 +7,14 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { getSettings as getAbandonedSettings, updateSettings as updateAbandonedSettings } from './abandoned-settings'
 import { DEFAULTS } from './defaults'
-import { send } from './email'
+import { isSendingEnabled, send } from './email'
 import { EmailError } from './email.errors'
 import { SafeHtml, checkLiquid, render, type LiquidProblem } from './liquid'
 import { log } from './log'
 import type { OrderEvent } from '@shopnex/orders'
 import { shopMembers } from '@shopnex/tenancy/schema'
 import { type Shop, shops, user } from '@shopnex/core/schema'
-import { emailDeliveries, emailSettings, type EmailTemplate, emailTemplates, type Notification } from './email.schema'
+import { emailDeliveries, type EmailTemplate, emailTemplates, type Notification } from './email.schema'
 import {
   type Fulfillment,
   fulfillments as fulfillmentsTable,
@@ -351,11 +351,7 @@ export async function notifyGiftCards(
   },
 ) {
   if (!input.recipientEmail || input.cards.length === 0) return
-  const [settings] = await conn
-    .select({ active: emailSettings.active })
-    .from(emailSettings)
-    .where(eq(emailSettings.shopId, input.shopId))
-  if (!settings?.active) return
+  if (!(await isSendingEnabled(input.shopId, conn))) return
   try {
     await conn.transaction(async (tx) => {
       const [row] = await tx.select().from(shops).where(eq(shops.id, input.shopId))
@@ -394,11 +390,7 @@ export async function notifyGiftCards(
 }
 
 export async function notify(conn: Conn, shopId: string, event: OrderEvent, load: () => Promise<OrderView | null>) {
-  const [settings] = await conn
-    .select({ active: emailSettings.active })
-    .from(emailSettings)
-    .where(eq(emailSettings.shopId, shopId))
-  if (!settings?.active) return
+  if (!(await isSendingEnabled(shopId, conn))) return
   try {
     // A savepoint: a failed insert must not abort the caller's transaction
     await conn.transaction(async (tx) => {

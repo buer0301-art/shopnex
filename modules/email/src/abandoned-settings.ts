@@ -5,8 +5,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { shopnexSecret } from '@shopnex/db/secrets'
+import { isSendingEnabled } from './email'
 import { EmailError } from './email.errors'
-import { abandonedCartSettings, emailSettings, emailSuppressions } from './email.schema'
+import { abandonedCartSettings, emailSuppressions } from './email.schema'
 
 export const DEFAULT_DELAY_MINUTES = 60
 /** A reminder two minutes after leaving is a nuisance, one a month later is noise */
@@ -87,9 +88,6 @@ export async function isSuppressed(conn: Conn, shopId: string, email: string) {
 
 /** Whether the checkout should offer the reminder checkbox: the shop turned it on and can send email */
 export async function offered(shopId: string, conn: Conn) {
-  const [settings, [email]] = await all(conn, [
-    () => getSettings(shopId, conn),
-    () => conn.select({ active: emailSettings.active }).from(emailSettings).where(eq(emailSettings.shopId, shopId)),
-  ])
-  return settings.enabled && Boolean(email?.active)
+  const [settings, enabled] = await all(conn, [() => getSettings(shopId, conn), () => isSendingEnabled(shopId, conn)])
+  return settings.enabled && enabled
 }

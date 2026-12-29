@@ -39,8 +39,8 @@ test.beforeAll(async () => {
   }
   await db
     .insert(emailSettings)
-    .values({ shopId: SHOP, config, active: true })
-    .onConflictDoUpdate({ target: emailSettings.shopId, set: { config, password: null, active: true } })
+    .values({ shopId: SHOP, provider: 'smtp', config })
+    .onConflictDoUpdate({ target: emailSettings.shopId, set: { provider: 'smtp', config, password: null } })
   const settings = { enabled: true, delayMinutes: 15 }
   await db
     .insert(abandonedCartSettings)

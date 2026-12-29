@@ -28,7 +28,7 @@ before(async () => {
   await prepareDatabase()
   await db.insert(emailSettings).values({
     shopId: SHOP,
-    active: true,
+    provider: 'smtp',
     config: {
       preset: 'other',
       host: 'localhost',

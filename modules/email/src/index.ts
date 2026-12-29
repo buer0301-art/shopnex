@@ -1,5 +1,6 @@
 import './email.hooks'
 export * as emailService from './email'
+export * as platformEmailService from './platform-email'
 export * as notificationService from './notifications'
 export * as customTemplateService from './custom-templates'
 export type { SendTemplateResult } from './custom-templates'
@@ -18,4 +19,12 @@ export { APP_EMAILS_PER_HOUR, resetAppEmailLimits } from './app-email'
 export * as abandonedCartService from './abandoned-settings'
 export { EmailError, type EmailErrorCode } from './email.errors'
 export { checkLiquid, type LiquidProblem } from './liquid'
-export { NOTIFICATIONS, SMTP_PRESETS, type Notification, type SmtpConfig, type SmtpPreset } from './email.schema'
+export {
+  EMAIL_PROVIDERS,
+  NOTIFICATIONS,
+  SMTP_PRESETS,
+  type EmailProvider,
+  type Notification,
+  type SmtpConfig,
+  type SmtpPreset,
+} from './email.schema'

@@ -4,9 +4,10 @@
 // app instance or a retry can't send it twice. A cart that was checked out meanwhile is never picked (its status
 // is no longer `active`), and the worker checks again right before sending.
 import { isShopActive, withStorefrontUrl } from '@shopnex/tenancy'
-import { and, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { all, type Conn } from '@shopnex/db'
 import { isSuppressed, unsubscribeToken } from './abandoned-settings'
+import { activePlatformEmail } from './platform-email'
 import {
   appUrl,
   checkoutScope,
@@ -64,27 +65,38 @@ async function dueCarts(conn: Conn) {
   const carts = cartsTable
   const cartLines = cartLinesTable
   const emailDeliveries = emailDeliveriesTable
-  return conn
+  const platformActive = Boolean(await activePlatformEmail(conn))
+  const commonConditions = [
+    eq(carts.status, 'active'),
+    sql`${carts.email} is not null`,
+    gt(carts.expiresAt, sql`now()`),
+    lte(carts.updatedAt, sql`now() - ${settings.delayMinutes} * interval '1 minute'`),
+    gte(
+      carts.updatedAt,
+      sql`now() - (${settings.delayMinutes} * interval '1 minute' + ${GRACE_MS} * interval '1 millisecond')`,
+    ),
+    sql`exists (select 1 from ${cartLines} where ${cartLines.cartId} = ${carts.id})`,
+    sql`not exists (select 1 from ${emailDeliveries} where ${emailDeliveries.cartId} = ${carts.id} and ${emailDeliveries.notification} = 'abandoned_cart')`,
+  ]
+
+  const base = conn
     .select({ id: carts.id })
     .from(carts)
     .innerJoin(shops, and(eq(shops.id, carts.shopId), eq(shops.status, 'active')))
     .innerJoin(tenants, and(eq(tenants.id, shops.tenantId), activeTenantCondition()))
     .innerJoin(settings, and(eq(settings.shopId, carts.shopId), eq(settings.enabled, true)))
-    .innerJoin(emailSettings, and(eq(emailSettings.shopId, carts.shopId), eq(emailSettings.active, true)))
-    .where(
-      and(
-        eq(carts.status, 'active'),
-        sql`${carts.email} is not null`,
-        gt(carts.expiresAt, sql`now()`),
-        lte(carts.updatedAt, sql`now() - ${settings.delayMinutes} * interval '1 minute'`),
-        gte(
-          carts.updatedAt,
-          sql`now() - (${settings.delayMinutes} * interval '1 minute' + ${GRACE_MS} * interval '1 millisecond')`,
-        ),
-        sql`exists (select 1 from ${cartLines} where ${cartLines.cartId} = ${carts.id})`,
-        sql`not exists (select 1 from ${emailDeliveries} where ${emailDeliveries.cartId} = ${carts.id} and ${emailDeliveries.notification} = 'abandoned_cart')`,
-      ),
-    )
+
+  if (platformActive) {
+    return base
+      .leftJoin(emailSettings, eq(emailSettings.shopId, carts.shopId))
+      .where(and(...commonConditions, or(isNull(emailSettings.shopId), ne(emailSettings.provider, 'off'))))
+      .orderBy(asc(carts.updatedAt))
+      .limit(BATCH)
+  }
+
+  return base
+    .innerJoin(emailSettings, and(eq(emailSettings.shopId, carts.shopId), eq(emailSettings.provider, 'smtp')))
+    .where(and(...commonConditions))
     .orderBy(asc(carts.updatedAt))
     .limit(BATCH)
 }

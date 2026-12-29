@@ -4,6 +4,13 @@ import { z } from 'zod'
 import { addDirectMember, resetStaffPassword, createTenant, createImpersonation, revokeImpersonation, isSuperAdmin, resetUserPassword, setUserBanned } from '@shopnex/auth'
 import { impersonationCreateInput, impersonationCreatedOutput, impersonationRevokeInput } from '@shopnex/auth/contract'
 import { db } from '@shopnex/db'
+import { platformEmailService } from '@shopnex/email'
+import {
+  platformEmailInput,
+  platformEmailSettingsOutput,
+  smtpInput,
+  testResultOutput,
+} from '@shopnex/email/contract'
 import { platformStorageService } from '@shopnex/files'
 import { cloneShop } from './clone-shop'
 import {
@@ -171,15 +178,17 @@ export const platform = {
   settings: {
     get: platformOnly
       .route({ method: 'GET', path: '/platform/settings/system' })
-      .output(platformSystemSettingsOutput)
+      .output(platformSystemSettingsOutput.extend({ email: platformEmailSettingsOutput }))
       .handler(async () => {
-        const [edge, storage] = await Promise.all([
+        const [edge, storage, email] = await Promise.all([
           platformSettingsService.getEffectiveEdgeSettings(),
           platformStorageService.getPlatformStorageSettings(),
+          platformEmailService.getPlatformEmailSettings(db),
         ])
         return {
           edge: toEdgeSettingsView(edge),
           storage,
+          email,
           runtime: readRuntimeSettingsView(),
         }
       }),
@@ -254,6 +263,56 @@ export const platform = {
           ...input,
           secretAccessKey: keepSavedSecret(input.secretAccessKey),
         })
+      }),
+    updateEmail: platformOnly
+      .route({ method: 'PUT', path: '/platform/settings/email' })
+      .input(platformEmailInput)
+      .output(platformEmailSettingsOutput)
+      .handler(async ({ input, context }) => {
+        await tenantService.requirePlatformAdmin(context.user.id)
+        const result =
+          input.provider === 'off'
+            ? await platformEmailService.turnOffPlatformEmail(db)
+            : await platformEmailService.usePlatformSmtp(
+                {
+                  ...input.smtp,
+                  password: keepSavedSecret(input.smtp.password),
+                },
+                db,
+              )
+        await db.insert(adminAuditLogs).values({
+          id: randomUUID(),
+          actorUserId: context.user.id,
+          action: 'settings.email.update',
+          resourceType: 'platform_email',
+          resourceId: 'default',
+          metadataJson:
+            input.provider === 'off'
+              ? { provider: 'off' }
+              : {
+                  provider: 'smtp',
+                  preset: input.smtp.preset,
+                  host: input.smtp.host,
+                  port: input.smtp.port,
+                  fromEmail: input.smtp.fromEmail,
+                },
+        })
+        return result
+      }),
+    testEmail: platformOnly
+      .route({ method: 'POST', path: '/platform/settings/email/test' })
+      .input(smtpInput)
+      .output(testResultOutput)
+      .handler(async ({ input, context }) => {
+        await tenantService.requirePlatformAdmin(context.user.id)
+        return platformEmailService.testPlatformEmail(
+          {
+            ...input,
+            password: keepSavedSecret(input.password),
+          },
+          context.user.email,
+          db,
+        )
       }),
   },
   overview: platformOnly

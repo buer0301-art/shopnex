@@ -2,7 +2,7 @@
 // server code (the admin imports the inputs for form validation).
 import { createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
-import { NOTIFICATIONS, SMTP_PRESETS, emailCustomTemplates, emailDeliveries } from './email.schema'
+import { EMAIL_PROVIDERS, NOTIFICATIONS, SMTP_PRESETS, emailCustomTemplates, emailDeliveries } from './email.schema'
 
 export const smtpInput = z.object({
   preset: z.enum(SMTP_PRESETS),
@@ -37,6 +37,12 @@ export const templateInput = z.object({
 export const templatePatchInput = templateInput.partial().extend({ enabled: z.boolean().optional() })
 
 export const emailInput = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('platform') }),
+  z.object({ provider: z.literal('off') }),
+  z.object({ provider: z.literal('smtp'), smtp: smtpInput }),
+])
+
+export const platformEmailInput = z.discriminatedUnion('provider', [
   z.object({ provider: z.literal('off') }),
   z.object({ provider: z.literal('smtp'), smtp: smtpInput }),
 ])
@@ -56,20 +62,28 @@ export const appEmailInput = z
 /** `sent` is false when the shop has no email set up (Settings → Email): nothing went out, try again later */
 export const appEmailOutput = z.object({ sent: z.boolean() })
 
+const smtpSettingsOutput = z.object({
+  hasPassword: z.boolean(),
+  preset: z.enum(SMTP_PRESETS),
+  host: z.string(),
+  port: z.number().int(),
+  username: z.string(),
+  fromName: z.string(),
+  fromEmail: z.string(),
+})
+
 export const testResultOutput = z.object({ ok: z.boolean(), steps: testSteps })
 export const emailSettingsOutput = z.object({
+  provider: z.enum(EMAIL_PROVIDERS),
+  effectiveEnabled: z.boolean(),
+  platformConfigured: z.boolean(),
+  platformFromEmail: z.string().nullable(),
+  smtp: smtpSettingsOutput.nullable(),
+})
+export const platformEmailSettingsOutput = z.object({
   provider: z.enum(['off', 'smtp']),
-  smtp: z
-    .object({
-      hasPassword: z.boolean(),
-      preset: z.enum(SMTP_PRESETS),
-      host: z.string(),
-      port: z.number().int(),
-      username: z.string(),
-      fromName: z.string(),
-      fromEmail: z.string(),
-    })
-    .nullable(),
+  source: z.enum(['database', 'unset']),
+  smtp: smtpSettingsOutput.nullable(),
 })
 const notificationBase = {
   enabled: z.boolean(),

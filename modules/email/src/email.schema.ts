@@ -1,8 +1,9 @@
-// How a shop sends email (Settings → Email): any SMTP server. Off by default; messages are then only logged.
+// How a shop sends email (Settings → Email): platform system email by default, a shop's own SMTP server, or off.
 // email_deliveries points at orders and carts: that is why this module sits above them.
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -21,6 +22,9 @@ import { orders } from '@shopnex/orders/schema'
 export const SMTP_PRESETS = ['resend', 'postmark', 'sendgrid', 'mailgun', 'ses', 'brevo', 'gmail', 'other'] as const
 export type SmtpPreset = (typeof SMTP_PRESETS)[number]
 
+export const EMAIL_PROVIDERS = ['platform', 'smtp', 'off'] as const
+export type EmailProvider = (typeof EMAIL_PROVIDERS)[number]
+
 export type SmtpConfig = {
   preset: SmtpPreset
   host: string
@@ -32,20 +36,46 @@ export type SmtpConfig = {
   fromEmail: string
 }
 
-export const emailSettings = pgTable('email_settings', {
-  shopId: text('shop_id')
-    .primaryKey()
-    .references(() => shops.id, { onDelete: 'cascade' }),
-  config: jsonb('config').$type<SmtpConfig>().notNull(),
-  // AES-256-GCM, keyed from SHOPNEX_SECRET (see @shopnex/db/secrets); null without a login
-  password: text('password'),
-  // Off keeps the setup, so switching back on doesn't mean typing it again
-  active: boolean('active').notNull().default(false),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
-})
+export const emailSettings = pgTable(
+  'email_settings',
+  {
+    shopId: text('shop_id')
+      .primaryKey()
+      .references(() => shops.id, { onDelete: 'cascade' }),
+    // No row = 'platform' (uses the platform system email). Switching to 'platform' or 'off' keeps saved SMTP config.
+    provider: text('provider').$type<EmailProvider>().notNull().default('platform'),
+    config: jsonb('config').$type<SmtpConfig>(),
+    // AES-256-GCM, keyed from SHOPNEX_SECRET (see @shopnex/db/secrets); null without a login
+    password: text('password'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('email_settings_provider_check', sql`${t.provider} in ('platform', 'smtp', 'off')`),
+    check('email_settings_smtp_config_check', sql`${t.provider} <> 'smtp' or ${t.config} is not null`),
+  ],
+)
 
 export type EmailSettings = typeof emailSettings.$inferSelect
+
+// Singleton row ('default') holding platform-wide SMTP settings configured from Platform → Settings.
+// Shops on 'platform' mode (the default) send through this server when active.
+export const platformEmailSettings = pgTable(
+  'platform_email_settings',
+  {
+    id: text('id').primaryKey().default('default'),
+    config: jsonb('config').$type<SmtpConfig>().notNull(),
+    // AES-256-GCM, keyed from SHOPNEX_SECRET (see @shopnex/db/secrets); null without a login
+    password: text('password'),
+    // Off keeps the setup, so switching back on doesn't mean typing it again
+    active: boolean('active').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('platform_email_settings_singleton_check', sql`${t.id} = 'default'`)],
+)
+
+export type PlatformEmailSettings = typeof platformEmailSettings.$inferSelect
 
 // Emails ShopNex sends by itself (Settings → Notifications). `layout` wraps every other one (header, footer).
 export const NOTIFICATIONS = [

@@ -5,7 +5,7 @@ import { and, asc, count, eq } from 'drizzle-orm'
 import type { Conn } from '@shopnex/db'
 import { isSuppressed, unsubscribeToken } from './abandoned-settings'
 import { DEFAULTS } from './defaults'
-import { send } from './email'
+import { isSendingEnabled, send } from './email'
 import { EmailError } from './email.errors'
 import { SafeHtml, render, type LiquidProblem } from './liquid'
 import {
@@ -18,7 +18,7 @@ import {
   templateRows,
   type TemplateInput,
 } from './notifications'
-import { emailCustomTemplates, emailDeliveries, emailSettings } from './email.schema'
+import { emailCustomTemplates, emailDeliveries } from './email.schema'
 
 export const MAX_CUSTOM_TEMPLATES = 50
 
@@ -158,11 +158,7 @@ export async function sendTemplate(
   input: { templateId: string; to: string; event: unknown },
   conn: Conn,
 ): Promise<SendTemplateResult> {
-  const [settings] = await conn
-    .select({ active: emailSettings.active })
-    .from(emailSettings)
-    .where(eq(emailSettings.shopId, shopId))
-  if (!settings?.active) return { status: 'off' }
+  if (!(await isSendingEnabled(shopId, conn))) return { status: 'off' }
   const template = await get(shopId, input.templateId, conn)
   if (!template) return { status: 'missing' }
   if (await isSuppressed(conn, shopId, input.to)) return { status: 'suppressed' }

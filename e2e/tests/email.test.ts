@@ -99,6 +99,6 @@ describe('email', () => {
       emailService.useSmtp(SHOP, { ...smtp, port: 1 }, db),
       (error) => error instanceof EmailError && error.code === 'EMAIL_FAILED',
     )
-    assert.equal((await emailService.getSettings(SHOP, db)).provider, previous?.active ? 'smtp' : 'off')
+    assert.equal((await emailService.getSettings(SHOP, db)).provider, previous?.provider ?? 'platform')
   })
 })

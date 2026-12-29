@@ -1,7 +1,8 @@
-// Settings → Email: off by default, or any SMTP server. Every popular provider offers SMTP; presets only
-// prefill the form with each one's host, port and username.
+import { useAdminLocale } from '@shopnex/admin-i18n/react'
+// Settings → Email: uses platform system email by default, or any shop-specific SMTP server, or off.
+// Every popular provider offers SMTP; presets only prefill the form with each one's host, port and username.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BanIcon, CheckIcon, MailIcon, ServerIcon, XIcon } from 'lucide-react'
+import { AlertCircleIcon, BanIcon, CheckIcon, CloudIcon, MailIcon, ServerIcon, XIcon } from 'lucide-react'
 import { siBrevo, siGmail, siMailgun, siResend } from 'simple-icons'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -19,6 +20,7 @@ type Settings = Outputs['admin']['email']['get']
 type TestResult = Outputs['admin']['email']['test']
 type SmtpValues = z.input<typeof smtpInput>
 type Preset = SmtpValues['preset']
+type Mode = Settings['provider']
 
 type PresetInfo = {
   label: string
@@ -120,7 +122,8 @@ const presets: Record<Preset, PresetInfo> = {
   },
 }
 
-const providerOptions: { value: 'off' | Preset; label: string; icon: ProviderIcon }[] = [
+const providerOptions: { value: 'platform' | 'off' | Preset; label: string; icon: ProviderIcon }[] = [
+  { value: 'platform', label: 'System email', icon: CloudIcon },
   { value: 'off', label: 'Off', icon: BanIcon },
   ...Object.entries(presets).map(([value, p]) => ({
     value: value as Preset,
@@ -148,13 +151,16 @@ const stepLabels: Record<TestResult['steps'][number]['step'], string> = {
 }
 
 export function EmailCard() {
+  const { t } = useAdminLocale()
   const { data: settings, error } = useQuery(orpc.admin.email.get.queryOptions())
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Email</CardTitle>
+        <CardTitle>{t('Email')}</CardTitle>
         <CardDescription>
-          Messages go out from your own address through an email provider. While email is off, nothing is sent.
+          {t(
+            'Messages go out through the platform system email by default, or through your own SMTP server if configured.',
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -171,8 +177,9 @@ export function EmailCard() {
 }
 
 function EmailForm({ settings }: { settings: Settings }) {
+  const { t } = useAdminLocale()
   const queryClient = useQueryClient()
-  const [enabled, setEnabled] = useState(settings.provider !== 'off')
+  const [mode, setMode] = useState<Mode>(settings.provider)
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const form = useZodForm(smtpInput, { defaultValues: toValues(settings) })
   const update = useMutation(orpc.admin.email.update.mutationOptions())
@@ -184,6 +191,8 @@ function EmailForm({ settings }: { settings: Settings }) {
 
   const saved = (next: Settings, message: string) => {
     queryClient.setQueryData(orpc.admin.email.get.queryKey(), next)
+    void queryClient.invalidateQueries({ queryKey: orpc.admin.notifications.abandonedCartSettings.key() })
+    setMode(next.provider)
     form.reset(toValues(next))
     toast.success(message)
   }
@@ -208,55 +217,104 @@ function EmailForm({ settings }: { settings: Settings }) {
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      saved(await update.mutateAsync({ provider: 'smtp', smtp: values }), `Email is sent through ${values.host}`)
+      saved(
+        await update.mutateAsync({ provider: 'smtp', smtp: values }),
+        t('Email is sent through {host}', { host: values.host }),
+      )
       setTestResult(null)
     } catch (error) {
       setServerError(form, error)
     }
   })
 
-  const turnOff = async () => {
+  const switchMode = async (target: 'platform' | 'off') => {
     try {
-      saved(await update.mutateAsync({ provider: 'off' }), 'Email is off')
+      saved(
+        await update.mutateAsync({ provider: target }),
+        target === 'platform' ? t('Using system email') : t('Email is off'),
+      )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save')
+      toast.error(error instanceof Error ? error.message : t('Could not save'))
     }
   }
 
-  const choice = enabled ? form.watch('preset') : 'off'
-  const choose = (value: 'off' | Preset) => {
-    setEnabled(value !== 'off')
-    if (value !== 'off' && value !== form.getValues('preset')) applyPreset(value)
+  const choice: 'platform' | 'off' | Preset = mode === 'smtp' ? form.watch('preset') : mode
+  const choose = (value: 'platform' | 'off' | Preset) => {
+    if (value === 'platform' || value === 'off') {
+      setMode(value)
+      setTestResult(null)
+      return
+    }
+    setMode('smtp')
+    if (value !== form.getValues('preset')) applyPreset(value)
   }
+
+  const providerDescription =
+    mode === 'platform'
+      ? t(
+          'Messages go out through the platform-configured system email, using your shop’s name as the sender name.',
+        )
+      : mode === 'off'
+        ? t('Nothing is sent for this shop; messages only show up in the server log.')
+        : t(preset.help)
 
   const providerSelect = (
     <Field>
-      <FieldLabel>Send email</FieldLabel>
+      <FieldLabel>{t('Send email')}</FieldLabel>
       <ProviderPicker options={providerOptions} value={choice} onChange={choose} />
-      <FieldDescription>
-        {enabled ? preset.help : 'Nothing is sent; messages only show up in the server log.'}
-      </FieldDescription>
+      <FieldDescription>{providerDescription}</FieldDescription>
     </Field>
   )
 
-  if (!enabled) {
+  if (mode === 'platform' || mode === 'off') {
     return (
       <FieldGroup>
         {providerSelect}
-        {settings.provider !== 'off' && (
+        {mode === 'platform' && (
+          <div className="flex items-start gap-2.5 rounded-md border bg-muted/40 p-3 text-sm">
+            {settings.platformConfigured ? (
+              <>
+                <CheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                <div className="space-y-0.5">
+                  <div className="font-medium">{t('System email is active')}</div>
+                  <p className="text-muted-foreground">
+                    {settings.platformFromEmail
+                      ? t('Emails are sent from {email} with your shop name. Choose an SMTP provider above to use your own mail server instead.', {
+                          email: settings.platformFromEmail,
+                        })
+                      : t('Choose an SMTP provider above if you want to send through your own mail server instead.')}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                <div className="space-y-0.5">
+                  <div className="font-medium">{t('System email is not configured yet')}</div>
+                  <p className="text-muted-foreground">
+                    {t(
+                      'Nothing is sent until the platform administrator enables system email, or you configure your own SMTP server above.',
+                    )}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {settings.provider !== mode && (
           <Field orientation="horizontal" className="justify-end">
             <Button
               type="button"
               variant="ghost"
               onClick={() => {
                 form.reset()
-                setEnabled(true)
+                setMode(settings.provider)
               }}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
-            <Button type="button" disabled={update.isPending} onClick={() => void turnOff()}>
-              {update.isPending ? 'Saving…' : 'Save'}
+            <Button type="button" disabled={update.isPending} onClick={() => void switchMode(mode)}>
+              {update.isPending ? t('Saving…') : t('Save')}
             </Button>
           </Field>
         )}
@@ -274,24 +332,26 @@ function EmailForm({ settings }: { settings: Settings }) {
         <TextField
           control={form.control}
           name="fromEmail"
-          label="From address"
+          label={t('From address')}
           type="email"
           placeholder="orders@yourshop.com"
-          description="Use an address on a domain you've verified with the provider, or messages may land in spam."
+          description={t(
+            "Use an address on a domain you've verified with the provider, or messages may land in spam.",
+          )}
           autoComplete="off"
         />
         <TextField
           control={form.control}
           name="fromName"
-          label="From name"
+          label={t('From name')}
           placeholder="Acme Store"
-          description="The sender name customers see in their inbox."
+          description={t('The sender name customers see in their inbox.')}
           autoComplete="off"
         />
         <TextField
           control={form.control}
           name="host"
-          label="SMTP host"
+          label={t('SMTP host')}
           placeholder="smtp.example.com"
           disabled={!preset.hostEditable}
           autoComplete="off"
@@ -299,27 +359,27 @@ function EmailForm({ settings }: { settings: Settings }) {
         <IntegerField
           control={form.control}
           name="port"
-          label="Port"
+          label={t('Port')}
           min={1}
           disabled={!isOther}
-          description="465 uses TLS from the start; other ports switch to TLS before logging in."
+          description={t('465 uses TLS from the start; other ports switch to TLS before logging in.')}
         />
         <TextField
           control={form.control}
           name="username"
-          label="Username"
-          placeholder={preset.usernamePlaceholder}
+          label={t('Username')}
+          placeholder={t(preset.usernamePlaceholder)}
           disabled={Boolean(preset.username)}
           autoComplete="off"
         />
         <TextField
           control={form.control}
           name="password"
-          label={preset.passwordLabel}
+          label={t(preset.passwordLabel)}
           type="password"
           autoComplete="new-password"
-          placeholder={hasPassword ? 'Saved. Leave empty to keep it' : undefined}
-          description="Stored encrypted. It's never shown again."
+          placeholder={hasPassword ? t('Saved. Leave empty to keep it') : undefined}
+          description={t("Stored encrypted. It's never shown again.")}
         />
 
         {testResult && (
@@ -332,7 +392,7 @@ function EmailForm({ settings }: { settings: Settings }) {
                   <XIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
                 )}
                 <span>
-                  {stepLabels[s.step]}
+                  {t(stepLabels[s.step] ?? s.step)}
                   {s.error && <span className="block text-muted-foreground">{s.error}</span>}
                 </span>
               </li>
@@ -348,18 +408,18 @@ function EmailForm({ settings }: { settings: Settings }) {
               variant="ghost"
               onClick={() => {
                 form.reset()
-                setEnabled(settings.provider !== 'off')
+                setMode(settings.provider)
                 setTestResult(null)
               }}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
           )}
           <Button type="button" variant="outline" disabled={busy} onClick={() => void runTest()}>
-            {test.isPending ? 'Sending…' : 'Send test email'}
+            {test.isPending ? t('Sending…') : t('Send test email')}
           </Button>
           <Button type="submit" disabled={busy || (settings.provider === 'smtp' && !isDirty)}>
-            {isSubmitting ? 'Checking and saving…' : 'Save'}
+            {isSubmitting ? t('Checking and saving…') : t('Save')}
           </Button>
         </Field>
       </FieldGroup>

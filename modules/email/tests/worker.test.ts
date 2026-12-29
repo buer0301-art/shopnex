@@ -126,7 +126,7 @@ describe('when sending fails', () => {
 describe('what is dropped, not retried', () => {
   test('email turned off since it was queued: skipped, with the reason', async () => {
     const d = await queued()
-    await fx.turnOn({ active: false })
+    await fx.turnOn({ provider: 'off' })
     await processDue(db)
     const after = await row(d.id)
     assert.deepEqual([after.status, after.lastError, received.length], ['skipped', 'Email is off', 0])
